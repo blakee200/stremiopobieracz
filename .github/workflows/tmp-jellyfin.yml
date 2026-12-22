@@ -1,0 +1,11 @@
+on: {push: {branches: [claude/project-thread-j475sx]}}
+jobs:
+  t:
+    strategy: {fail-fast: false, matrix: {os: [windows-latest, macos-latest]}}
+    runs-on: "${{ matrix.os }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: python -X utf8 .github/jf_test.py
+        env: {PICKER_KEYCHAIN: test-jf}

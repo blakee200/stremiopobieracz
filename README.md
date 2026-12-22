@@ -14,6 +14,14 @@ Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W se
 
 Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska pokazuje szczegóły wszystkich pobrań.
 
+## Aktualizacje
+
+Aplikacja przy uruchomieniu sprawdza GitHuba i sama instaluje nową wersję. Gdy nowa wersja pojawi się w trakcie pracy, na stronie zobaczysz przycisk. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.
+
+Dopóki repo jest prywatne, potrzebny jest token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w sekcji „Aktualizacje”.
+
+Aktualizuje się tylko kopia z ZIP-a. Folder sklonowany przez git zostaje nietknięty.
+
 ## Automatyczne napisy
 
 W sekcji „Napisy” zaznaczasz źródła. Są sprawdzane w tej kolejności, aż napisy będą pasować do dźwięku:

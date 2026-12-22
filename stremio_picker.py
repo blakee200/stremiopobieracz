@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import aktualizacja
 import napisy
 
 MAC = sys.platform == "darwin"
@@ -103,9 +104,10 @@ def keychain_set(name, data):
 
 KEYCHAIN = os.environ.get("PICKER_KEYCHAIN", "stremiopobieracz")
 ENCRYPT = os.name == "nt"
-SECRETS = {"addons": "", "napisy": "-napisy"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
+SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
 LOST = {"addons": "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie.",
-        "napisy": "Nie udało się odszyfrować kluczy do baz napisów. Wpisz je ponownie."}
+        "napisy": "Nie udało się odszyfrować kluczy do baz napisów. Wpisz je ponownie.",
+        "github": "Nie udało się odszyfrować tokenu GitHub. Wpisz go ponownie."}
 
 
 def read_config(path):
@@ -146,6 +148,8 @@ def load_config():
     use_jelly = os.name == "nt" and jelly.is_dir()
     cfg.setdefault("addons", [])
     cfg.setdefault("napisy", {})        # klucze i loginy do baz napisow
+    cfg.setdefault("github", {})        # token do aktualizacji z prywatnego repo
+    cfg.setdefault("auto_update", True)
     cfg.setdefault("sub_lang", "pl")
     cfg.setdefault("sub_mode", "mkv")
     cfg.setdefault("tv_dir", "")
@@ -160,7 +164,7 @@ def save_config(cfg):
     cfg = {k: v for k, v in cfg.items() if k != "warn"}
     for name in SECRETS if MAC or ENCRYPT else ():
         raw = json.dumps(cfg.pop(name, None) or ([] if name == "addons" else {})).encode()
-        if name == "napisy" and raw == b"{}":
+        if name != "addons" and raw == b"{}":
             continue
         try:
             if MAC:
@@ -748,6 +752,74 @@ def tv_again(job):
     threading.Thread(target=work, daemon=True).start()
 
 
+# ---------- aktualizacje ----------
+UPDATE = {"latest": "", "note": "", "error": "", "need_token": False, "restart": False, "server": None}
+
+
+def check_update(timeout=15):
+    """-> True, gdy jest nowsza wersja, ktora mozna zainstalowac."""
+    current = aktualizacja.wersja()
+    if not current:
+        return False
+    try:
+        UPDATE["latest"], UPDATE["note"] = aktualizacja.najnowsza(load_config()["github"].get("token"), timeout)
+        UPDATE.update(error="", need_token=False)
+    except aktualizacja.BladAktualizacji as e:
+        UPDATE.update(error=str(e), need_token=isinstance(e, aktualizacja.PotrzebnyToken))
+        return False
+    return UPDATE["latest"] != current and not aktualizacja.odrzucona(UPDATE["latest"])
+
+
+def watch_updates():
+    while True:
+        time.sleep(6 * 3600)
+        try:
+            check_update()
+        except Exception as e:
+            print("Nie udało się sprawdzić aktualizacji:", explain(e))
+
+
+def update_state():
+    current, cfg = aktualizacja.wersja(), load_config()
+    new = bool(current and UPDATE["latest"] and UPDATE["latest"] != current)
+    return {"version": (current or "")[:7], "available": new and not aktualizacja.odrzucona(UPDATE["latest"]),
+            "rejected": new and aktualizacja.odrzucona(UPDATE["latest"]), "note": UPDATE["note"], "error": UPDATE["error"],
+            "need_token": UPDATE["need_token"], "has_token": bool(cfg["github"].get("token")), "auto": cfg["auto_update"]}
+
+
+def save_update(body):
+    token = str(body.get("token") or "").strip()
+    if token:
+        if not re.fullmatch(r"[A-Za-z0-9_]{20,255}", token):
+            raise AppError("To nie wygląda na token GitHub.")
+        try:
+            aktualizacja.najnowsza(token)
+        except aktualizacja.BladAktualizacji as e:
+            raise AppError(str(e))
+    with LOCK:
+        cfg = load_config()
+        if token:
+            cfg["github"] = {"token": token}
+        cfg["auto_update"] = bool(body.get("auto"))
+        save_config(cfg)
+    check_update()
+    return update_state()
+
+
+def install_update():
+    with LOCK:
+        if any(j["status"] in ACTIVE for j in JOBS.values()):
+            raise AppError("Poczekaj, aż skończą się pobierania, i wtedy zaktualizuj.")
+        if not check_update():
+            raise AppError(UPDATE["error"] or "Masz już najnowszą wersję.")
+        try:
+            aktualizacja.zainstaluj(UPDATE["latest"], load_config()["github"].get("token"))
+        except aktualizacja.BladAktualizacji as e:
+            raise AppError(str(e))
+        UPDATE["restart"] = True
+    threading.Timer(0.5, UPDATE["server"].shutdown).start()
+
+
 def save_tv(body):
     folder = str(body.get("dir") or "").strip()
     if folder and not os.path.isdir(folder):
@@ -958,6 +1030,16 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if key == ("POST", "/api/subs"):
             return save_subs(body)
+        if key == ("GET", "/api/update"):
+            return update_state()
+        if key == ("POST", "/api/update/check"):
+            check_update()
+            return update_state()
+        if key == ("POST", "/api/update/config"):
+            return save_update(body)
+        if key == ("POST", "/api/update/install"):
+            install_update()
+            return {}
         if key == ("POST", "/api/tv"):
             save_tv(body)
             return {}
@@ -1013,6 +1095,7 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}
 .s .t{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
 .s .p{padding:12px 14px;border-top:1px solid var(--line)}
 .job{border-bottom:1px solid var(--line);padding:12px 0}.job b{overflow-wrap:anywhere}
+#ub{border:1px solid var(--acc);border-radius:8px;padding:10px 14px;margin-bottom:16px}
 #bar{position:fixed;left:0;right:0;bottom:0;z-index:5;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0 12px;text-align:left;box-shadow:0 -6px 20px #0008}
 #bar>div{max-width:1120px;margin:0 auto;padding:0 16px}#bar .top{display:flex;gap:12px;align-items:baseline}
 #bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bar .pc{font-weight:600;font-variant-numeric:tabular-nums}
@@ -1039,6 +1122,12 @@ details .row{margin-top:10px}.src{border-top:1px solid var(--line);padding:10px 
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" id="tb">Wybierz dysk</button></div>
 <div class="row"><label class="row grow"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><button class="main">Zapisz</button></div></form>
 <p class="dim">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></details>
+<details id="us"><summary>Aktualizacje (<span id="ust"></span>)</summary>
+<form id="uf"><p class="dim" id="ui"></p>
+<div class="row"><input class="grow" id="ut" type="password" autocomplete="off" aria-label="Token GitHub"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Utwórz token</a></div>
+<div class="row"><label class="row grow"><input type="checkbox" id="ua"> Aktualizuj automatycznie przy uruchomieniu</label><button type="button" id="uc">Sprawdź teraz</button><button class="main">Zapisz</button></div></form>
+<p class="dim">Token jest potrzebny, bo repo jest prywatne. Wybierz „Only select repositories” → stremiopobieracz oraz uprawnienie Contents: Read-only. Jest zapisywany w postaci zaszyfrowanej.</p></details>
+<div class="row" id="ub" hidden><span class="grow">Jest nowa wersja: <b id="un"></b></span><button class="main" id="ug">Zaktualizuj i uruchom ponownie</button></div>
 <form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł" required autofocus><button class="main">Szukaj</button></form>
 <div id="msg" role="status"></div>
@@ -1074,6 +1163,15 @@ function sources(){$('srcs').replaceChildren(...SRC.map(([id,n,d,f,u])=>{const c
 $('af').onsubmit=guard(async e=>{e.preventDefault();msg('Dodaję…');await api('addon',{url:$('au').value});$('au').value='';msg('Dodatek dodany.');await state();if(cur&&!$('sb').hidden)load()});
 $('nf').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam i zapisuję…');const b={lang:$('nl').value,src:[...$('srcs').querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value)};
  $('srcs').querySelectorAll('input[name]').forEach(i=>b[i.name]=i.value);const r=await api('subs',b);await state();$('ns').open=false;msg('Napisy ustawione. '+r.note);if(openId)draw()});
+function upd(u){$('ust').textContent=!u.version?'wersja robocza':u.need_token?'potrzebny token':u.available?'jest nowa wersja':u.error?'nie sprawdzono':'aktualna';
+ $('ui').textContent=!u.version?'Ta kopia nie pochodzi z ZIP-a z GitHuba, więc nie aktualizuje się sama.':'Wersja '+u.version+'. '+(u.error||(u.rejected?'Najnowsza wersja nie uruchomiła się poprawnie, więc została poprzednia.':u.available?'Dostępna nowa: '+u.note:'To najnowsza wersja.'));
+ $('ut').placeholder='Token GitHub'+(u.has_token?': zapisany':'');$('ua').checked=u.auto;$('ub').hidden=!u.available;$('un').textContent=u.note}
+const update=async()=>upd(await api('update'));
+$('uc').onclick=guard(async()=>{$('ust').textContent='sprawdzam…';upd(await api('update/check',{}))});
+$('uf').onsubmit=guard(async e=>{e.preventDefault();upd(await api('update/config',{token:$('ut').value,auto:$('ua').checked}));$('ut').value='';msg('Ustawienia aktualizacji zapisane.')});
+$('ug').onclick=guard(async()=>{$('ug').disabled=true;const old=(await api('update')).version;let down=false;msg('Instaluję nową wersję…');try{await api('update/install',{})}catch(e){$('ug').disabled=false;throw e}
+ for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,1000));try{const v=(await(await fetch('/api/update',{headers:{'X-Picker':'1'}})).json()).version;if(v&&(v!==old||down||i>20)){location.reload();return}}catch{down=true}}msg('Uruchom aplikację ponownie.',1)});
+setInterval(()=>update().catch(()=>{}),6e5);setTimeout(()=>update().catch(()=>{}),4e3);guard(update)();
 $('tb').onclick=guard(async()=>{const r=await api('folder',{initial:$('td').value});if(r.folder)$('td').value=r.folder});
 $('tf').onsubmit=guard(async e=>{e.preventDefault();await api('tv',{dir:$('td').value,auto:$('ta').checked});await state();last='';jobs();$('ts').open=false;msg('Ustawienia telewizora zapisane.')});
 $('sf').onsubmit=guard(async e=>{e.preventDefault();const n=++req,k=$('kind').value;$('title').hidden=true;$('results').hidden=false;$('results').replaceChildren();msg('Szukam…');
@@ -1144,21 +1242,44 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
-    url = f"http://127.0.0.1:{PORT}/"
-    try:
-        srv = Server(("127.0.0.1", PORT), Handler)
-    except OSError:
+    url, updated = f"http://127.0.0.1:{PORT}/", "PICKER_UPDATED" in os.environ
+    for attempt in range(20 if updated else 1):     # po aktualizacji stara kopia moze jeszcze zwalniac port
+        try:
+            srv = Server(("127.0.0.1", PORT), Handler)
+            break
+        except OSError:
+            time.sleep(0.5 if updated else 0)
+    else:
         print("Aplikacja już działa, otwieram ją w przeglądarce.")
         webbrowser.open(url)
-        return
+        return 0
+    UPDATE["server"] = srv
+    if not updated:
+        try:
+            if check_update(timeout=5) and load_config()["auto_update"]:
+                print("Instaluję nową wersję:", UPDATE["note"])
+                aktualizacja.zainstaluj(UPDATE["latest"], load_config()["github"].get("token"))
+                srv.server_close()
+                return aktualizacja.uruchom_nowa()
+        except Exception as e:      # klopot z aktualizacja nie moze blokowac aplikacji
+            UPDATE["error"] = explain(e)
+            print("Aktualizacja się nie udała, uruchamiam obecną wersję:", UPDATE["error"])
+    else:
+        threading.Thread(target=check_update, daemon=True).start()
+    threading.Thread(target=watch_updates, daemon=True).start()
     print(f"Stremio Picker działa: {url}\nNie zamykaj tego okna podczas pobierania.")
-    if "PICKER_NO_BROWSER" not in os.environ:
+    if "PICKER_NO_BROWSER" not in os.environ and "PICKER_RELOAD" not in os.environ:
         webbrowser.open(url)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        pass
+        return 0
+    srv.server_close()
+    if UPDATE["restart"]:
+        os.environ["PICKER_RELOAD"] = "1"       # karta jest juz otwarta i sama sie odswiezy
+        return aktualizacja.uruchom_nowa()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

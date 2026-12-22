@@ -1,0 +1,492 @@
+"""Biblioteka: co jest pobrane, z plakatami i opisami. Działa na plikach z dysku, bez żadnego serwera."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import napisy
+
+CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
+DZIEN = 86400
+IMDB = re.compile(r"tt\d{5,10}")
+WERSJA_PLIKU = re.compile(r" - wersja \d+$")        # tak aplikacja nazywa drugą kopię tego samego
+JAKOSC = re.compile(r"(?i)\b(2160p|4k|1440p|1080p|720p|576p|480p)\b")
+JEZYKI = {"pl": "polski", "en": "angielski", "de": "niemiecki", "fr": "francuski", "es": "hiszpański", "it": "włoski",
+          "ja": "japoński", "ko": "koreański", "ru": "rosyjski", "uk": "ukraiński", "cs": "czeski", "zh": "chiński",
+          "pt": "portugalski"}
+KODY = {"pol": "pl", "eng": "en", "ger": "de", "deu": "de", "fre": "fr", "fra": "fr", "spa": "es", "ita": "it", "jpn": "ja",
+        "kor": "ko", "rus": "ru", "ukr": "uk", "cze": "cs", "ces": "cs", "chi": "zh", "zho": "zh", "por": "pt"}
+
+LOCK = threading.RLock()
+SKAN = threading.Lock()         # jeden przegląd folderów naraz
+STAN = {"plik": None, "czas": 0.0, "trwa": False, "krok": "", "blad": "", "jeszcze_raz": False}
+# pliki:   ścieżka -> co to jest i jakie ma ścieżki
+# pobrane: ścieżka -> dokładne dane z pobierania (pewniejsze niż nazwa pliku)
+# numery:  tytuł z nazwy -> numer IMDb albo "" (szukano, brak); reczne = wybór użytkownika
+# opisy:   numer IMDb -> plakat, opis, odcinki
+DANE = {}
+MAM = {}         # spis dla ma(): (numer, sezon, odcinek) -> ścieżki; pusty = trzeba zbudować
+
+
+def puste():
+    return {"pliki": {}, "pobrane": {}, "numery": {}, "opisy": {}, "foldery": []}
+
+
+def otworz(plik):
+    """Wczytuje zapisaną bibliotekę. Uszkodzony plik nie jest problemem, bo wszystko da się odtworzyć z dysku."""
+    with LOCK:
+        STAN["plik"] = Path(plik)
+        DANE.clear()
+        MAM.clear()
+        DANE.update(puste())
+        try:
+            d = json.loads(STAN["plik"].read_text("utf-8"))
+            DANE.update({k: d[k] for k, v in puste().items() if isinstance(d.get(k), type(v))})
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+def zapisz():
+    with LOCK:
+        MAM.clear()
+        tekst = json.dumps(DANE, ensure_ascii=False)
+        STAN["plik"].parent.mkdir(parents=True, exist_ok=True)
+        tmp = STAN["plik"].with_suffix(".tmp")
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(tekst)
+        os.replace(tmp, STAN["plik"])
+
+
+# ---------- rozpoznawanie ----------
+def norm(t):
+    return napisy.norm(t) or re.sub(r"\W+", " ", t).casefold().strip()      # tytuł bez liter łacińskich
+
+
+def klucz(kind, tytul, rok):
+    return f"{kind}|{norm(tytul)}|{rok or ''}"
+
+
+def z_nazwy(p):
+    """Rozpoznaje plik po nazwie i folderze."""
+    i = napisy.rozpoznaj(p.with_name(WERSJA_PLIKU.sub("", p.stem) + p.suffix))
+    serial = i["typ"] == "episode"
+    tytul, rok = i["tytul"] or p.stem, i["rok"]
+    if serial and not rok:
+        folder = p.parent.parent if napisy.SEZON_DIR.match(p.parent.name) else p.parent
+        t2, r2 = napisy.tytul_rok(folder.name)
+        if r2 and norm(t2) == norm(tytul):
+            rok = r2
+    return {"kind": "series" if serial else "movie", "title": tytul, "year": str(rok or ""),
+            "season": i["sezon"], "episode": i["odcinek"]}
+
+
+def numer_obok(p, serial):
+    """Numer IMDb z nazwy folderu ([imdbid-tt…]) albo z pliku .nfo, który zostawia np. Jellyfin."""
+    foldery = [p.parent, p.parent.parent] if serial else [p.parent]
+    for n in [p.name, *(f.name for f in foldery)]:
+        m = re.search(r"(?i)[\[{(]imdb(?:id)?[-=](tt\d{5,10})[\]})]", n)
+        if m:
+            return m[1]
+    for nfo in [f / "tvshow.nfo" for f in foldery] if serial else [p.with_suffix(".nfo"), p.parent / "movie.nfo"]:
+        try:
+            with open(nfo, encoding="utf-8", errors="replace") as f:
+                t = f.read(300_000)
+        except OSError:
+            continue
+        m = re.search(r"(?i)<uniqueid[^>]*type=[\"']imdb[\"'][^>]*>\s*(tt\d{5,10})|<(?:imdbid|imdb_id|id)>\s*(tt\d{5,10})", t)
+        if m:
+            return m[1] or m[2]
+    return ""
+
+
+def dodaj(sciezka, info, dodatkowe=None):
+    """Zapamiętuje, co pobrano pod tą ścieżką. Dane z wyszukiwarki są pewniejsze niż zgadywanie z nazwy."""
+    serial = info.get("kind") == "series"
+    m = re.match(r"\d{4}", str(info.get("year") or ""))
+    wpis = {"kind": "series" if serial else "movie", "title": str(info.get("title") or ""), "year": m[0] if m else "",
+            "season": int(info["season"]) if serial else None, "episode": int(info["episode"]) if serial else None,
+            "id": info["id"] if IMDB.fullmatch(str(info.get("id") or "")) else "", **(dodatkowe or {})}
+    with LOCK:
+        DANE["pobrane"][str(sciezka)] = wpis
+        try:
+            opis_pliku(Path(sciezka))
+        except OSError:
+            return
+        zapisz()
+
+
+def opis_pliku(p):
+    """Wpis o jednym pliku. Bez zmian rozmiaru i daty zostaje poprzedni."""
+    s, st = str(p), p.stat()
+    with LOCK:
+        stary, znane = DANE["pliki"].get(s), DANE["pobrane"].get(s)
+    if stary and stary["size"] == st.st_size and stary["mtime"] == st.st_mtime and bool(znane) == stary["pewne"]:
+        return stary
+    if znane:
+        co = {k: znane[k] for k in ("kind", "title", "year", "season", "episode", "id")}
+    else:
+        co = z_nazwy(p)
+        co["id"] = numer_obok(p, co["kind"] == "series")
+    m = JAKOSC.search(p.stem)
+    wpis = {**co, "size": st.st_size, "mtime": st.st_mtime, "pewne": bool(znane), "added": (stary or {}).get("added") or st.st_mtime,
+            "quality": (znane or {}).get("quality") or (m[1].lower().replace("4k", "2160p") if m else "")}
+    with LOCK:
+        DANE["pliki"][s] = wpis
+        if znane and znane["id"]:       # po zmianie nazwy folderu nadal wiadomo, co to jest
+            k = klucz(co["kind"], co["title"], co["year"])
+            if not DANE["numery"].get(k, {}).get("reczne"):
+                DANE["numery"][k] = {"id": znane["id"], "czas": time.time()}
+    return wpis
+
+
+def numer(wpis):
+    """Numer IMDb pliku: wybór użytkownika, potem dane z pobierania, na końcu wyszukiwanie po nazwie."""
+    n = DANE["numery"].get(klucz(wpis["kind"], wpis["title"], wpis["year"])) or {}
+    return n["id"] if n.get("reczne") else wpis["id"] or n.get("id", "")
+
+
+def ma(info):
+    """Czy ten film albo odcinek jest pobrany? Bez sieci, ale sprawdza, czy plik nadal istnieje."""
+    serial, vid = info.get("kind") == "series", str(info.get("id") or "")
+    if not IMDB.fullmatch(vid):
+        return False
+    with LOCK:
+        if not MAM:
+            for s, w in DANE["pliki"].items():
+                MAM.setdefault((w["kind"], numer(w), w["season"], w["episode"]), []).append(s)
+        pliki = MAM.get(("series", vid, int(info["season"]), int(info["episode"])) if serial else ("movie", vid, None, None), [])
+    return any(os.path.exists(s) for s in pliki)
+
+
+# ---------- plakaty i opisy ----------
+def pobierz(adres):
+    r = urllib.request.Request(CINEMETA + adres, headers={"User-Agent": "Mozilla/5.0 (StremioPicker/1.0)", "Accept": "application/json"})
+    with urllib.request.urlopen(r, timeout=20) as o:
+        return json.loads(o.read(30_000_000).decode("utf-8"))
+
+
+def lista(x):
+    return [str(v) for v in x if v][:8] if isinstance(x, list) else [v.strip() for v in str(x or "").split(",") if v.strip()][:8]
+
+
+def adres(x):
+    return x if isinstance(x, str) and x.startswith(("https://", "http://")) else ""
+
+
+def szukaj_numeru(kind, tytul, rok, wydanie=True):
+    """Ten sam tytuł i rok (±1). Wyszukiwarka zna też tytuły polskie i oryginalne („Diuna” -> „Dune”), więc
+    inny tytuł jest dobry, gdy zgadza się rok i to jedno z dwóch pierwszych trafień. Zły plakat jest gorszy niż żaden,
+    dlatego przy filmie nazwa musi wyglądać na film (wydanie), a nie na prywatne nagranie."""
+    metas = pobierz(f"/catalog/{kind}/top/search={urllib.parse.quote(tytul, safe='')}.json").get("metas") or []
+    dobre = []
+    for m in metas:
+        if IMDB.fullmatch(str(m.get("id"))) and norm(str(m.get("name") or "")) == norm(tytul):
+            r = re.match(r"\d{4}", str(m.get("releaseInfo") or m.get("year") or ""))
+            dobre.append((abs(int(r[0]) - int(rok)) if r and rok else 0 if not rok else 9, m["id"]))
+    if rok:
+        dobre = sorted((d for d in dobre if d[0] <= 1), key=lambda d: d[0])
+    elif kind == "movie" and len(dobre) > 1:
+        return ""
+    if dobre:
+        return dobre[0][1]
+    for m in metas[:2 if rok else 1] if kind == "series" or rok and wydanie else ():
+        if IMDB.fullmatch(str(m.get("id"))) and (not rok or str(m.get("releaseInfo") or m.get("year") or "")[:4] == str(rok)):
+            return m["id"]
+    return ""
+
+
+def pobierz_opis(kind, vid):
+    m = pobierz(f"/meta/{kind}/{vid}.json").get("meta") or {}
+    if not m.get("name"):
+        return None
+    odc = []
+    for v in m.get("videos") or [] if kind == "series" else []:
+        nr = v.get("episode", v.get("number"))
+        if v.get("season") is not None and nr is not None:
+            odc.append([int(v["season"]), int(nr), str(v.get("name") or v.get("title") or ""),
+                        str(v.get("released") or v.get("firstAired") or "")[:10]])
+    return {"kind": kind, "name": str(m["name"]), "year": str(m.get("releaseInfo") or m.get("year") or ""),
+            "poster": adres(m.get("poster")), "background": adres(m.get("background")),
+            "description": str(m.get("description") or ""), "genres": lista(m.get("genres") or m.get("genre")),
+            "cast": lista(m.get("cast")), "director": lista(m.get("director")), "runtime": str(m.get("runtime") or ""),
+            "rating": str(m.get("imdbRating") or ""), "episodes": sorted(odc), "czas": time.time()}
+
+
+def uzupelnij_opisy():
+    """Szuka brakujących numerów i opisów. Bez internetu biblioteka działa dalej na tym, co ma."""
+    bledy = []
+
+    def bezpiecznie(f):
+        def g(x):
+            if bledy:       # po pierwszym błędzie sieci nie ma sensu pytać o resztę
+                return
+            try:
+                f(x)
+            except (OSError, ValueError, TypeError, AttributeError) as e:
+                if not isinstance(e, urllib.error.HTTPError) or e.code >= 500 or e.code == 429:
+                    bledy.append(e)
+        return g
+
+    def szukaj(x):
+        vid = szukaj_numeru(*x)
+        with LOCK:
+            DANE["numery"][klucz(*x[:3])] = {"id": vid, "czas": time.time()}
+
+    def opisz(x):
+        o = pobierz_opis(*x)
+        if o:
+            with LOCK:
+                DANE["opisy"][x[1]] = o
+
+    with LOCK:
+        teraz, szukane = time.time(), {}
+        for s, w in DANE["pliki"].items():
+            k = klucz(w["kind"], w["title"], w["year"])
+            n = DANE["numery"].get(k)
+            # prywatnych nagrań („IMG_1234”) nie wysyłamy do wyszukiwarki: film musi mieć rok albo jakość w nazwie
+            film = w["year"] or w["quality"] or napisy.SMIECI.search(Path(s).stem) or w["pewne"]
+            if w["title"] and not numer(w) and (w["kind"] == "series" or film) and (not n or not n.get("reczne") and teraz - n["czas"] > 7 * DZIEN):
+                wydanie = bool(napisy.SMIECI.search(Path(s).stem) or w["year"] and f"({w['year']})" in s)
+                szukane[k] = (w["kind"], w["title"], w["year"], wydanie)
+    with ThreadPoolExecutor(4) as ex:
+        STAN["krok"] = "rozpoznaję tytuły"
+        list(ex.map(bezpiecznie(szukaj), szukane.values()))
+        with LOCK:
+            teraz, opisy = time.time(), {}
+            for w in DANE["pliki"].values():
+                vid = numer(w)
+                o = DANE["opisy"].get(vid)
+                if vid and (not o or teraz - o["czas"] > (3 if w["kind"] == "series" else 60) * DZIEN):
+                    opisy[vid] = (w["kind"], vid)
+        STAN["krok"] = "pobieram plakaty i opisy"
+        list(ex.map(bezpiecznie(opisz), opisy.values()))
+    STAN["blad"] = "Nie udało się pobrać części plakatów i opisów. Spróbuję ponownie później." if bledy else ""
+
+
+# ---------- ścieżki dźwięku i napisów ----------
+def ffprobe():
+    """Tylko jeśli już jest; biblioteka niczego nie instaluje."""
+    try:
+        if napisy._FFMPEG or shutil.which("ffprobe") or (napisy.SILNIK / "gotowe.txt").exists():
+            return napisy.ffmpeg()[1]
+    except Exception:
+        pass
+    return None
+
+
+def jezyk(st):
+    k = str({a.lower(): b for a, b in (st.get("tags") or {}).items()}.get("language") or "").lower()
+    k = KODY.get(k, k)
+    return JEZYKI.get(k, "" if k in ("", "und") else k)
+
+
+def zbadaj_pliki():
+    prog = None
+    with LOCK:
+        do_zbadania = [s for s, w in DANE["pliki"].items() if "audio" not in w and os.path.exists(s)]
+    if do_zbadania:
+        prog = ffprobe()
+    if not prog:
+        return
+    STAN["krok"] = "sprawdzam dźwięk i napisy w plikach"
+    for nr, s in enumerate(do_zbadania):
+        try:
+            r = subprocess.run([prog, "-v", "error", "-show_entries",
+                                "stream=codec_type,width,height:stream_tags=language:stream_disposition=attached_pic:format=duration",
+                                "-of", "json", s], capture_output=True, timeout=60, stdin=subprocess.DEVNULL,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            o = json.loads(r.stdout or b"{}")
+        except (OSError, ValueError, subprocess.SubprocessError):
+            o = {}
+        st = o.get("streams") or []
+        jez = lambda typ: list(dict.fromkeys(jezyk(x) or "nieznany" for x in st if x.get("codec_type") == typ))
+        obraz = next((x for x in st if x.get("codec_type") == "video" and not (x.get("disposition") or {}).get("attached_pic")), {})
+        szer, wys = obraz.get("width") or 0, obraz.get("height") or 0
+        with LOCK:
+            w = DANE["pliki"].get(s)
+            if w is None:
+                continue
+            obok = [x.suffixes[-2][1:].lower() for x in Path(s).parent.glob("*.srt")
+                    if x.name.startswith(Path(s).stem + ".") and len(x.suffixes) > 1]
+            w.update(audio=jez("audio"), subs=jez("subtitle"), minutes=round(float((o.get("format") or {}).get("duration") or 0) / 60))
+            w["subs"] += [n for n in dict.fromkeys(JEZYKI.get(KODY.get(k, k)) for k in obok) if n and n not in w["subs"]]
+            if szer:
+                w["quality"] = next((q for q, a, b in (("2160p", 3000, 1700), ("1440p", 2200, 1300), ("1080p", 1700, 900),
+                                                      ("720p", 1100, 650), ("576p", 0, 540)) if szer >= a and a or wys >= b), "480p")
+        if nr % 25 == 24:
+            zapisz()
+
+
+# ---------- przegląd folderów ----------
+def foldery(obecne):
+    """Foldery biblioteki: te z ustawień i wszystkie, do których aplikacja wcześniej pobierała."""
+    with LOCK:
+        for f in obecne:
+            if f and f not in DANE["foldery"]:
+                DANE["foldery"].append(f)
+        return list(DANE["foldery"])
+
+
+def zmien_folder(folder, dodaj_go):
+    with LOCK:
+        DANE["foldery"] = [f for f in DANE["foldery"] if f != folder] + [folder] * dodaj_go
+        zapisz()
+
+
+def pod(sciezka, folder):
+    try:
+        return os.path.commonpath([os.path.normcase(sciezka), os.path.normcase(folder)]) == os.path.normcase(os.path.normpath(folder))
+    except ValueError:      # inny dysk
+        return False
+
+
+def przeglad(foldery):
+    """Cały przegląd: pliki, numery, opisy, ścieżki. Folder z odłączonego dysku nie znika z biblioteki."""
+    STAN["krok"] = "przeglądam foldery"
+    foldery = [str(f) for f in foldery]
+    dostepne = [f for f in foldery if os.path.isdir(f)]
+    sa = set()
+    for p in napisy.pliki_wideo(dostepne):
+        try:
+            opis_pliku(p)
+            sa.add(str(p))
+        except OSError:
+            pass
+    with LOCK:
+        for s in list(DANE["pliki"]):
+            if s in sa:
+                continue
+            if not any(pod(s, f) for f in foldery) or any(pod(s, f) for f in dostepne) and not os.path.exists(s):
+                del DANE["pliki"][s]
+                if not os.path.exists(s) and any(pod(s, f) for f in dostepne):
+                    DANE["pobrane"].pop(s, None)
+        zapisz()
+    uzupelnij_opisy()
+    zapisz()
+    zbadaj_pliki()
+    zapisz()
+
+
+def odswiez(ktore, wymus=False):
+    """Uruchamia przegląd w tle. ktore: funkcja, żeby powtórka widziała aktualne ustawienia."""
+    with LOCK:
+        if STAN["trwa"]:
+            STAN["jeszcze_raz"] = STAN["jeszcze_raz"] or wymus
+            return
+        if not wymus and time.time() - STAN["czas"] < 300:
+            return
+        STAN["trwa"] = True
+
+    def praca():
+        while True:
+            STAN["jeszcze_raz"] = False
+            try:
+                with SKAN:
+                    przeglad(ktore())
+            except Exception as e:
+                STAN["blad"] = f"Przegląd biblioteki się nie udał: {type(e).__name__}"
+                print("Biblioteka:", type(e).__name__, e)
+            with LOCK:
+                STAN["czas"] = time.time()
+                if not STAN["jeszcze_raz"]:
+                    STAN.update(trwa=False, krok="")
+                    return
+    threading.Thread(target=praca, daemon=True).start()
+
+
+# ---------- dane dla strony ----------
+def grupy():
+    """Pliki zebrane w filmy i seriale. Serial z dwóch folderów jest jedną pozycją, jeśli ma ten sam numer."""
+    g = {}
+    for s, w in DANE["pliki"].items():
+        vid = numer(w)
+        g.setdefault(vid and f"{w['kind']}|{vid}" or klucz(w["kind"], w["title"], w["year"]), []).append((s, w))
+    return g
+
+
+def spis():
+    with LOCK:
+        out = []
+        for k, pliki in grupy().items():
+            w = pliki[0][1]
+            vid = numer(w)
+            o = DANE["opisy"].get(vid) or {}
+            odc = {(x["season"], x["episode"]) for _, x in pliki}
+            out.append({"key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
+                        "poster": o.get("poster", ""), "rating": o.get("rating", ""), "genres": o.get("genres", []),
+                        "size": sum(x["size"] for _, x in pliki), "added": max(x["added"] for _, x in pliki),
+                        "have": len(odc) if w["kind"] == "series" else 1})
+        return {"items": out, "busy": STAN["trwa"], "step": STAN["krok"], "error": STAN["blad"]}
+
+
+def pozycja(k):
+    with LOCK:
+        pliki = grupy().get(k)
+        if not pliki:
+            return None
+        w = pliki[0][1]
+        vid = numer(w)
+        o = DANE["opisy"].get(vid) or {}
+        out = {**{x: o.get(x, "") for x in ("poster", "background", "description", "runtime", "rating")},
+               **{x: o.get(x, []) for x in ("genres", "cast", "director")},
+               "key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
+               "guess": w["title"], "files": [], "missing": []}
+        dzis, sa, tytuly = time.strftime("%Y-%m-%d"), set(), {(s, e): n for s, e, n, _ in o.get("episodes", [])}
+        for s, x in sorted(pliki, key=lambda p: (p[1]["season"] == 0, p[1]["season"] or 0, p[1]["episode"] or 0, p[0])):
+            sa.add((x["season"], x["episode"]))
+            out["files"].append({"path": s, "name": Path(s).name, "size": x["size"], "quality": x["quality"], "season": x["season"],
+                                 "episode": x["episode"], "title": tytuly.get((x["season"], x["episode"]), ""),
+                                 "audio": x.get("audio"), "subs": x.get("subs"), "minutes": x.get("minutes") or 0,
+                                 "there": os.path.exists(s)})
+        # brakujące liczymy tylko w sezonach, z których coś już jest; reszta to po prostu niepobrane sezony
+        sezony = {s for s, _ in sa}
+        out["missing"] = [{"season": s, "episode": e, "title": n} for s, e, n, kiedy in o.get("episodes", [])
+                          if s in sezony and (s, e) not in sa and kiedy and kiedy <= dzis]
+        out["other"] = sorted({s for s, *_ , kiedy in o.get("episodes", []) if s and s not in sezony and kiedy and kiedy <= dzis})
+        return out
+
+
+def popraw(k, vid):
+    """Użytkownik wskazał właściwy tytuł. Pusty numer = zostaw bez dopasowania. -> nowy klucz pozycji"""
+    with LOCK:
+        pliki = grupy().get(k)
+        if not pliki:
+            return None
+        kind = pliki[0][1]["kind"]
+        for _, w in pliki:
+            DANE["numery"][klucz(w["kind"], w["title"], w["year"])] = {"id": vid, "czas": time.time(), "reczne": True}
+    if vid and vid not in DANE["opisy"]:
+        o = pobierz_opis(kind, vid)
+        if o:
+            with LOCK:
+                DANE["opisy"][vid] = o
+    zapisz()
+    return f"{kind}|{vid}" if vid else klucz(kind, pliki[0][1]["title"], pliki[0][1]["year"])
+
+
+def pokaz(sciezka, w_folderze=False):
+    """Otwiera plik w domyślnym odtwarzaczu albo zaznacza go w folderze. Tylko pliki z biblioteki."""
+    with LOCK:
+        if sciezka not in DANE["pliki"] or Path(sciezka).suffix.lower() not in napisy.WIDEO:
+            return False
+    if not os.path.exists(sciezka):
+        return False
+    if os.name == "nt":
+        if w_folderze:
+            subprocess.Popen(f'explorer /select,"{sciezka}"')
+        else:
+            os.startfile(sciezka)
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", *(["-R"] if w_folderze else []), sciezka])
+    else:
+        subprocess.Popen(["xdg-open", os.path.dirname(sciezka) if w_folderze else sciezka])
+    return True

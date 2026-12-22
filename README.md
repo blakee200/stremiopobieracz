@@ -48,6 +48,14 @@ Gdy Jellyfin działa na innym komputerze, przy pobieraniu wybierz folder sieciow
 
 Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli masz już folder serialu bez roku, kolejne odcinki trafią do niego.
 
+## Biblioteka
+
+Zakładka „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej odtworzyć plik, pokazać go w folderze albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku.
+
+Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz w „Foldery biblioteki”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
+
+Pliki na odłączonym dysku zostają w bibliotece.
+
 ## Przerwane pobieranie i niedziałające źródła
 
 Kolejka jest zapisywana na dysku. Po zamknięciu aplikacji albo restarcie komputera pobierania wznawiają się same przy następnym uruchomieniu, od miejsca przerwania (cofają się o 32 MB na wypadek uszkodzonej końcówki pliku). Linki w zapisanej kolejce są zaszyfrowane tak samo jak ustawienia.

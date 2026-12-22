@@ -73,6 +73,7 @@ class Przerwane(Exception):
 # Program, który używa tego pliku jako modułu, może podstawić własne funkcje.
 mow = print                     # komunikaty o postępie
 przerwano = lambda: False       # czy przerwać pracę
+postep = lambda ile, z_ilu: None    # postęp zapisu pliku w bajtach
 
 
 def uruchom(cmd):
@@ -877,11 +878,15 @@ def dopasuj(wideo, srt, tmp):
     # sam dźwięk: inaczej silnik mógłby wzorować się na obcych, przesuniętych napisach z pliku
     wzor = tmp / "dzwiek.wav"
     if not wzor.exists():
+        mow("      odczytuję dźwięk z filmu...")
         uruchom([ffmpeg()[0], "-v", "error", "-y", "-i", wideo, "-map", "0:a:0", "-ac", "1",
                  "-ar", "16000", "-af", "aresample=async=1:first_pts=0", wzor])
         if not wzor.exists():
             raise BladApi("Nie udało się odczytać dźwięku z pliku wideo.")
-    ff, la = synchronizuj(wzor, srt, a, "ffsubsync"), synchronizuj(wzor, srt, b, "lapse")
+    mow("      dopasowuję napisy do dźwięku (silnik 1 z 2)...")
+    ff = synchronizuj(wzor, srt, a, "ffsubsync")
+    mow("      sprawdzam wynik drugim silnikiem (2 z 2)...")
+    la = synchronizuj(wzor, srt, b, "lapse")
     if ff is None:
         return (b if la is not None else None), 999.0
     if la and rozjazd(a, b) <= ZGODNOSC_S:
@@ -1024,6 +1029,32 @@ def z_pliku(p, jezyk, dokad):
     return False
 
 
+def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos):
+    """Uruchamia ffmpeg i co sekundę zgłasza postęp liczony z czasu filmu (rozmiar wyniku bywa inny niż źródła)."""
+    koniec = threading.Event()
+    with tempfile.TemporaryDirectory() as t:
+        dziennik = Path(t) / "postep.txt"
+
+        def licz():
+            while not koniec.wait(1):
+                try:
+                    czas = re.findall(r"out_time_us=(\d+)", dziennik.read_text(errors="replace"))
+                    if czas and dlugosc:
+                        zglos(int(rozmiar * min(1, int(czas[-1]) / 1e6 / dlugosc)), rozmiar)
+                    else:
+                        zglos(min(plik.stat().st_size, rozmiar), rozmiar)
+                except OSError:
+                    pass
+        zglos(0, rozmiar)
+        w = threading.Thread(target=licz, daemon=True)
+        w.start()
+        try:
+            return uruchom([cmd[0], "-progress", dziennik, *cmd[1:]])
+        finally:
+            koniec.set()
+            w.join()
+
+
 def wbuduj(p, srt, out, jezyk):
     """Kopiuje obraz i dźwięk 1:1, usuwa wszystkie napisy i wstawia jedne nowe. out może być równe p."""
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1032,13 +1063,15 @@ def wbuduj(p, srt, out, jezyk):
     ff, fp = ffmpeg()
     tmp = out.with_name(out.stem + ".tworzenie")
     mow("  tworzę plik z wbudowanymi napisami...")
+    we = info(fp, p)
     try:
-        r = uruchom([ff, "-v", "error", "-y", "-fflags", "+genpts", "-i", p, "-sub_charenc", "UTF-8", "-i", srt,
+        r = ffmpeg_z_postepem([ff, "-v", "error", "-y", "-fflags", "+genpts", "-i", p, "-sub_charenc", "UTF-8", "-i", srt,
                      "-map", "0:v", "-map", "0:a?", "-map", "1:0", "-c", "copy", "-c:s", "srt",
                      "-map_metadata", "0", "-map_chapters", "0", "-max_interleave_delta", "0",
                      "-metadata:s:s:0", f"language={KODY.get(jezyk, 'und')}", "-disposition:s:0", "default",
-                     "-f", "matroska", tmp])
-        we, wy = info(fp, p), info(fp, tmp) if tmp.exists() else ([], 0)
+                     "-f", "matroska", tmp], tmp, we[1], p.stat().st_size, postep)
+        mow("  sprawdzam gotowy plik...")
+        wy = info(fp, tmp) if tmp.exists() else ([], 0)
         if not (r.returncode == 0 and wy[0].count("subtitle") == 1
                 and all(wy[0].count(t) == we[0].count(t) for t in ("video", "audio"))
                 and wy[1] >= we[1] - max(30, 0.01 * we[1])):    # obce napisy bywają dłuższe niż film
@@ -1085,23 +1118,18 @@ def na_telewizor(p, folder, podfolder, postep):
     out = cel_dir / (p.stem + (".mkv" if zle else p.suffix))
     if out.exists() and out.samefile(p):
         raise BladApi("ten plik już jest na dysku do telewizora")
-    tmp, koniec = out.with_name(out.stem + ".kopiowanie"), threading.Event()
+    tmp = out.with_name(out.stem + ".kopiowanie")
     try:
         if zle:
             mow("zamieniam dźwięk na Dolby Digital Plus i kopiuję na dysk do telewizora...")
-
-            def licz():
-                while not koniec.wait(1):
-                    if tmp.exists():
-                        postep(min(tmp.stat().st_size, rozmiar), rozmiar)
-            threading.Thread(target=licz, daemon=True).start()
             cmd = [ffmpeg()[0], "-v", "error", "-y", "-i", p, "-map", "0:v", "-map", "0:a", "-map", "0:s?", "-c", "copy"]
             if any(x.get("codec_name") == "mov_text" for x in st):
                 cmd += ["-c:s", "srt"]
             for n in zle:
                 kanaly = int([x for x in st if x.get("codec_type") == "audio"][n].get("channels") or 2)
                 cmd += [f"-c:a:{n}", "eac3", f"-b:a:{n}", "640k" if kanaly > 2 else "256k"] + ([f"-ac:a:{n}", "6"] if kanaly > 6 else [])
-            r = uruchom(cmd + ["-max_interleave_delta", "0", "-f", "matroska", tmp])
+            r = ffmpeg_z_postepem(cmd + ["-max_interleave_delta", "0", "-f", "matroska", tmp],
+                                  tmp, info(ffmpeg()[1], p)[1], rozmiar, postep)
             typy = info(ffmpeg()[1], tmp)[0] if tmp.exists() else []
             if r.returncode or typy.count("audio") != len(audio):
                 if tmp.exists() and tmp.stat().st_size >= 4_290_000_000 and rozmiar > 4_290_000_000:
@@ -1129,7 +1157,6 @@ def na_telewizor(p, folder, podfolder, postep):
             raise BladApi("dysk ma format FAT32, który nie przyjmuje plików ponad 4 GB. Sformatuj go jako exFAT (to usuwa jego zawartość)")
         raise BladApi(f"nie udało się skopiować na dysk do telewizora: {e.strerror or e}")
     finally:
-        koniec.set()
         try:
             tmp.unlink(missing_ok=True)
         except OSError:
@@ -1201,7 +1228,6 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None):
                         shutil.copyfile(srt, out)
                         mow(f"  OK: napisy zrobione dokładnie pod ten plik -> {out.name}")
                         return "ok"
-                    mow("      synchronizuję z dźwiękiem...")
                     wynik, r = dopasuj(p, srt, t)
                     if wynik and r <= ZGODNOSC_S:
                         shutil.copyfile(wynik, out)

@@ -536,7 +536,8 @@ def fetch(job, url, headers, part):
                 job["done"] += len(chunk)
                 now = time.monotonic()
                 if now - t0 >= 1:
-                    job["speed"] = (job["done"] - d0) / (now - t0)
+                    speed = (job["done"] - d0) / (now - t0)
+                    job["speed"] = 0.75 * job["speed"] + 0.25 * speed if job["speed"] else speed
                     t0, d0 = now, job["done"]
     if not job["cancel"] and job["total"] and job["done"] < job["total"]:
         raise ConnectionError("połączenie przerwane")
@@ -613,6 +614,20 @@ SUBS_LOCK = threading.Lock()    # synchronizacja mocno obciaza procesor, wiec po
 SUBS_JOB = {"job": None}
 
 
+def stage(job, name):
+    """Kolejny etap: strona pokazuje, ktory z kolei i ile z niego zrobione."""
+    if name in job["plan"]:
+        job["at"] = job["plan"].index(name)
+    job.update(p_done=0, p_total=0, speed=0, since=time.time())
+
+
+def stage_progress(done, total):
+    job = SUBS_JOB["job"]
+    if job:
+        spent = time.time() - job["since"]
+        job.update(p_done=done, p_total=total, speed=done / spent if spent > 2 else 0)
+
+
 def subs_say(*text, **_):
     job, line = SUBS_JOB["job"], " ".join(map(str, text)).strip()
     if line:
@@ -622,6 +637,7 @@ def subs_say(*text, **_):
 
 
 napisy.mow = subs_say
+napisy.postep = stage_progress
 napisy.przerwano = lambda: bool(SUBS_JOB["job"] and SUBS_JOB["job"]["cancel"])
 
 
@@ -631,6 +647,7 @@ def embed(job, path, srt, lang):
     while out != path and out.exists():
         out = path.with_name(f"{path.stem} - wersja {n}.mkv")
         n += 1
+    stage(job, "Wbudowanie")
     napisy.wbuduj(path, srt, out, lang)
     job["path"] = str(out)
     if out != path:
@@ -641,6 +658,7 @@ def embed(job, path, srt, lang):
 def add_subs(job, force=False):
     """Po pobraniu: napisy -> synchronizacja -> jeden plik albo .srt obok. Blad nie psuje pobranego filmu."""
     job.update(status="napisy", step="czekam na swoją kolej", note="", subs="")
+    stage(job, "Napisy")
     while not SUBS_LOCK.acquire(timeout=0.5):
         if job["cancel"]:
             job.update(note="bez nowych napisów (anulowano)", subs="brak")
@@ -683,33 +701,26 @@ def add_subs(job, force=False):
     finally:
         SUBS_JOB["job"] = None
         SUBS_LOCK.release()
-        job["step"] = ""
+        job.update(step="", speed=0)
 
 
 def to_tv(job):
     """Kopia gotowego filmu na dysk USB do telewizora. Blad nie psuje pobranego filmu."""
-    job.update(status="telewizor", step="czekam na swoją kolej", tv="", speed=0)
-    before = job["done"], job["total"]
+    job.update(status="telewizor", step="czekam na swoją kolej", tv="")
+    stage(job, "Telewizor")
     while not SUBS_LOCK.acquire(timeout=0.5):
         if job["cancel"]:
             job["tv"] = "kopiowanie na TV anulowane"
             return
     try:
         SUBS_JOB["job"] = job
-        path, clock = Path(job["path"]), [time.time(), 0]
-        job.update(done=0, total=path.stat().st_size)
+        path = Path(job["path"])
         if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
             napisy.przygotuj_silnik()
-
-        def progress(done, total):
-            now = time.time()
-            if now - clock[0] >= 1:
-                job["speed"] = max(0, done - clock[1]) / (now - clock[0])
-                clock[:] = [now, done]
-            job.update(done=done, total=total)
+        stage(job, "Telewizor")
         series = job["info"].get("kind") == "series"
         sub = Path("Seriale", path.parent.parent.name, path.parent.name) if series else Path("Filmy")
-        notes = napisy.na_telewizor(path, load_config()["tv_dir"], sub, progress)
+        notes = napisy.na_telewizor(path, load_config()["tv_dir"], sub, stage_progress)
         job["tv"] = "; ".join(["skopiowane na TV", *notes])
     except napisy.Przerwane:
         job["tv"] = "kopiowanie na TV anulowane"
@@ -718,7 +729,7 @@ def to_tv(job):
     finally:
         SUBS_JOB["job"] = None
         SUBS_LOCK.release()
-        job.update(step="", speed=0, done=before[0], total=before[1])
+        job.update(step="", speed=0)
 
 
 def tv_again(job):
@@ -729,7 +740,7 @@ def tv_again(job):
             raise AppError("Poczekaj, aż plik będzie gotowy.")
         if not os.path.exists(job["path"]):
             raise AppError("Pobranego pliku nie ma już w tym miejscu.")
-        job.update(status="telewizor", cancel=False)
+        job.update(status="telewizor", cancel=False, plan=["Telewizor"], at=0)
 
     def work():
         to_tv(job)
@@ -755,7 +766,8 @@ def subs_again(job, force):
             raise AppError("Napisy do tego pliku są już zrobione albo w trakcie.")
         if not os.path.exists(job["path"]):
             raise AppError("Pobranego pliku nie ma już w tym miejscu.")
-        job.update(status="napisy", cancel=False)
+        job.update(status="napisy", cancel=False, at=0,
+                   plan=["Wbudowanie"] if force else ["Napisy"] + ["Wbudowanie"] * (job["sub"] == "mkv"))
 
     def work():
         add_subs(job, force)
@@ -805,7 +817,10 @@ ACTIVE = ("napisy", "telewizor", "czekam, aż Real-Debrid przygotuje plik", "w k
 
 
 def start(job):
-    job.update(status="w kolejce", error="", cancel=False, speed=0, step="", note="", subs="", tv="")
+    job.update(status="w kolejce", error="", cancel=False, speed=0, step="", note="", subs="", tv="", at=0, since=time.time(), p_done=0, p_total=0)
+    cfg = load_config()
+    job["plan"] = (["Pobieranie"] + ["Napisy"] * (job["sub"] != "nie") + ["Wbudowanie"] * (job["sub"] == "mkv")
+                   + ["Telewizor"] * bool(cfg["tv_auto"] and cfg["tv_dir"]))
     threading.Thread(target=run_job, args=(job,), daemon=True).start()
 
 
@@ -915,7 +930,8 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("GET", "/api/streams"):
             return find_streams(kind, a["id"])
         if key == ("GET", "/api/jobs"):
-            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "subs", "tv")
+            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "subs", "tv", "plan", "at",
+                    "p_done", "p_total")
             return [{k: j.get(k) for k in keys} for j in reversed(list(JOBS.values()))]
         if key == ("POST", "/api/addon"):
             add_addon(body["url"])
@@ -1000,7 +1016,8 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}
 #bar{position:fixed;left:0;right:0;bottom:0;z-index:5;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0 12px;text-align:left;box-shadow:0 -6px 20px #0008}
 #bar>div{max-width:1120px;margin:0 auto;padding:0 16px}#bar .top{display:flex;gap:12px;align-items:baseline}
 #bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bar .pc{font-weight:600;font-variant-numeric:tabular-nums}
-#bar.ok .pc{color:var(--ok)}#bar.bad .pc{color:var(--bad)}body.hasbar{padding-bottom:110px}
+#bar.ok .pc{color:var(--ok)}#bar.bad .pc{color:var(--bad)}body.hasbar{padding-bottom:140px}
+.stages{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13px;color:var(--dim);margin:4px 0}.stages .done{color:var(--ok)}.stages .now{color:var(--acc);font-weight:600}
 progress{width:100%;height:8px;accent-color:var(--acc)}
 details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:16px}summary{cursor:pointer}
 details .row{margin-top:10px}.src{border-top:1px solid var(--line);padding:10px 0}.src label.n{display:flex;gap:10px;align-items:baseline;cursor:pointer}.src input[type=checkbox]{accent-color:var(--acc)}.src .dim{margin-left:4px}.src .row{margin-left:26px}a{color:var(--acc)}
@@ -1094,21 +1111,25 @@ $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\
  const e=eps.find(e=>e.id===vid()),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:(cur.name+(cur.kind==='series'&&e?` S${e.season}E${e.episode}`:'')).replace(/[^\p{L}\d ._-]/gu,'')+' - streamy.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
 const sz=n=>n>=2**30?(n/2**30).toFixed(2)+' GB':(n/2**20).toFixed(1)+' MB';
 const fin=['gotowe','błąd','anulowane'];let last='',was={},ended=null,endT=0;
-const pct=j=>j.total&&j.status!=='napisy'?Math.min(100,Math.floor(100*j.done/j.total)):null;
-const eta=j=>{if(!j.speed||!j.total)return'';const m=Math.ceil((j.total-j.done)/j.speed/60);return m>=60?`zostało ok. ${Math.floor(m/60)} godz. ${m%60} min`:`zostało ok. ${m} min`};
-const info=j=>j.error?'Błąd: '+j.error:j.status==='gotowe'?'Gotowe: '+j.path+(j.note?' · '+j.note:'')+(j.tv?' · '+j.tv:''):j.status==='napisy'?'Napisy: '+j.step:
- [j.status==='telewizor'?'Telewizor: '+j.step:j.status,j.done&&sz(j.done)+(j.total?' z '+sz(j.total):''),j.speed&&sz(j.speed)+'/s',eta(j)].filter(Boolean).join(' · ');
-const prog=j=>{const p=el('progress');p.setAttribute('aria-label','Postęp: '+j.label);if(pct(j)!==null){p.max=j.total;p.value=j.done}return p};
+const amt=j=>j.status==='napisy'||j.status==='telewizor'?[j.p_done,j.p_total]:[j.done,j.total];
+const pct=j=>{const[d,t]=amt(j);return t?Math.min(99.9,Math.floor(1000*d/t)/10):null};
+const pc=j=>pct(j).toFixed(1).replace('.',',')+'%';
+const eta=j=>{const[d,t]=amt(j);if(!j.speed||!t||d>=t)return'';const s=Math.ceil((t-d)/j.speed),m=Math.floor(s/60);
+ return'zostało ok. '+(m>=60?`${Math.floor(m/60)} godz. ${m%60} min`:m?`${m} min ${s%60} s`:`${s} s`)};
+const info=j=>{if(j.error)return'Błąd: '+j.error;if(j.status==='gotowe')return'Gotowe: '+j.path+(j.note?' · '+j.note:'')+(j.tv?' · '+j.tv:'');
+ const[d,t]=amt(j);return[j.step||j.status,d&&sz(d)+(t?' z '+sz(t):''),j.speed&&sz(j.speed)+'/s',eta(j)].filter(Boolean).join(' · ')};
+const prog=j=>{const p=el('progress'),[d,t]=amt(j);p.setAttribute('aria-label','Postęp: '+j.label);if(t){p.max=t;p.value=d}return p};
+const stages=j=>j.plan.length>1?[el('div',{className:'stages'},...j.plan.map((n,i)=>el('span',{className:i<j.at?'done':i===j.at?'now':'',textContent:(i<j.at?'✓ ':`${i+1}. `)+n})))]:[];
 function bar(r){for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.includes(was[j.id])&&j.status!=='anulowane'){ended=j.id;clearTimeout(endT);endT=setTimeout(()=>{ended=null;last=''},20000)}was[j.id]=j.status}
  const act=r.filter(j=>!fin.includes(j.status)),j=act.find(j=>j.speed)||act.find(j=>j.status!=='w kolejce')||act[0]||r.find(j=>j.id===ended),b=$('bar');
  b.hidden=!j;document.body.classList.toggle('hasbar',!!j);if(!j){document.title='Stremio Picker';return}
- const run=act.length>0,n=pct(j),t=run?(n!==null?n+'%':j.status==='napisy'?'Napisy':'…'):j.error?'Błąd':'Gotowe';b.className=run?'':j.error?'bad':'ok';
+ const run=act.length>0,n=pct(j),t=run?(n!==null?pc(j):j.status==='napisy'?'Napisy':'…'):j.error?'Błąd':'Gotowe';b.className=run?'':j.error?'bad':'ok';
  document.title=t+' · '+j.label;
- b.replaceChildren(el('div',{},el('div',{className:'top'},el('b',{textContent:j.label+(act.length>1?` (i jeszcze ${act.length-1})`:'')}),el('span',{className:'pc',textContent:t})),...(run?[prog(j)]:[]),el('div',{className:j.error?'err':'dim',textContent:info(j)})))}
+ b.replaceChildren(el('div',{},el('div',{className:'top'},el('b',{textContent:j.label+(act.length>1?` (i jeszcze ${act.length-1})`:'')}),el('span',{className:'pc',textContent:t})),...(run?[...stages(j),prog(j)]:[]),el('div',{className:j.error?'err':'dim',textContent:info(j)})))}
 $('bar').onclick=()=>$('dl').scrollIntoView({behavior:'smooth'});
 async function jobs(){let r;try{r=await api('jobs')}catch{return}const h=JSON.stringify(r);if(h===last)return;last=h;$('dl').hidden=!r.length;bar(r);
  $('jobs').replaceChildren(...r.map(j=>{
- const run=!fin.includes(j.status),d=el('div',{className:'job'},el('div',{className:'row'},el('b',{className:'grow',textContent:j.label}),...(run&&pct(j)!==null?[el('b',{textContent:pct(j)+'%'})]:[])));if(run)d.append(prog(j));
+ const run=!fin.includes(j.status),d=el('div',{className:'job'},el('div',{className:'row'},el('b',{className:'grow',textContent:j.label}),...(run&&pct(j)!==null?[el('b',{textContent:pc(j)})]:[])));if(run)d.append(...stages(j),prog(j));
  d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:info(j)}),
  ...(j.status==='gotowe'&&st.tv_dir?[el('button',{textContent:'Kopiuj na TV',onclick:guard(()=>api('tv/copy',{id:j.id}))})]:[]),
  ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?(j.status==='gotowe'&&j.subs?[...(j.subs==='niepewne'?[el('button',{textContent:'Wbuduj mimo to',onclick:guard(()=>api('subs/again',{id:j.id,force:true}))})]:[]),el('button',{textContent:'Szukaj napisów ponownie',onclick:guard(()=>api('subs/again',{id:j.id}))})]:[]):[el('button',{textContent:j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}

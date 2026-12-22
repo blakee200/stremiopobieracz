@@ -50,7 +50,7 @@ Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli 
 
 ## Biblioteka
 
-Zakładka „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej odtworzyć plik, pokazać go w folderze albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku.
+Zakładka „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej otworzyć plik w odtwarzaczu, pokazać go w folderze (oba przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku.
 
 Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz w „Foldery biblioteki”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 

@@ -473,12 +473,14 @@ def popraw(k, vid):
     return f"{kind}|{vid}" if vid else klucz(kind, pliki[0][1]["title"], pliki[0][1]["year"])
 
 
-def pokaz(sciezka, w_folderze=False):
-    """Otwiera plik w domyślnym odtwarzaczu albo zaznacza go w folderze. Tylko pliki z biblioteki."""
+def zna(sciezka):
     with LOCK:
-        if sciezka not in DANE["pliki"] or Path(sciezka).suffix.lower() not in napisy.WIDEO:
-            return False
-    if not os.path.exists(sciezka):
+        return sciezka in DANE["pliki"]
+
+
+def pokaz(sciezka, w_folderze=False):
+    """Otwiera plik wideo w domyślnym odtwarzaczu albo zaznacza go w folderze."""
+    if Path(sciezka).suffix.lower() not in napisy.WIDEO or not os.path.isfile(sciezka):
         return False
     if os.name == "nt":
         if w_folderze:

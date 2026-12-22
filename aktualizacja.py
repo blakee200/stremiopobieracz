@@ -129,7 +129,11 @@ def uruchom_nowa():
     cmd, env, nr = [sys.executable, str(TU / "stremio_picker.py")], dict(os.environ, PICKER_UPDATED="1"), wersja()
     start = time.time()
     try:
-        kod = subprocess.call(cmd, env=env)
+        p = subprocess.Popen(cmd, env=env)
+        try:        # w tle nie czekamy do końca, bo po każdej aktualizacji zostawałby dodatkowy proces
+            kod = p.wait(25 if "PICKER_TLO" in env else None)
+        except subprocess.TimeoutExpired:
+            return 0
         if kod and time.time() - start < 20:
             print("Nowa wersja się nie uruchomiła, wracam do poprzedniej.")
             przywroc()

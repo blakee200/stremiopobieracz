@@ -1,4 +1,4 @@
-"""Windows: ikona na pulpicie i działanie w tle, bez okna terminala."""
+"""Windows: ikona na pulpicie, start razem z systemem i działanie w tle, bez okna terminala."""
 import base64
 import os
 import subprocess
@@ -54,6 +54,20 @@ def przejdz_w_tlo(url):
             pass
     p.kill()
     return 1
+
+
+def autostart(wlacz):
+    """Wpis w rejestrze bieżącego użytkownika. Wyłączenie w Menedżerze zadań Windows trzyma osobno i też działa."""
+    import winreg
+    cel = Path(sys.executable).with_name("pythonw.exe")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
+        if wlacz and cel.exists():
+            winreg.SetValueEx(k, "StremioPicker", 0, winreg.REG_SZ, f'"{cel}" "{APKA}" --start')
+        else:
+            try:
+                winreg.DeleteValue(k, "StremioPicker")
+            except FileNotFoundError:
+                pass
 
 
 def zrob_ikone(folder):

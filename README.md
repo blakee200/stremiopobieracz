@@ -22,6 +22,8 @@ Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku 
 
 „Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie.
 
+Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, aplikacja poszuka tego samego wydania w pozostałych zaznaczonych odcinkach (albo w całym sezonie, jeśli nic więcej nie zaznaczono): najpierw tego samego torrenta, potem tej samej nazwy bez numeru i tytułu odcinka, a na końcu tej samej grupy i jakości. Wybrane ręcznie wydanie omija limit jakości i seedów. Odcinki, w których go nie ma, dostają źródło dobrane automatycznie i są oznaczone jako „inne wydanie”.
+
 Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, aplikacja nie wybiera sama, bo mogłaby pobrać zły odcinek.
 
 ## Aktualizacje

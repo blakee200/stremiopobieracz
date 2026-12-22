@@ -34,6 +34,7 @@ STAN = {"plik": None, "czas": 0.0, "trwa": False, "krok": "", "blad": "", "jeszc
 # numery:  tytuł z nazwy -> numer IMDb albo "" (szukano, brak); reczne = wybór użytkownika
 # opisy:   numer IMDb -> plakat, opis, odcinki
 DANE = {}
+MAM = {}         # spis dla ma(): (numer, sezon, odcinek) -> ścieżki; pusty = trzeba zbudować
 
 
 def puste():
@@ -45,6 +46,7 @@ def otworz(plik):
     with LOCK:
         STAN["plik"] = Path(plik)
         DANE.clear()
+        MAM.clear()
         DANE.update(puste())
         try:
             d = json.loads(STAN["plik"].read_text("utf-8"))
@@ -55,6 +57,7 @@ def otworz(plik):
 
 def zapisz():
     with LOCK:
+        MAM.clear()
         tekst = json.dumps(DANE, ensure_ascii=False)
         STAN["plik"].parent.mkdir(parents=True, exist_ok=True)
         tmp = STAN["plik"].with_suffix(".tmp")
@@ -157,8 +160,10 @@ def ma(info):
     if not IMDB.fullmatch(vid):
         return False
     with LOCK:
-        pliki = [s for s, w in DANE.get("pliki", {}).items() if (w["kind"] == "series") == serial and numer(w) == vid
-                 and (not serial or (w["season"], w["episode"]) == (int(info["season"]), int(info["episode"])))]
+        if not MAM:
+            for s, w in DANE["pliki"].items():
+                MAM.setdefault((w["kind"], numer(w), w["season"], w["episode"]), []).append(s)
+        pliki = MAM.get(("series", vid, int(info["season"]), int(info["episode"])) if serial else ("movie", vid, None, None), [])
     return any(os.path.exists(s) for s in pliki)
 
 

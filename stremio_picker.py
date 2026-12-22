@@ -3,10 +3,14 @@
 
 Tylko biblioteka standardowa Pythona (3.9+). Dziala lokalnie na 127.0.0.1.
 """
+import base64
+import ctypes
 import hashlib
+import http.client
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import threading
@@ -20,15 +24,28 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+MAC = sys.platform == "darwin"
+if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
+    # Python z python.org nie ma na Macu certyfikatow, dopoki nie uruchomi sie ich instalatora
+    os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
+
 PORT = int(os.environ.get("PICKER_PORT", "8765"))
 CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
 STREMIO = os.environ.get("PICKER_STREMIO", "http://127.0.0.1:11470")
-CONFIG = Path(os.environ.get("PICKER_CONFIG", Path(__file__).resolve().parent / "config.json"))
+# Ustawienia leza poza folderem aplikacji, zeby nie trafily do repo ani do zipa.
+if MAC:
+    DATA_DIR = Path.home() / "Library/Application Support/stremiopobieracz"
+else:
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".config") / "stremiopobieracz"
+CONFIG = Path(os.environ.get("PICKER_CONFIG", DATA_DIR / "config.json"))
+OLD_CONFIG = Path(__file__).resolve().parent / "config.json"
 UA = "Mozilla/5.0 (StremioPicker/1.0)"
 VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".webm", ".ts", ".m4v", ".wmv", ".mpg", ".mpeg"}
 MIME_EXT = {"video/mp4": ".mp4", "video/x-matroska": ".mkv", "video/webm": ".webm",
             "video/x-msvideo": ".avi", "video/quicktime": ".mov", "video/mp2t": ".ts"}
 
+RD_WAIT = int(os.environ.get("PICKER_RD_WAIT", "30"))  # co ile sekund pytac Real-Debrid
+RD_TRIES = 120  # 120 x 30 s = godzina
 LOCK = threading.RLock()
 STREAMS = {}   # id -> surowy stream z dodatku
 JOBS = {}      # id -> pobieranie
@@ -39,14 +56,85 @@ class AppError(Exception):
 
 
 # ---------- konfiguracja ----------
-def load_config():
+class Blob(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.c_void_p)]
+
+
+def dpapi(data, encrypt):
+    """Szyfrowanie Windows DPAPI: odczyta to tylko to samo konto Windows na tym komputerze."""
+    crypt = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    fn = crypt.CryptProtectData if encrypt else crypt.CryptUnprotectData
+    ptr = ctypes.c_void_p
+    fn.argtypes = [ctypes.POINTER(Blob), ptr, ptr, ptr, ptr, ctypes.c_uint32, ctypes.POINTER(Blob)]
+    fn.restype = ctypes.c_int
+    kernel.LocalFree.argtypes = [ptr]
+    kernel.LocalFree.restype = ptr
+    buf = ctypes.create_string_buffer(data, len(data))
+    src, dst = Blob(len(data), ctypes.cast(buf, ptr)), Blob()
+    if not fn(ctypes.byref(src), None, None, None, None, 1, ctypes.byref(dst)):  # 1 = bez okien
+        raise OSError(f"DPAPI, kod {ctypes.get_last_error()}")
     try:
-        cfg = json.loads(CONFIG.read_text("utf-8"))
-    except FileNotFoundError:
-        cfg = {}
-    except ValueError as e:
-        raise AppError(f"Plik config.json jest uszkodzony: {e}")
-    home = Path.home() / "Videos"
+        return ctypes.string_at(dst.data, dst.size)
+    finally:
+        kernel.LocalFree(dst.data)
+
+
+def keychain_get():
+    p = subprocess.run(["security", "find-generic-password", "-a", KEYCHAIN, "-s", KEYCHAIN, "-w"],
+                       capture_output=True, text=True)
+    if p.returncode:
+        raise OSError("Pęk kluczy nie udostępnił danych")
+    return base64.b64decode(p.stdout.strip())
+
+
+def keychain_set(data):
+    # przez stdin, zeby klucz nie byl widoczny na liscie procesow
+    val = base64.b64encode(data).decode()
+    subprocess.run(["security", "-i"], capture_output=True, text=True,
+                   input=f"add-generic-password -U -a {KEYCHAIN} -s {KEYCHAIN} -w {val}\n")
+    if keychain_get() != data:
+        raise OSError("Pęk kluczy nie zapisał danych")
+
+
+KEYCHAIN = os.environ.get("PICKER_KEYCHAIN", "stremiopobieracz")
+ENCRYPT = os.name == "nt"
+
+
+def read_config(path):
+    cfg = json.loads(path.read_text("utf-8"))
+    enc, chain = cfg.pop("addons_enc", None), cfg.pop("addons_keychain", False)
+    if enc or chain:
+        try:
+            cfg["addons"] = json.loads(keychain_get() if chain else dpapi(base64.b64decode(enc), False))
+        except (OSError, ValueError, AttributeError):
+            cfg["addons"] = []
+            cfg["warn"] = "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie."
+    return cfg
+
+
+def migrate_config():
+    """Przenosi stary, niezaszyfrowany config.json z folderu aplikacji."""
+    if not OLD_CONFIG.exists() or OLD_CONFIG == CONFIG:
+        return
+    if not CONFIG.exists():
+        old = read_config(OLD_CONFIG)
+        save_config(old)
+        if read_config(CONFIG).get("addons", []) != old.get("addons", []):
+            raise AppError("Nie udało się bezpiecznie przenieść ustawień. Stary config.json został na miejscu.")
+    OLD_CONFIG.unlink()
+
+
+def load_config():
+    with LOCK:
+        try:
+            migrate_config()
+            cfg = read_config(CONFIG)
+        except FileNotFoundError:
+            cfg = {}
+        except ValueError:
+            raise AppError(f"Plik ustawień jest uszkodzony. Usuń go i dodaj dodatek ponownie: {CONFIG}")
+    home = Path.home() / ("Movies" if MAC else "Videos")
     jelly = Path("E:/Jellyfin")
     use_jelly = os.name == "nt" and jelly.is_dir()
     cfg.setdefault("addons", [])
@@ -56,8 +144,24 @@ def load_config():
 
 
 def save_config(cfg):
+    cfg = {k: v for k, v in cfg.items() if k != "warn"}
+    if MAC:
+        try:
+            keychain_set(json.dumps(cfg.pop("addons", [])).encode())
+        except (OSError, ValueError) as e:
+            raise AppError(f"Nie udało się zapisać dodatków w Pęku kluczy ({e}). Nic nie zapisano.")
+        cfg["addons_keychain"] = True
+    elif ENCRYPT:
+        try:
+            raw = dpapi(json.dumps(cfg.pop("addons", [])).encode(), True)
+        except OSError as e:
+            raise AppError(f"Windows nie zaszyfrował ustawień ({e}). Nic nie zapisano.")
+        cfg["addons_enc"] = base64.b64encode(raw).decode()
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
     os.replace(tmp, CONFIG)
 
 
@@ -76,10 +180,13 @@ def explain(e):
     if isinstance(e, urllib.error.HTTPError):
         return f"serwer odpowiedział HTTP {e.code}"
     if isinstance(e, urllib.error.URLError):
-        return f"brak połączenia ({e.reason})"
+        return f"brak połączenia ({re.sub(r'https?://[^ ]+', '[adres ukryty]', str(e.reason))})"
     if isinstance(e, TimeoutError):
         return "przekroczono czas oczekiwania"
-    return str(e) or type(e).__name__
+    if isinstance(e, http.client.InvalidURL):
+        return "nieprawidłowy adres"
+    # komunikat bledu moze trafic do kogos innego, wiec bez adresow (sa w nich klucze)
+    return re.sub(r"https?://\S+", "[adres ukryty]", str(e)) or type(e).__name__
 
 
 def search(kind, text):
@@ -269,6 +376,9 @@ def stremio_up():
 def open_stremio(uri="stremio://"):
     if os.name == "nt":
         os.startfile(uri)
+    elif MAC:
+        if subprocess.run(["open", uri], capture_output=True).returncode:
+            raise OSError("Nie znaleziono aplikacji Stremio.")
     else:
         webbrowser.open(uri)
 
@@ -341,13 +451,34 @@ def guess_ext(s, resp):
     return MIME_EXT.get(resp.headers.get_content_type(), ".mkv")
 
 
+class NotReady(Exception):
+    """Debrid dopiero sciaga plik do chmury; warto sprobowac za chwile."""
+
+
+def expected_size(s):
+    size = (s.get("behaviorHints") or {}).get("videoSize")
+    if size:
+        return float(size)
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*(TB|GB|MB)\b", f"{s.get('name')} {s.get('title') or s.get('description')}", re.I)
+    if not m:
+        return 0
+    return float(m.group(1).replace(",", ".")) * 1024 ** {"MB": 2, "GB": 3, "TB": 4}[m.group(2).upper()]
+
+
+def check_size(s, total):
+    """Druga linia obrony: plik wielokrotnie mniejszy niz w opisie to filmik zastepczy."""
+    if 0 < total < 100 * 2 ** 20 and expected_size(s) > 10 * total:
+        raise NotReady
+
+
 def check_placeholder(final_url):
     """Dodatki z debridem zamiast bledu przekierowuja na krotki filmik z komunikatem."""
     m = re.search(r"/videos/(downloading|failed|limits|blocked)\w*\.mp4$", urllib.parse.urlparse(final_url).path)
     if not m:
         return
+    if m.group(1) == "downloading":
+        raise NotReady
     raise AppError({
-        "downloading": "Real-Debrid dopiero przygotowuje ten plik. Odczekaj chwilę i kliknij Ponów.",
         "limits": "Przekroczono limit na koncie Real-Debrid. Spróbuj później.",
     }.get(m.group(1), "Real-Debrid odrzucił ten plik. Sprawdź konto albo wybierz inny stream."))
 
@@ -376,7 +507,9 @@ def fetch(job, url, headers, part):
         if have and resp.status != 206:
             have = 0  # serwer nie wspiera wznawiania
         length = resp.headers.get("Content-Length")
-        job["total"] = have + int(length) if length else 0
+        total = have + int(length) if length else 0
+        check_size(job["stream"], total)
+        job["total"] = total
         job["ext"] = guess_ext(job["stream"], resp)
         job["done"] = have
         job["status"] = "pobieranie"
@@ -394,6 +527,12 @@ def fetch(job, url, headers, part):
                     t0, d0 = now, job["done"]
     if not job["cancel"] and job["total"] and job["done"] < job["total"]:
         raise ConnectionError("połączenie przerwane")
+    if not job["cancel"]:
+        try:
+            check_size(job["stream"], job["done"])
+        except NotReady:
+            part.unlink()
+            raise
 
 
 def run_job(job):
@@ -402,7 +541,7 @@ def run_job(job):
         part.parent.mkdir(parents=True, exist_ok=True)
         if job["stream"].get("infoHash"):
             ensure_stremio(job)
-        fails = 0
+        fails, waits = 0, 0
         while not job["cancel"]:
             before = part.stat().st_size if part.exists() else 0
             try:
@@ -411,6 +550,16 @@ def run_job(job):
                 break
             except AppError:
                 raise
+            except NotReady:
+                waits += 1
+                if waits > RD_TRIES:
+                    raise AppError("Zamiast filmu przychodzi tylko krótki filmik zastępczy. "
+                                   "Spróbuj później albo wybierz inny stream.")
+                job.update(status="czekam, aż Real-Debrid przygotuje plik", done=0, total=0)
+                for _ in range(RD_WAIT):
+                    if job["cancel"]:
+                        break
+                    time.sleep(1)
             except (OSError, urllib.error.URLError) as e:
                 if isinstance(e, OSError) and getattr(e, "errno", None) == 28:
                     raise AppError("Brak miejsca na dysku.")
@@ -441,7 +590,7 @@ def run_job(job):
         job["speed"] = 0
 
 
-ACTIVE = ("w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio")
+ACTIVE = ("czekam, aż Real-Debrid przygotuje plik", "w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio")
 
 
 def start(job):
@@ -455,7 +604,8 @@ def new_download(body):
         raise AppError("Lista streamów jest nieaktualna. Wyszukaj ponownie.")
     folder = os.path.expanduser((body.get("folder") or "").strip().strip('"'))
     if not folder or not os.path.isabs(folder):
-        raise AppError("Podaj pełną ścieżkę folderu, np. E:\\Jellyfin\\Filmy")
+        raise AppError("Podaj pełną ścieżkę folderu, np. "
+                       + (str(Path.home() / "Movies") if MAC else "E:\\Jellyfin\\Filmy"))
     if not os.path.isdir(folder):
         raise AppError(f"Folder nie istnieje: {folder}")
     info = body["info"]
@@ -478,6 +628,17 @@ def new_download(body):
 
 def pick_folder(initial):
     """Systemowe okno wyboru folderu, w osobnym procesie (tkinter lubi glowny watek)."""
+    if MAC:
+        script = ("on run argv", "activate", "try",
+                  'return POSIX path of (choose folder with prompt "Wybierz folder" default location (POSIX file (item 1 of argv)))',
+                  "on error number -128", 'return ""', "end try", "end run")
+        start_dir = initial if initial and os.path.isdir(initial) else str(Path.home())
+        p = subprocess.run(["osascript", *(x for line in script for x in ("-e", line)), start_dir],
+                           capture_output=True, text=True)
+        if p.returncode:
+            raise AppError("Okno wyboru folderu jest niedostępne. Wklej ścieżkę ręcznie.")
+        out = p.stdout.strip()
+        return os.path.normpath(out) if out else ""
     code = ("import sys,tkinter as t;from tkinter import filedialog as f;r=t.Tk();r.withdraw();"
             "r.attributes('-topmost',True);"
             "sys.stdout.buffer.write((f.askdirectory(initialdir=sys.argv[1],parent=r) or '').encode('utf-8'))")
@@ -529,7 +690,7 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_config()
             # adresy dodatkow moga zawierac prywatne klucze, wiec UI dostaje same nazwy
             return {"addons": [x["name"] for x in cfg["addons"]], "movie_dir": cfg["movie_dir"],
-                    "series_dir": cfg["series_dir"]}
+                    "series_dir": cfg["series_dir"], "warn": cfg.get("warn", "")}
         if key == ("GET", "/api/search"):
             return search(kind, a["q"])
         if key == ("GET", "/api/episodes"):
@@ -617,8 +778,8 @@ details .row{margin-top:10px}
 <h1>Stremio Picker</h1>
 <details id="set"><summary>Dodatki (<span id="ac">0</span>)</summary>
 <div id="addons"></div>
-<form class="row" id="af"><input class="grow" id="au" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button>Dodaj</button></form>
-<p class="dim">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj.</p></details>
+<form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button>Dodaj</button></form>
+<p class="dim">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></details>
 <form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł" required autofocus><button class="main">Szukaj</button></form>
 <div id="msg" role="status"></div>
@@ -633,11 +794,11 @@ details .row{margin-top:10px}
 const $=i=>document.getElementById(i);let st={},cur=null,eps=[],list=[],req=0,openId=null;
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
 async function api(p,b){let r;try{r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Picker':'1'},body:b?JSON.stringify(b):undefined})}
- catch{throw Error('Aplikacja nie działa. Uruchom ponownie start.bat.')}
+ catch{throw Error('Aplikacja nie działa. Uruchom ją ponownie.')}
  const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 const msg=(t='',e)=>{$('msg').textContent=t;$('msg').className=e?'err':'dim'};
 const guard=f=>async(...a)=>{try{await f(...a)}catch(e){msg(e.message,1)}};
-async function state(){st=await api('state');$('ac').textContent=st.addons.length;if(!st.addons.length)$('set').open=true;
+async function state(){st=await api('state');if(st.warn)msg(st.warn,1);$('ac').textContent=st.addons.length;if(!st.addons.length)$('set').open=true;
  $('addons').replaceChildren(...st.addons.map((n,i)=>el('div',{className:'row'},el('span',{className:'grow',textContent:n}),
  el('button',{textContent:'Usuń',onclick:guard(async()=>{await api('addon/remove',{index:i});await state()})}))))}
 $('af').onsubmit=guard(async e=>{e.preventDefault();msg('Dodaję…');await api('addon',{url:$('au').value});$('au').value='';msg('Dodatek dodany.');await state();if(cur&&!$('sb').hidden)load()});

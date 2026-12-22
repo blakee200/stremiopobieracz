@@ -17,7 +17,7 @@ API = os.environ.get("PICKER_GITHUB", "https://api.github.com")
 TU = Path(__file__).resolve().parent
 KOPIA = TU / ".poprzednia"
 ZLA = KOPIA / "zla_wersja.txt"          # wersja, która się nie uruchomiła, więc jej nie ponawiamy
-WYMAGANE = {"stremio_picker.py", "napisy.py", "aktualizacja.py", "wersja.txt"}
+WYMAGANE = {"stremio_picker.py", "napisy.py", "skrot.py", "aktualizacja.py", "wersja.txt"}
 PLIK = re.compile(r"[\w.-]+\.(?:py|bat|command|md|txt)")
 
 
@@ -129,7 +129,11 @@ def uruchom_nowa():
     cmd, env, nr = [sys.executable, str(TU / "stremio_picker.py")], dict(os.environ, PICKER_UPDATED="1"), wersja()
     start = time.time()
     try:
-        kod = subprocess.call(cmd, env=env)
+        p = subprocess.Popen(cmd, env=env)
+        try:        # w tle nie czekamy do końca, bo po każdej aktualizacji zostawałby dodatkowy proces
+            kod = p.wait(25 if "PICKER_TLO" in env else None)
+        except subprocess.TimeoutExpired:
+            return 0
         if kod and time.time() - start < 20:
             print("Nowa wersja się nie uruchomiła, wracam do poprzedniej.")
             przywroc()

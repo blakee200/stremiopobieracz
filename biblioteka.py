@@ -177,18 +177,26 @@ def adres(x):
     return x if isinstance(x, str) and x.startswith(("https://", "http://")) else ""
 
 
-def szukaj_numeru(kind, tytul, rok):
-    """Tylko pewne trafienie: ten sam tytuł i rok (±1). Zły plakat jest gorszy niż żaden."""
+def szukaj_numeru(kind, tytul, rok, wydanie=True):
+    """Ten sam tytuł i rok (±1). Wyszukiwarka zna też tytuły polskie i oryginalne („Diuna” -> „Dune”), więc
+    inny tytuł jest dobry, gdy zgadza się rok i to jedno z dwóch pierwszych trafień. Zły plakat jest gorszy niż żaden,
+    dlatego przy filmie nazwa musi wyglądać na film (wydanie), a nie na prywatne nagranie."""
     metas = pobierz(f"/catalog/{kind}/top/search={urllib.parse.quote(tytul, safe='')}.json").get("metas") or []
     dobre = []
     for m in metas:
         if IMDB.fullmatch(str(m.get("id"))) and norm(str(m.get("name") or "")) == norm(tytul):
             r = re.match(r"\d{4}", str(m.get("releaseInfo") or m.get("year") or ""))
             dobre.append((abs(int(r[0]) - int(rok)) if r and rok else 0 if not rok else 9, m["id"]))
-    if not rok:
-        return dobre[0][1] if len(dobre) == 1 or dobre and kind == "series" else ""
-    dobre = sorted((d for d in dobre if d[0] <= 1), key=lambda d: d[0])
-    return dobre[0][1] if dobre else ""
+    if rok:
+        dobre = sorted((d for d in dobre if d[0] <= 1), key=lambda d: d[0])
+    elif kind == "movie" and len(dobre) > 1:
+        return ""
+    if dobre:
+        return dobre[0][1]
+    for m in metas[:2 if rok else 1] if kind == "series" or rok and wydanie else ():
+        if IMDB.fullmatch(str(m.get("id"))) and (not rok or str(m.get("releaseInfo") or m.get("year") or "")[:4] == str(rok)):
+            return m["id"]
+    return ""
 
 
 def pobierz_opis(kind, vid):
@@ -224,10 +232,9 @@ def uzupelnij_opisy():
         return g
 
     def szukaj(x):
-        kind, tytul, rok = x
-        vid = szukaj_numeru(kind, tytul, rok)
+        vid = szukaj_numeru(*x)
         with LOCK:
-            DANE["numery"][klucz(*x)] = {"id": vid, "czas": time.time()}
+            DANE["numery"][klucz(*x[:3])] = {"id": vid, "czas": time.time()}
 
     def opisz(x):
         o = pobierz_opis(*x)
@@ -243,7 +250,8 @@ def uzupelnij_opisy():
             # prywatnych nagrań („IMG_1234”) nie wysyłamy do wyszukiwarki: film musi mieć rok albo jakość w nazwie
             film = w["year"] or w["quality"] or napisy.SMIECI.search(Path(s).stem) or w["pewne"]
             if w["title"] and not numer(w) and (w["kind"] == "series" or film) and (not n or not n.get("reczne") and teraz - n["czas"] > 7 * DZIEN):
-                szukane[k] = (w["kind"], w["title"], w["year"])
+                wydanie = bool(napisy.SMIECI.search(Path(s).stem) or w["year"] and f"({w['year']})" in s)
+                szukane[k] = (w["kind"], w["title"], w["year"], wydanie)
     with ThreadPoolExecutor(4) as ex:
         STAN["krok"] = "rozpoznaję tytuły"
         list(ex.map(bezpiecznie(szukaj), szukane.values()))

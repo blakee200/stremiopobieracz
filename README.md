@@ -10,6 +10,10 @@ Lokalna aplikacja na Windows: wyszukujesz film lub serial, widzisz listę stream
 
 Nie zamykaj czarnego okna podczas pobierania. Torrenty pobierają się przez Stremio, które aplikacja w razie potrzeby sama uruchomi.
 
+## Dźwięk i napisy
+
+Kolumny „Dźwięk” i „Napisy” są rozpoznawane z opisu i nazwy pliku. „Nie podano” znaczy, że opis nic o tym nie mówi, a nie że ich brakuje. Pole „Tylko polskie” zostawia streamy, w których rozpoznano polski dźwięk lub napisy.
+
 ## Ważne
 
 - `config.json` może zawierać prywatne klucze z adresów dodatków, dlatego jest w `.gitignore`. Nie publikuj go.

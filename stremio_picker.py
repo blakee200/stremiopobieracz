@@ -133,6 +133,70 @@ def human_size(n):
     return f"{n:.1f} TB"
 
 
+# Kody i flagi jezykow. Kody tylko WIELKIMI literami, zeby nie lapac slow z tytulow.
+LANGS = {
+    "Polski": ("PL POL POLISH", "🇵🇱"), "Angielski": ("EN ENG ENGLISH", "🇬🇧🇺🇸"),
+    "Niemiecki": ("DE GER DEU GERMAN", "🇩🇪"), "Francuski": ("FR FRE FRA FRENCH VFF VFQ", "🇫🇷"),
+    "Hiszpański": ("ES SPA ESP SPANISH LATINO", "🇪🇸🇲🇽"), "Włoski": ("ITA ITALIAN", "🇮🇹"),
+    "Portugalski": ("POR PORTUGUESE", "🇵🇹🇧🇷"), "Rosyjski": ("RU RUS RUSSIAN", "🇷🇺"),
+    "Ukraiński": ("UA UKR UKRAINIAN", "🇺🇦"), "Czeski": ("CZ CZE CZECH", "🇨🇿"),
+    "Japoński": ("JA JP JPN JAPANESE", "🇯🇵"), "Koreański": ("KO KOR KOREAN", "🇰🇷"),
+    "Chiński": ("CHI ZHO CHINESE", "🇨🇳🇹🇼"), "Hindi": ("HIN HINDI", "🇮🇳"),
+}
+CODE = {c: n for n, (codes, _) in LANGS.items() for c in codes.split()}
+FLAG = {f[i:i + 2]: n for n, (_, f) in LANGS.items() for i in range(0, len(f), 2)}
+_ONE = r"(?:\b(?:" + "|".join(sorted(CODE, key=len, reverse=True)) + r")\b|" + "|".join(FLAG) + ")"
+ONE_RE = re.compile(_ONE)
+_SEP = r"[\s,/+&|:()\[\]-]*"
+# "Napisy: PL, ENG", "Subs PL", "PL SUB", "PLSUB", "MultiSub", "ESub"
+SUBS_RE = re.compile(
+    r"(?P<pl>\b(?i:polskie\s+napisy|napisy\s+polskie)\b)"
+    r"|(?P<glued>\b(?:PL|POL|ENG|EN|E|e)-?(?i:subs?|napisy)\b)"
+    r"|(?P<multi>\b(?i:multi(?:ple)?)[\s-]*(?i:subs?|subtitles?|napisy)\b)"
+    r"|(?P<before>" + _ONE + r"[\s-]*\b(?i:subs?|subbed|subtitles?)\b)"
+    r"|(?P<after>\b(?i:napisy|napisami|subs?|subbed|subtitles?)\b(?P<list>(?:" + _SEP + _ONE + r")*))")
+
+
+def languages(text, filename="", subtitles=()):
+    """Zgaduje (jezyki dzwieku, napisy) z opisu. Pusta lista = dodatek nic nie podal."""
+    t = re.sub(r"[._]", " ", f"{text}\n{filename}")
+    audio, subs = [], []
+
+    def names(x):
+        return [CODE.get(m) or FLAG[m] for m in ONE_RE.findall(x)]
+
+    def take(m):
+        x = m.group(0)
+        if m["pl"]:
+            subs.append("Polski")
+        elif m["glued"]:
+            subs.append("Polski" if x.startswith("P") else "Angielski")
+        elif m["multi"]:
+            subs.append("Multi")
+        else:
+            subs.extend(names(x) or ["Polski" if "napis" in x.lower() else "Są (język nieznany)"])
+        return " | "
+
+    t = re.sub(r"(?i)\b(?:bez\s+napis[óo]w|no\s+subs?)\b", " | ", t)
+    t = SUBS_RE.sub(take, t)
+    if re.search(r"(?i)\blektor", t):
+        audio.append("Polski (lektor)")
+    if re.search(r"(?i)\bpl[\s-]*dub|\bdubbing(?!\s*(?:ENG?|GER|UKR|RUS)\b)|\bdub[\s-]*pl\b", t):
+        audio.append("Polski (dubbing)")
+    found = names(t)
+    if re.search(r"(?i)\bpolski\b", t):
+        found.insert(0, "Polski")
+    audio += [n for n in found if n != "Polski" or not audio]
+    if re.search(r"\b(?:MULTI|Multi)\b|(?i:\bmulti[\s-]*audio\b)", t):
+        audio.append("Multi")
+    if re.search(r"(?i)\bdual[\s-]*audio\b", t):
+        audio.append("Dwa języki")
+    for x in subtitles or ():
+        lang = str(x.get("lang") or "").strip()
+        subs.append(CODE.get(lang.upper(), lang) or "Są (język nieznany)")
+    return list(dict.fromkeys(audio)), list(dict.fromkeys(subs))
+
+
 def describe(s, addon):
     text = "\n".join(str(x) for x in (s.get("name"), s.get("title") or s.get("description")) if x)
     hints = s.get("behaviorHints") or {}
@@ -145,6 +209,8 @@ def describe(s, addon):
         note = "Transmisja HLS - brak jednego pliku do pobrania" if hls else ""
     else:
         kind, ok, note = "link", False, "Zewnętrzny link - nie da się pobrać"
+    if re.search(r"\[RD download\]", text, re.I):
+        note = "Jeszcze niegotowy w Real-Debrid"
     m = re.search(r"\b(2160p|4k|1440p|1080p|720p|576p|480p)\b", text, re.I)
     quality = m.group(1).lower().replace("4k", "2160p") if m else ""
     size = hints.get("videoSize")
@@ -154,7 +220,10 @@ def describe(s, addon):
         m = re.search(r"(\d+(?:[.,]\d+)?)\s*(TB|GB|MB)\b", text, re.I)
         size = f"{m.group(1)} {m.group(2).upper()}" if m else ""
     m = re.search(r"👤\s*(\d+)", text)
-    return {"addon": addon, "text": text or "(bez opisu)", "kind": kind, "ok": ok, "note": note,
+    audio, subs = languages(text, hints.get("filename") or "", s.get("subtitles"))
+    return {"audio": ", ".join(audio), "subs": ", ".join(subs),
+            "polish": any(x.startswith("Polski") for x in audio + subs),
+            "addon": addon, "text": text or "(bez opisu)", "kind": kind, "ok": ok, "note": note,
             "quality": quality, "size": size, "seeds": m.group(1) if m else "",
             "filename": hints.get("filename") or ""}
 
@@ -272,6 +341,17 @@ def guess_ext(s, resp):
     return MIME_EXT.get(resp.headers.get_content_type(), ".mkv")
 
 
+def check_placeholder(final_url):
+    """Dodatki z debridem zamiast bledu przekierowuja na krotki filmik z komunikatem."""
+    m = re.search(r"/videos/(downloading|failed|limits|blocked)\w*\.mp4$", urllib.parse.urlparse(final_url).path)
+    if not m:
+        return
+    raise AppError({
+        "downloading": "Real-Debrid dopiero przygotowuje ten plik. Odczekaj chwilę i kliknij Ponów.",
+        "limits": "Przekroczono limit na koncie Real-Debrid. Spróbuj później.",
+    }.get(m.group(1), "Real-Debrid odrzucił ten plik. Sprawdź konto albo wybierz inny stream."))
+
+
 def fetch(job, url, headers, part):
     """Jedna proba pobrania; wznawia istniejacy plik .part."""
     have = part.stat().st_size if part.exists() else 0
@@ -289,6 +369,7 @@ def fetch(job, url, headers, part):
             part.unlink()
         raise
     with resp:
+        check_placeholder(resp.geturl())
         ctype = resp.headers.get_content_type()
         if ctype.startswith("text/") or "json" in ctype or "mpegurl" in ctype:
             raise AppError("Serwer nie zwrócił pliku wideo (link mógł wygasnąć). Wyszukaj streamy ponownie.")
@@ -506,7 +587,7 @@ PAGE = r"""<!doctype html>
 :root{color-scheme:dark;--bg:#14161a;--card:#1e2127;--line:#323740;--fg:#eceef1;--dim:#a0a7b3;--acc:#f2b84b;--bad:#ff8d80;--ok:#7fd49a}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
-main{max-width:980px;margin:0 auto;padding:28px 16px 60px}
+main{max-width:1120px;margin:0 auto;padding:28px 16px 60px}
 h1{font-size:22px;margin:0 0 18px}h2{font-size:18px;margin:28px 0 10px}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-width:0}
 button{cursor:pointer}button:hover{border-color:var(--acc)}
@@ -521,7 +602,7 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}
 .poster span{padding:8px 10px;font-size:14px;line-height:1.35}
 .s{border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:8px}
 .s.open{border-color:var(--acc)}
-.s>button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:70px 80px 1fr auto;gap:12px;padding:12px 14px;cursor:pointer;align-items:start}
+.s>button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:64px 76px 130px 130px 1fr minmax(0,130px);gap:12px;padding:12px 14px;cursor:pointer;align-items:start}
 .s>button:focus-visible{outline:2px solid var(--acc);border-radius:8px}
 .s>button[disabled]{cursor:default;opacity:.55}
 .s .t{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
@@ -530,7 +611,8 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}
 progress{width:100%;height:8px;accent-color:var(--acc)}
 details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:16px}summary{cursor:pointer}
 details .row{margin-top:10px}
-@media(max-width:600px){.s>button{grid-template-columns:60px 1fr}.s .t{grid-column:1/-1}}
+.lab{font-size:14px}.lab small{display:block;color:var(--dim);font-size:12px}
+@media(max-width:800px){.s>button{grid-template-columns:1fr 1fr}.s .t{grid-column:1/-1}}
 </style></head><body><main>
 <h1>Stremio Picker</h1>
 <details id="set"><summary>Dodatki (<span id="ac">0</span>)</summary>
@@ -544,7 +626,7 @@ details .row{margin-top:10px}
 <section id="title" hidden><h2 id="tn"></h2>
 <div class="row"><select id="season" aria-label="Sezon"></select><select id="ep" class="grow" aria-label="Odcinek"></select>
 <button id="back">Wróć do wyników</button><button id="os">Otwórz w Stremio</button></div>
-<div id="sb" hidden><div class="row" style="margin:16px 0 10px"><input class="grow" id="f" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><button id="csv">Eksportuj listę (CSV)</button></div>
+<div id="sb" hidden><div class="row" style="margin:16px 0 10px"><input class="grow" id="f" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><label class="row"><input type="checkbox" id="pl"> Tylko polskie</label><button id="csv">Eksportuj listę (CSV)</button></div>
 <div class="dim" id="cnt" style="margin-bottom:8px"></div><div id="streams"></div></div></section>
 <section id="dl" hidden><h2>Pobieranie</h2><div id="jobs"></div></section>
 </main><script>
@@ -574,21 +656,22 @@ $('back').onclick=()=>{req++;$('title').hidden=true;$('results').hidden=false;ms
 const vid=()=>cur.kind==='series'?$('ep').value:cur.id;
 $('os').onclick=guard(()=>api('open',{kind:cur.kind,id:cur.id,video:vid()}));
 const load=guard(async()=>{const n=++req;$('sb').hidden=true;msg('Pobieram listę streamów…');const r=await api(`streams?kind=${cur.kind}&id=`+encodeURIComponent(vid()));if(n!==req)return;
- list=r.streams;openId=null;$('f').value='';msg(r.errors.length?'Nie odpowiedziały: '+r.errors.join('; '):list.length?'Kliknij stream, który chcesz pobrać.':'Dodatki nie znalazły streamów.',r.errors.length);
+ list=r.streams;openId=null;msg(r.errors.length?'Nie odpowiedziały: '+r.errors.join('; '):list.length?'Kliknij stream, który chcesz pobrać.':'Dodatki nie znalazły streamów.',r.errors.length);
  $('sb').hidden=!list.length;draw()});
-const shown=()=>{const w=$('f').value.toLowerCase().split(/\s+/).filter(Boolean);return list.filter(s=>w.every(x=>(s.quality+' '+s.addon+' '+s.text).toLowerCase().includes(x)))};
+const shown=()=>{const w=$('f').value.toLowerCase().split(/\s+/).filter(Boolean);return list.filter(s=>(!$('pl').checked||s.polish)&&w.every(x=>(s.quality+' '+s.addon+' '+s.audio+' '+s.subs+' '+s.text).toLowerCase().includes(x)))};
+const lab=(n,v)=>el('span',{className:'lab'+(v?'':' dim')},el('small',{textContent:n}),v||'nie podano');
 function draw(){const v=shown();$('cnt').textContent=`Streamy: ${v.length} z ${list.length}`;$('streams').replaceChildren(...v.map(s=>{
  const d=el('div',{className:'s'+(s.id===openId?' open':'')},el('button',{disabled:!s.ok,onclick:()=>{openId=openId===s.id?null:s.id;draw()}},
- el('b',{textContent:s.quality||'—'}),el('span',{textContent:s.size||'—'}),el('span',{className:'t',textContent:s.text}),
+ el('b',{textContent:s.quality||'—'}),el('span',{textContent:s.size||'—'}),lab('Dźwięk',s.audio),lab('Napisy',s.subs),el('span',{className:'t',textContent:s.text}),
  el('span',{className:'dim',textContent:s.note||[s.addon,s.seeds&&s.seeds+' seedów'].filter(Boolean).join(' · ')})));
  if(s.id===openId){const k=cur.kind==='series'?'series_dir':'movie_dir',i=el('input',{className:'grow',value:st[k]});i.setAttribute('aria-label','Folder');i.oninput=()=>st[k]=i.value;
  d.append(el('div',{className:'p row'},i,el('button',{textContent:'Wybierz folder',onclick:guard(async()=>{const r=await api('folder',{initial:i.value});if(r.folder)st[k]=i.value=r.folder})}),
  el('button',{className:'main',textContent:'Pobierz wideo',onclick:guard(async()=>{const e=eps.find(e=>e.id===vid())||{};
  await api('download',{stream:s.id,folder:i.value,info:{kind:cur.kind,title:cur.name,year:cur.year,season:e.season,episode:e.episode}});openId=null;draw();msg('Dodano do pobierania.');jobs()})})))}
  return d}))}
-$('f').oninput=draw;
+$('f').oninput=$('pl').onchange=draw;
 $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
- const t='\ufeff'+[['Jakość','Rozmiar','Seedy','Dodatek','Typ','Opis','Plik'],...shown().map(s=>[s.quality,s.size,s.seeds,s.addon,s.kind,s.text,s.filename])].map(r=>r.map(c).join(';')).join('\r\n');
+ const t='\ufeff'+[['Jakość','Rozmiar','Dźwięk','Napisy','Seedy','Dodatek','Typ','Opis','Plik'],...shown().map(s=>[s.quality,s.size,s.audio||'nie podano',s.subs||'nie podano',s.seeds,s.addon,s.kind,s.text,s.filename])].map(r=>r.map(c).join(';')).join('\r\n');
  const e=eps.find(e=>e.id===vid()),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:(cur.name+(cur.kind==='series'&&e?` S${e.season}E${e.episode}`:'')).replace(/[^\p{L}\d ._-]/gu,'')+' - streamy.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
 const sz=n=>n>=2**30?(n/2**30).toFixed(2)+' GB':(n/2**20).toFixed(1)+' MB';
 const fin=['gotowe','błąd','anulowane'];let last='';

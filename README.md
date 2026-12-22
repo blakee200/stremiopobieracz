@@ -14,6 +14,16 @@ Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W se
 
 Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska pokazuje szczegóły wszystkich pobrań.
 
+## Cały sezon albo kilka odcinków naraz
+
+1. Wybierz sezon i zaznacz odcinki albo kliknij „Zaznacz cały sezon” (pomija odcinki, które już są na dysku lub jeszcze nie wyszły).
+2. Kliknij „Znajdź źródła”. Aplikacja pokaże, jakie jakości są w sezonie, dla ilu odcinków i ile zajmą, a do każdego odcinka dobierze źródło.
+3. Kliknij „Pobierz zaznaczone”. Odcinki pobierają się po kolei, domyślnie 2 naraz.
+
+„Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie.
+
+Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, aplikacja nie wybiera sama, bo mogłaby pobrać zły odcinek.
+
 ## Aktualizacje
 
 Aplikacja przy uruchomieniu sprawdza GitHuba i sama instaluje nową wersję. Gdy nowa wersja pojawi się w trakcie pracy, na stronie zobaczysz przycisk. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.

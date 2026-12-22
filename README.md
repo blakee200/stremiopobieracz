@@ -34,7 +34,19 @@ Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, apli
 
 W sekcji „Watchlista” wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
 
-Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które są już w wybranym folderze, znikają z listy.
+Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które masz już w wybranym folderze albo w Jellyfin, są oznaczone „✓ pobrane” lub „✓ w Jellyfin”.
+
+## Jellyfin
+
+W sekcji „Jellyfin” wpisz adres serwera i klucz API (w Jellyfin: Kokpit → Klucze API → plus). Klucz jest zapisywany w postaci zaszyfrowanej. Potem aplikacja:
+
+- **pokazuje, co już masz:** filmy i seriale w wyszukiwarce, odcinki w tabeli sezonu i filmy z watchlisty. „Zaznacz cały sezon” pomija odcinki z biblioteki, a posiadane filmy są oznaczone na watchliście. Tytuły są porównywane po numerze IMDb, a gdy Jellyfin go nie zna, po tytule i roku.
+- **zapisuje pliki w folderach biblioteki:** jeśli są widoczne na tym komputerze, ustawiają się same. Nowe odcinki trafiają do folderu, w którym serial już jest.
+- **odświeża bibliotekę po pobraniu:** nowy plik pojawia się po około minucie.
+
+Gdy Jellyfin działa na innym komputerze, przy pobieraniu wybierz folder sieciowy, który on przegląda. Aplikacja zleca wtedy przejrzenie całej biblioteki.
+
+Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli masz już folder serialu bez roku, kolejne odcinki trafią do niego.
 
 ## Przerwane pobieranie i niedziałające źródła
 

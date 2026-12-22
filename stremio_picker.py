@@ -24,6 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import napisy
+
 MAC = sys.platform == "darwin"
 if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
     # Python z python.org nie ma na Macu certyfikatow, dopoki nie uruchomi sie ich instalatora
@@ -80,36 +82,40 @@ def dpapi(data, encrypt):
         kernel.LocalFree(dst.data)
 
 
-def keychain_get():
-    p = subprocess.run(["security", "find-generic-password", "-a", KEYCHAIN, "-s", KEYCHAIN, "-w"],
+def keychain_get(name):
+    name = KEYCHAIN + SECRETS[name]
+    p = subprocess.run(["security", "find-generic-password", "-a", name, "-s", name, "-w"],
                        capture_output=True, text=True)
     if p.returncode:
         raise OSError("Pęk kluczy nie udostępnił danych")
     return base64.b64decode(p.stdout.strip())
 
 
-def keychain_set(data):
+def keychain_set(name, data):
     # przez stdin, zeby klucz nie byl widoczny na liscie procesow
-    val = base64.b64encode(data).decode()
+    val, acc = base64.b64encode(data).decode(), KEYCHAIN + SECRETS[name]
     subprocess.run(["security", "-i"], capture_output=True, text=True,
-                   input=f"add-generic-password -U -a {KEYCHAIN} -s {KEYCHAIN} -w {val}\n")
-    if keychain_get() != data:
+                   input=f"add-generic-password -U -a {acc} -s {acc} -w {val}\n")
+    if keychain_get(name) != data:
         raise OSError("Pęk kluczy nie zapisał danych")
 
 
 KEYCHAIN = os.environ.get("PICKER_KEYCHAIN", "stremiopobieracz")
 ENCRYPT = os.name == "nt"
+SECRETS = {"addons": "", "napisy": "-napisy"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
+LOST = {"addons": "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie.",
+        "napisy": "Nie udało się odszyfrować danych OpenSubtitles. Wpisz je ponownie."}
 
 
 def read_config(path):
     cfg = json.loads(path.read_text("utf-8"))
-    enc, chain = cfg.pop("addons_enc", None), cfg.pop("addons_keychain", False)
-    if enc or chain:
-        try:
-            cfg["addons"] = json.loads(keychain_get() if chain else dpapi(base64.b64decode(enc), False))
-        except (OSError, ValueError, AttributeError):
-            cfg["addons"] = []
-            cfg["warn"] = "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie."
+    for name in SECRETS:
+        enc, chain = cfg.pop(name + "_enc", None), cfg.pop(name + "_keychain", False)
+        if enc or chain:
+            try:
+                cfg[name] = json.loads(keychain_get(name) if chain else dpapi(base64.b64decode(enc), False))
+            except (OSError, ValueError, AttributeError):
+                cfg["warn"] = LOST[name]
     return cfg
 
 
@@ -138,6 +144,9 @@ def load_config():
     jelly = Path("E:/Jellyfin")
     use_jelly = os.name == "nt" and jelly.is_dir()
     cfg.setdefault("addons", [])
+    cfg.setdefault("napisy", {})        # klucz API, login i haslo OpenSubtitles
+    cfg.setdefault("sub_lang", "pl")
+    cfg.setdefault("sub_mode", "mkv")
     cfg.setdefault("movie_dir", str(jelly / "Filmy" if use_jelly else home))
     cfg.setdefault("series_dir", str(jelly / "Seriale" if use_jelly else home))
     return cfg
@@ -145,18 +154,18 @@ def load_config():
 
 def save_config(cfg):
     cfg = {k: v for k, v in cfg.items() if k != "warn"}
-    if MAC:
+    for name in SECRETS if MAC or ENCRYPT else ():
+        raw = json.dumps(cfg.pop(name, None) or ([] if name == "addons" else {})).encode()
+        if name == "napisy" and raw == b"{}":
+            continue
         try:
-            keychain_set(json.dumps(cfg.pop("addons", [])).encode())
+            if MAC:
+                keychain_set(name, raw)
+                cfg[name + "_keychain"] = True
+            else:
+                cfg[name + "_enc"] = base64.b64encode(dpapi(raw, True)).decode()
         except (OSError, ValueError) as e:
-            raise AppError(f"Nie udało się zapisać dodatków w Pęku kluczy ({e}). Nic nie zapisano.")
-        cfg["addons_keychain"] = True
-    elif ENCRYPT:
-        try:
-            raw = dpapi(json.dumps(cfg.pop("addons", [])).encode(), True)
-        except OSError as e:
-            raise AppError(f"Windows nie zaszyfrował ustawień ({e}). Nic nie zapisano.")
-        cfg["addons_enc"] = base64.b64encode(raw).decode()
+            raise AppError(f"Nie udało się bezpiecznie zapisać ustawień ({e}). Nic nie zapisano.")
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -582,6 +591,8 @@ def run_job(job):
                 n += 1
             os.replace(part, dest)
         job["path"] = str(dest)
+        if job["sub"] != "nie":
+            add_subs(job)
         job["status"] = "gotowe"
     except Exception as e:
         job["error"] = explain(e)
@@ -590,11 +601,125 @@ def run_job(job):
         job["speed"] = 0
 
 
-ACTIVE = ("czekam, aż Real-Debrid przygotuje plik", "w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio")
+# ---------- napisy (napisy.py = projekt NapiSync) ----------
+SUBS_LOCK = threading.Lock()    # synchronizacja mocno obciaza procesor, wiec po jednym pliku naraz
+SUBS_JOB = {"job": None}
+
+
+def subs_say(*text, **_):
+    job, line = SUBS_JOB["job"], " ".join(map(str, text)).strip()
+    if line:
+        print("[napisy]", line)
+        if job:
+            job["step"] = line.splitlines()[0].lstrip("> ")
+
+
+napisy.mow = subs_say
+napisy.przerwano = lambda: bool(SUBS_JOB["job"] and SUBS_JOB["job"]["cancel"])
+
+
+def embed(job, path, srt, lang):
+    """Zamienia pobrany plik na MKV, w ktorym sa tylko te napisy."""
+    out, n = path.with_suffix(".mkv"), 2
+    while out != path and out.exists():
+        out = path.with_name(f"{path.stem} - wersja {n}.mkv")
+        n += 1
+    napisy.wbuduj(path, srt, out, lang)
+    job["path"] = str(out)
+    if out != path:
+        path.unlink()
+    srt.unlink()
+
+
+def add_subs(job, force=False):
+    """Po pobraniu: napisy -> synchronizacja -> jeden plik albo .srt obok. Blad nie psuje pobranego filmu."""
+    job.update(status="napisy", step="czekam na swoją kolej", note="", subs="")
+    while not SUBS_LOCK.acquire(timeout=0.5):
+        if job["cancel"]:
+            job.update(note="bez nowych napisów (anulowano)", subs="brak")
+            return
+    try:
+        SUBS_JOB["job"] = job
+        cfg, path, info = load_config(), Path(job["path"]), job["info"]
+        lang = cfg["sub_lang"]
+        srt = napisy.cel(path, lang)
+        if force:
+            embed(job, path, srt, lang)
+            job["note"] = "napisy wbudowane, czasy niepewne"
+            return
+        if not cfg["napisy"].get("api_key"):
+            raise AppError("brak klucza API OpenSubtitles, uzupełnij sekcję „Napisy”")
+        napisy.przygotuj_silnik()
+        series, year = info.get("kind") == "series", re.match(r"\d{4}", str(info.get("year") or ""))
+        hints, text = job["stream"].get("behaviorHints") or {}, job["stream"].get("title") or job["stream"].get("description")
+        what = {"typ": "episode" if series else "movie", "tytul": str(info.get("title") or ""),
+                "rok": int(year.group(0)) if year else None,
+                "sezon": int(info["season"]) if series else None, "odcinek": int(info["episode"]) if series else None,
+                "imdb": str(info.get("id") or ""), "wydanie": hints.get("filename") or (str(text or "").splitlines() or [""])[0]}
+        result = napisy.obsluz(path, {"jezyk": lang}, napisy.OpenSubtitles(cfg["napisy"]), nadpisz=True, opis_pliku=what)
+        if result == "brak":
+            job.update(note="nie znaleziono napisów", subs="brak")
+        elif result == "niepewne":
+            job.update(note=f"napisy mogą nie pasować, sprawdź plik {srt.name}", subs="niepewne")
+        elif job["sub"] == "mkv":
+            embed(job, path, srt, lang)
+            job["note"] = "napisy wbudowane"
+        else:
+            job["note"] = f"napisy obok: {srt.name}"
+    except napisy.Przerwane:
+        job.update(note="bez nowych napisów (anulowano)", subs="brak")
+    except napisy.Limit:
+        job.update(note="dzienny limit OpenSubtitles wyczerpany, spróbuj jutro", subs="brak")
+    except Exception as e:
+        job.update(note=f"napisy się nie udały: {explain(e)}", subs="brak")
+    finally:
+        SUBS_JOB["job"] = None
+        SUBS_LOCK.release()
+        job["step"] = ""
+
+
+def subs_again(job, force):
+    with LOCK:
+        if job["status"] != "gotowe" or not job["subs"] or (force and job["subs"] != "niepewne"):
+            raise AppError("Napisy do tego pliku są już zrobione albo w trakcie.")
+        if not os.path.exists(job["path"]):
+            raise AppError("Pobranego pliku nie ma już w tym miejscu.")
+        job.update(status="napisy", cancel=False)
+
+    def work():
+        add_subs(job, force)
+        job["status"] = "gotowe"
+    threading.Thread(target=work, daemon=True).start()
+
+
+def save_subs(body):
+    lang = str(body.get("lang") or "").strip().lower()
+    if not re.fullmatch(r"[a-z]{2}(-[a-z]{2})?", lang):
+        raise AppError("Podaj kod języka, np. pl albo en.")
+    with LOCK:
+        old = load_config()["napisy"]
+    new = {k: str(body.get(k) or "").strip() or old.get(k, "") for k in ("api_key", "login", "haslo")}
+    if not new["api_key"]:
+        raise AppError("Wklej klucz API z opensubtitles.com.")
+    if new["login"] != old.get("login") and not body.get("haslo"):
+        raise AppError("Podaj hasło do tego loginu.")
+    try:
+        api = napisy.OpenSubtitles(new)
+        api._zapytaj("GET", "/subtitles", {"imdb_id": 133093, "languages": lang})
+        api.zaloguj()
+    except (napisy.BladApi, napisy.Limit) as e:
+        raise AppError(f"OpenSubtitles nie przyjęło danych: {e}")
+    with LOCK:
+        cfg = load_config()
+        cfg.update(napisy=new, sub_lang=lang)
+        save_config(cfg)
+
+
+ACTIVE = ("napisy", "czekam, aż Real-Debrid przygotuje plik", "w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio")
 
 
 def start(job):
-    job.update(status="w kolejce", error="", cancel=False, speed=0)
+    job.update(status="w kolejce", error="", cancel=False, speed=0, step="", note="", subs="")
     threading.Thread(target=run_job, args=(job,), daemon=True).start()
 
 
@@ -609,6 +734,9 @@ def new_download(body):
     if not os.path.isdir(folder):
         raise AppError(f"Folder nie istnieje: {folder}")
     info = body["info"]
+    sub = body.get("sub") if body.get("sub") in ("mkv", "srt", "nie") else "nie"
+    if sub != "nie" and not load_config()["napisy"].get("api_key"):
+        raise AppError("Najpierw uzupełnij sekcję „Napisy” na górze strony albo wybierz „Bez napisów”.")
     url, headers, key = stream_source(s)
     tag = hashlib.sha1(key.encode()).hexdigest()[:10]
     part = str(target_path(folder, info, f".{tag}.part"))
@@ -618,11 +746,12 @@ def new_download(body):
             raise AppError("Ten stream już się pobiera.")
         cfg = load_config()
         cfg["series_dir" if info.get("kind") == "series" else "movie_dir"] = folder
+        cfg["sub_mode"] = sub
         save_config(cfg)
         jid = uuid.uuid4().hex
         job = JOBS[jid] = {"id": jid, "stream": s, "url": url, "headers": headers, "part": part,
                            "folder": folder, "info": info, "label": label, "done": 0, "total": 0,
-                           "path": ""}
+                           "path": "", "sub": sub}
         start(job)
 
 
@@ -690,7 +819,9 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_config()
             # adresy dodatkow moga zawierac prywatne klucze, wiec UI dostaje same nazwy
             return {"addons": [x["name"] for x in cfg["addons"]], "movie_dir": cfg["movie_dir"],
-                    "series_dir": cfg["series_dir"], "warn": cfg.get("warn", "")}
+                    "series_dir": cfg["series_dir"], "warn": cfg.get("warn", ""), "sub_lang": cfg["sub_lang"],
+                    "sub_mode": cfg["sub_mode"], "sub_login": cfg["napisy"].get("login", ""),
+                    "sub_ready": bool(cfg["napisy"].get("api_key"))}
         if key == ("GET", "/api/search"):
             return search(kind, a["q"])
         if key == ("GET", "/api/episodes"):
@@ -698,7 +829,7 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("GET", "/api/streams"):
             return find_streams(kind, a["id"])
         if key == ("GET", "/api/jobs"):
-            keys = ("id", "label", "status", "error", "done", "total", "speed", "path")
+            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "subs")
             return [{k: j.get(k) for k in keys} for j in reversed(list(JOBS.values()))]
         if key == ("POST", "/api/addon"):
             add_addon(body["url"])
@@ -722,6 +853,12 @@ class Handler(BaseHTTPRequestHandler):
                 j = JOBS[body["id"]]
                 if j["status"] not in ACTIVE:
                     start(j)
+            return {}
+        if key == ("POST", "/api/subs"):
+            save_subs(body)
+            return {}
+        if key == ("POST", "/api/subs/again"):
+            subs_again(JOBS[body["id"]], bool(body.get("force")))
             return {}
         if key == ("POST", "/api/open"):
             if not re.fullmatch(r"[\w:.-]+", body["id"]) or not re.fullmatch(r"[\w:.-]*", body.get("video", "")):
@@ -771,7 +908,7 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}
 .job{border-bottom:1px solid var(--line);padding:12px 0}.job b{overflow-wrap:anywhere}
 progress{width:100%;height:8px;accent-color:var(--acc)}
 details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:16px}summary{cursor:pointer}
-details .row{margin-top:10px}
+details .row{margin-top:10px}a{color:var(--acc)}
 .lab{font-size:14px}.lab small{display:block;color:var(--dim);font-size:12px}
 @media(max-width:800px){.s>button{grid-template-columns:1fr 1fr}.s .t{grid-column:1/-1}}
 </style></head><body><main>
@@ -780,6 +917,12 @@ details .row{margin-top:10px}
 <div id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button>Dodaj</button></form>
 <p class="dim">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></details>
+<details id="ns"><summary>Napisy (<span id="nst"></span>)</summary>
+<form id="nf"><div class="row"><label class="grow">Klucz API OpenSubtitles<br><input id="nk" type="password" autocomplete="off" style="width:100%"></label>
+<label>Język<br><input id="nl" size="4" maxlength="5"></label></div>
+<div class="row"><label class="grow">Login OpenSubtitles<br><input id="nu" autocomplete="off" style="width:100%"></label>
+<label class="grow">Hasło<br><input id="np" type="password" autocomplete="new-password" style="width:100%"></label><button style="align-self:end">Zapisz</button></div></form>
+<p class="dim">Klucz API utworzysz na <a href="https://www.opensubtitles.com/consumers" target="_blank" rel="noreferrer">opensubtitles.com/consumers</a>. Dane są zapisywane w postaci zaszyfrowanej. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></details>
 <form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł" required autofocus><button class="main">Szukaj</button></form>
 <div id="msg" role="status"></div>
@@ -798,10 +941,13 @@ async function api(p,b){let r;try{r=await fetch('/api/'+p,{method:b?'POST':'GET'
  const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 const msg=(t='',e)=>{$('msg').textContent=t;$('msg').className=e?'err':'dim'};
 const guard=f=>async(...a)=>{try{await f(...a)}catch(e){msg(e.message,1)}};
-async function state(){st=await api('state');if(st.warn)msg(st.warn,1);$('ac').textContent=st.addons.length;if(!st.addons.length)$('set').open=true;
+async function state(){st=await api('state');if(st.warn)msg(st.warn,1);$('ac').textContent=st.addons.length;
+ $('nst').textContent=st.sub_ready?'włączone, język: '+st.sub_lang:'nieustawione';$('nl').value=st.sub_lang;$('nu').value=st.sub_login;$('nk').placeholder=st.sub_ready?'zapisany':'';$('np').placeholder=st.sub_login?'zapisane':'';if(!st.addons.length)$('set').open=true;
  $('addons').replaceChildren(...st.addons.map((n,i)=>el('div',{className:'row'},el('span',{className:'grow',textContent:n}),
  el('button',{textContent:'Usuń',onclick:guard(async()=>{await api('addon/remove',{index:i});await state()})}))))}
 $('af').onsubmit=guard(async e=>{e.preventDefault();msg('Dodaję…');await api('addon',{url:$('au').value});$('au').value='';msg('Dodatek dodany.');await state();if(cur&&!$('sb').hidden)load()});
+$('nf').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam dane w OpenSubtitles…');await api('subs',{api_key:$('nk').value,login:$('nu').value,haslo:$('np').value,lang:$('nl').value});
+ $('nk').value=$('np').value='';await state();$('ns').open=false;msg('Napisy ustawione.');if(openId)draw()});
 $('sf').onsubmit=guard(async e=>{e.preventDefault();const n=++req,k=$('kind').value;$('title').hidden=true;$('results').hidden=false;$('results').replaceChildren();msg('Szukam…');
  const r=await api(`search?kind=${k}&q=`+encodeURIComponent($('q').value.trim()));if(n!==req)return;msg(r.length?'':'Brak wyników. Spróbuj tytułu angielskiego.');
  $('results').replaceChildren(...r.map(m=>el('button',{className:'poster',onclick:guard(()=>pick(k,m))},
@@ -826,9 +972,10 @@ function draw(){const v=shown();$('cnt').textContent=`Streamy: ${v.length} z ${l
  el('b',{textContent:s.quality||'—'}),el('span',{textContent:s.size||'—'}),lab('Dźwięk',s.audio),lab('Napisy',s.subs),el('span',{className:'t',textContent:s.text}),
  el('span',{className:'dim',textContent:s.note||[s.addon,s.seeds&&s.seeds+' seedów'].filter(Boolean).join(' · ')})));
  if(s.id===openId){const k=cur.kind==='series'?'series_dir':'movie_dir',i=el('input',{className:'grow',value:st[k]});i.setAttribute('aria-label','Folder');i.oninput=()=>st[k]=i.value;
- d.append(el('div',{className:'p row'},i,el('button',{textContent:'Wybierz folder',onclick:guard(async()=>{const r=await api('folder',{initial:i.value});if(r.folder)st[k]=i.value=r.folder})}),
+ const m=el('select',{onchange:()=>st.sub_mode=m.value},...[['mkv','Jeden plik z napisami'],['srt','Napisy w osobnym pliku'],['nie','Bez napisów']].map(([v,t])=>el('option',{value:v,textContent:t})));m.value=st.sub_ready?st.sub_mode:'nie';m.setAttribute('aria-label','Napisy');
+ d.append(el('div',{className:'p row'},i,m,el('button',{textContent:'Wybierz folder',onclick:guard(async()=>{const r=await api('folder',{initial:i.value});if(r.folder)st[k]=i.value=r.folder})}),
  el('button',{className:'main',textContent:'Pobierz wideo',onclick:guard(async()=>{const e=eps.find(e=>e.id===vid())||{};
- await api('download',{stream:s.id,folder:i.value,info:{kind:cur.kind,title:cur.name,year:cur.year,season:e.season,episode:e.episode}});openId=null;draw();msg('Dodano do pobierania.');jobs()})})))}
+ await api('download',{stream:s.id,folder:i.value,sub:m.value,info:{id:cur.id,kind:cur.kind,title:cur.name,year:cur.year,season:e.season,episode:e.episode}});openId=null;draw();msg('Dodano do pobierania.');jobs()})})))}
  return d}))}
 $('f').oninput=$('pl').onchange=draw;
 $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
@@ -838,9 +985,9 @@ const sz=n=>n>=2**30?(n/2**30).toFixed(2)+' GB':(n/2**20).toFixed(1)+' MB';
 const fin=['gotowe','błąd','anulowane'];let last='';
 async function jobs(){let r;try{r=await api('jobs')}catch{return}const h=JSON.stringify(r);if(h===last)return;last=h;$('dl').hidden=!r.length;
  $('jobs').replaceChildren(...r.map(j=>{const left=j.speed&&j.total?Math.ceil((j.total-j.done)/j.speed/60):0;
- const d=el('div',{className:'job'},el('b',{textContent:j.label}));if(!fin.includes(j.status)){const p=el('progress');if(j.total){p.max=j.total;p.value=j.done}d.append(p)}
- d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:j.error?'Błąd: '+j.error:j.status==='gotowe'?'Gotowe: '+j.path:[j.status,j.done&&sz(j.done)+(j.total?' z '+sz(j.total):''),j.speed&&sz(j.speed)+'/s',left&&`ok. ${left} min`].filter(Boolean).join(' · ')}),
- ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?[]:[el('button',{textContent:'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
+ const d=el('div',{className:'job'},el('b',{textContent:j.label}));if(!fin.includes(j.status)){const p=el('progress');if(j.total&&j.status!=='napisy'){p.max=j.total;p.value=j.done}d.append(p)}
+ d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:j.error?'Błąd: '+j.error:j.status==='gotowe'?'Gotowe: '+j.path+(j.note?' · '+j.note:''):j.status==='napisy'?'Napisy: '+j.step:[j.status,j.done&&sz(j.done)+(j.total?' z '+sz(j.total):''),j.speed&&sz(j.speed)+'/s',left&&`ok. ${left} min`].filter(Boolean).join(' · ')}),
+ ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?(j.status==='gotowe'&&j.subs?[...(j.subs==='niepewne'?[el('button',{textContent:'Wbuduj mimo to',onclick:guard(()=>api('subs/again',{id:j.id,force:true}))})]:[]),el('button',{textContent:'Szukaj napisów ponownie',onclick:guard(()=>api('subs/again',{id:j.id}))})]:[]):[el('button',{textContent:j.status==='napisy'?'Pomiń napisy':'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
 setInterval(jobs,1000);jobs();guard(state)();
 </script></body></html>"""
 

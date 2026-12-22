@@ -1,10 +1,10 @@
 # stremiopobieracz
 
-Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu.
+Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
 
 ## Uruchomienie
 
-Potrzebujesz [Pythona](https://www.python.org/downloads/) 3.9 lub nowszego. Stremio na komputerze jest potrzebne tylko do torrentów bez Real-Debrid.
+Potrzebujesz [Pythona 3.13](https://www.python.org/downloads/) (bez napisów wystarczy 3.9). Stremio na komputerze jest potrzebne tylko do torrentów bez Real-Debrid.
 
 **Windows:** kliknij dwukrotnie `start.bat`.
 
@@ -12,7 +12,21 @@ Potrzebujesz [Pythona](https://www.python.org/downloads/) 3.9 lub nowszego. Stre
 
 Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W sekcji „Dodatki” wklej link do manifestu dodatku ze Stremio. Nie zamykaj okna terminala podczas pobierania.
 
-## Dźwięk i napisy
+## Automatyczne napisy
+
+W sekcji „Napisy” wpisz [klucz API OpenSubtitles](https://www.opensubtitles.com/consumers) oraz login i hasło. Przy pobieraniu wybierasz:
+
+- **Jeden plik z napisami:** pobrany plik zostaje zamieniony na MKV z tym samym obrazem i dźwiękiem, w którym są tylko te napisy. Pozostałe ścieżki napisów znikają.
+- **Napisy w osobnym pliku:** film i `.srt` o tej samej nazwie.
+- **Bez napisów.**
+
+Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich i nie zużyje limitu. Pozostałe synchronizuje z dźwiękiem dwoma silnikami [AutoSubSync](https://github.com/denizsafak/AutoSubSync) (ffsubsync i LAPSE). Gdy wyniki się różnią, próbuje kolejnych napisów, a niepewnych nie wbudowuje bez pytania.
+
+Za pierwszym razem AutoSubSync instaluje się sam w folderze `.napisync` w katalogu domowym. Wymaga to Pythona 3.10-3.14 (najlepiej 3.13).
+
+Plik `napisy.py` pochodzi z repo NapiSync. Zmiany wprowadzaj tam i kopiuj tutaj.
+
+## Dźwięk i napisy na liście
 
 Kolumny „Dźwięk” i „Napisy” są rozpoznawane z opisu i nazwy pliku. „Nie podano” znaczy, że opis nic o tym nie mówi, a nie że ich brakuje. Pole „Tylko polskie” zostawia streamy, w których rozpoznano polski dźwięk lub napisy.
 
@@ -22,6 +36,6 @@ Gdy pliku nie ma jeszcze w Real-Debrid, dodatek podsuwa krótki filmik zastępcz
 
 ## Ważne
 
-- Link do dodatku może zawierać prywatny klucz (np. do Real-Debrid). Na Windowsie aplikacja szyfruje go kontem Windows i trzyma poza swoim folderem, w `%LOCALAPPDATA%\stremiopobieracz`. Na macOS zapisuje go w Pęku kluczy. Nie wysyłaj tego linku nikomu.
+- Link do dodatku może zawierać prywatny klucz (np. do Real-Debrid). Na Windowsie aplikacja szyfruje go kontem Windows i trzyma poza swoim folderem, w `%LOCALAPPDATA%\stremiopobieracz`. Na macOS zapisuje go w Pęku kluczy. Nie wysyłaj tego linku nikomu. Tak samo zapisywane są dane OpenSubtitles.
 - Transmisji HLS (`.m3u8`) i linków zewnętrznych nie da się pobrać.
 - Pobieraj tylko treści, do których masz prawo. Pobierając torrent, jednocześnie go udostępniasz.

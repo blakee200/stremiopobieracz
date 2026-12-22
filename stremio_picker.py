@@ -108,10 +108,11 @@ def keychain_set(name, data):
 
 KEYCHAIN = os.environ.get("PICKER_KEYCHAIN", "stremiopobieracz")
 ENCRYPT = os.name == "nt"
-SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
+SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github", "watchlista": "-watchlista"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
 LOST = {"addons": "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie.",
         "napisy": "Nie udało się odszyfrować kluczy do baz napisów. Wpisz je ponownie.",
-        "github": "Nie udało się odszyfrować tokenu GitHub. Wpisz go ponownie."}
+        "github": "Nie udało się odszyfrować tokenu GitHub. Wpisz go ponownie.",
+        "watchlista": "Nie udało się odszyfrować linku do watchlisty. Wklej go ponownie."}
 
 
 def read_config(path):
@@ -153,6 +154,7 @@ def load_config():
     cfg.setdefault("addons", [])
     cfg.setdefault("napisy", {})        # klucze i loginy do baz napisow
     cfg.setdefault("github", {})        # token do aktualizacji z prywatnego repo
+    cfg.setdefault("watchlista", {})    # link do dodatku z watchlista Letterboxd
     cfg.setdefault("auto_update", True)
     cfg.setdefault("autostart", True)   # tylko Windows
     cfg.setdefault("sub_lang", "pl")
@@ -234,7 +236,8 @@ def episodes(sid):
     return sorted(out, key=lambda v: (v["season"] == 0, v["season"], v["episode"]))
 
 
-def add_addon(url):
+def read_manifest(url):
+    """Wklejony link -> (adres manifestu, manifest)"""
     url = url.strip()
     if url.startswith("stremio://"):
         url = "https://" + url[len("stremio://"):]
@@ -244,10 +247,17 @@ def add_addon(url):
     if not url.endswith("/manifest.json"):
         url += "/manifest.json"
     try:
-        man = get_json(url)
+        return url, get_json(url)
     except Exception as e:
         raise AppError(f"Nie udało się wczytać dodatku: {explain(e)}")
+
+
+def add_addon(url):
+    url, man = read_manifest(url)
     res = [r if isinstance(r, str) else r.get("name") for r in man.get("resources") or []]
+    # Stremboxd podaje tez "streamy", ale to tylko przyciski do oceniania filmow
+    if watchlist_catalog(man) == "letterboxd-watchlist" or "stream" not in res and watchlist_catalog(man):
+        raise AppError("To link do watchlisty. Wklej go w sekcji „Watchlista”.")
     if "stream" not in res:
         raise AppError("Ten dodatek nie udostępnia streamów (np. to tylko katalog albo napisy).")
     with LOCK:
@@ -255,6 +265,86 @@ def add_addon(url):
         if not any(a["url"] == url for a in cfg["addons"]):
             cfg["addons"].append({"name": man.get("name", "Dodatek"), "url": url})
             save_config(cfg)
+
+
+# ---------- watchlista z Letterboxd ----------
+# Letterboxd nie daje API do prywatnych projektow, wiec liste podaje dodatek do Stremio (Stremboxd).
+WATCH_LOCK = threading.Lock()
+WATCH = {"films": [], "time": 0.0, "error": ""}
+WATCH_FRESH = 600
+
+
+def watchlist_catalog(man):
+    ids = [str(c.get("id")) for c in man.get("catalogs") or [] if c.get("type") == "movie"]
+    return next((x for x in ids if x == "letterboxd-watchlist"), None) or next((x for x in ids if "watchlist" in x.lower()), None)
+
+
+def minutes(text):
+    """„1h 46min”, „2h” albo „106 min” -> minuty"""
+    m = re.fullmatch(r"(?:(\d+)\s*h)?\s*(?:(\d+)\s*(?:m\w*)?)?", str(text or "").strip())
+    return int(m[1] or 0) * 60 + int(m[2] or 0) if m else 0
+
+
+def fetch_watchlist(link):
+    base, films, count = link["url"][:-len("/manifest.json")], {}, 0
+    for _ in range(100):
+        skip = f"/skip={count}" if count else ""
+        metas = get_json(f"{base}/catalog/movie/{q(link['catalog'])}{skip}.json", 60).get("metas") or []
+        new = {}
+        for m in metas:
+            if re.fullmatch(r"tt\d+", str(m.get("id"))) and m["id"] not in films:
+                new[m["id"]] = {"id": m["id"], "kind": "series" if m.get("type") == "series" else "movie",
+                                "name": str(m.get("name") or "?"), "year": str(m.get("year") or m.get("releaseInfo") or ""),
+                                "poster": str(m.get("poster") or ""), "runtime": minutes(m.get("runtime"))}
+        if metas and not new and not films:     # Stremboxd zamiast bledu zwraca jedna pozycje z prosba o nowy link
+            raise AppError("Link do watchlisty wygasł. Utwórz nowy na stremboxd.com/configure i wklej go tutaj.")
+        if not new:
+            break
+        films.update(new)
+        count += len(metas)
+    return list(films.values())
+
+
+def on_disk(folder, info):
+    path = target_path(folder, info, "")
+    return path.parent.is_dir() and any(path.with_name(path.name + ext).exists() for ext in VIDEO_EXT)
+
+
+def watchlist(refresh=False):
+    cfg = load_config()
+    link, folder = cfg["watchlista"], cfg["movie_dir"]
+    if not link.get("url"):
+        return {"linked": False, "films": [], "error": "", "free": None}
+    with WATCH_LOCK:
+        if refresh or time.time() - WATCH["time"] > WATCH_FRESH:
+            try:
+                WATCH.update(films=fetch_watchlist(link), time=time.time(), error="")
+            except Exception as e:      # zostaje poprzednia lista
+                WATCH["error"] = explain(e)
+        films, error = WATCH["films"], WATCH["error"]
+    busy_ids = {j["info"].get("id") for j in list(JOBS.values()) if j["status"] in ACTIVE}
+    out = []
+    for f in films:
+        have = f["kind"] == "movie" and on_disk(folder, {"kind": "movie", "title": f["name"], "year": f["year"]})
+        out.append({**f, "state": "busy" if f["id"] in busy_ids else "have" if have else ""})
+    return {"linked": True, "films": out, "error": error,
+            "free": shutil.disk_usage(folder).free if os.path.isdir(folder) else None}
+
+
+def save_watchlist(url):
+    link, films = {}, []
+    if url.strip():
+        url, man = read_manifest(url)
+        link = {"url": url, "catalog": watchlist_catalog(man)}
+        if not link["catalog"]:
+            raise AppError("W tym dodatku nie ma watchlisty. Na stremboxd.com/configure włącz „Watchlist” i skopiuj link jeszcze raz.")
+        films = fetch_watchlist(link)
+    with LOCK:
+        cfg = load_config()
+        cfg["watchlista"] = link
+        save_config(cfg)
+    with WATCH_LOCK:
+        WATCH.update(films=films, time=time.time(), error="")
 
 
 def human_size(n):
@@ -1037,7 +1127,7 @@ def new_download(body):
             except AppError as e:
                 if "items" not in body:
                     raise
-                errors.append(f"odcinek {x['info'].get('episode')}: {e}")
+                errors.append((f"odcinek {x['info'].get('episode')}" if x["info"].get("kind") == "series" else x["info"].get("title", "?")) + f": {e}")
     return {"added": added, "errors": errors}
 
 
@@ -1075,7 +1165,7 @@ def pick_folder(initial):
 
 
 # ---------- HTTP ----------
-PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/update"), ("GET", "/api/state")}     # o to strona pyta sama
+PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist")}     # o to strona pyta sama
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1136,6 +1226,11 @@ class Handler(BaseHTTPRequestHandler):
             return episodes(a["id"])
         if key == ("GET", "/api/streams"):
             return find_streams(kind, a["id"])
+        if key == ("GET", "/api/watchlist"):
+            return watchlist(a.get("refresh") == "1")
+        if key == ("POST", "/api/watchlist"):
+            save_watchlist(str(body.get("url") or ""))
+            return {}
         if key == ("GET", "/api/jobs"):
             keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "subs", "tv", "plan", "at",
                     "p_done", "p_total")
@@ -1254,7 +1349,7 @@ details .row{margin-top:10px}.src{border-top:1px solid var(--line);padding:10px 
 .wrap{overflow-x:auto;margin:10px 0}table{width:100%;border-collapse:collapse;font-size:14px}
 th{font-weight:400;color:var(--dim);text-align:left}th,td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 td.n{white-space:nowrap;font-variant-numeric:tabular-nums}tr.on td{background:#f2b84b14}td button{padding:4px 10px}td label{display:flex;gap:10px;cursor:pointer;min-width:170px}
-input[type=checkbox]{accent-color:var(--acc)}#sn .opt{font-size:14px;color:var(--dim)}#sn .opt select,#sn .opt input{color:var(--fg);padding:6px 8px;margin-left:4px}
+input[type=checkbox]{accent-color:var(--acc)}.opt{font-size:14px;color:var(--dim)}.opt select,.opt input{color:var(--fg);padding:6px 8px;margin-left:4px}
 @media(max-width:800px){.s>button{grid-template-columns:1fr 1fr}.s .t{grid-column:1/-1}}
 </style></head><body><main>
 <h1>Stremio Picker</h1>
@@ -1272,6 +1367,9 @@ input[type=checkbox]{accent-color:var(--acc)}#sn .opt{font-size:14px;color:var(-
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" id="tb">Wybierz dysk</button></div>
 <div class="row"><label class="row grow"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><button class="main">Zapisz</button></div></form>
 <p class="dim">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></details>
+<details id="wd"><summary>Watchlista (<span id="wst"></span>)</summary>
+<form class="row" id="wf"><input class="grow" id="wu" type="password" autocomplete="off" aria-label="Link do watchlisty" placeholder="Link ze Stremboxd: https://…/manifest.json" required><button class="main">Połącz</button><button type="button" id="wx" hidden>Odłącz</button></form>
+<p class="dim">Pokazuje filmy z Twojej watchlisty Letterboxd. Na <a href="https://stremboxd.com/configure" target="_blank" rel="noreferrer">stremboxd.com</a> podaj swoją nazwę użytkownika i włącz „Watchlist”. Jeśli masz już ten dodatek w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link jest zapisywany w postaci zaszyfrowanej.</p></details>
 <details id="us"><summary>Aktualizacje (<span id="ust"></span>)</summary>
 <form id="uf"><p class="dim" id="ui"></p>
 <div class="row"><input class="grow" id="ut" type="password" autocomplete="off" aria-label="Token GitHub"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Utwórz token</a></div>
@@ -1296,6 +1394,13 @@ input[type=checkbox]{accent-color:var(--acc)}#sn .opt{font-size:14px;color:var(-
 <div class="row" id="go"></div></div>
 <div id="sb" hidden><div class="row" style="margin:16px 0 10px"><input class="grow" id="f" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><select id="so" aria-label="Sortowanie"><option value="rate">Sortuj: złoty środek</option><option value="q">Sortuj: jakość</option><option value="seeds">Sortuj: seedy</option><option value="size">Sortuj: najmniejsze</option><option value="">Sortuj: jak w dodatku</option></select><label class="row"><input type="checkbox" id="pl"> Tylko polskie</label><button id="csv">Eksportuj listę (CSV)</button></div>
 <div class="dim" id="cnt" style="margin-bottom:8px"></div><div id="streams"></div></div></section>
+<section id="lbx" hidden><h2>Watchlista</h2>
+<div class="row opt"><label>Wybieraj <select id="fs_s"><option value="mid">złoty środek</option><option value="pic">najlepszy obraz</option><option value="small">małe pliki</option></select></label>
+<label>Jakość do <select id="fs_q"><option value="">bez limitu</option><option>2160p</option><option>1080p</option><option>720p</option></select></label>
+<label>Min. seedów <input id="fs_m" type="number" min="0" max="999" value="5" style="width:76px"></label>
+<label><input type="checkbox" id="fs_l"> Tylko polskie</label><button id="wr">Odśwież</button></div>
+<p id="wm2" class="dim" role="status"></p><div class="wrap" id="ww"><table><thead><tr><th>Film</th><th>Jakość</th><th>Rozmiar</th><th>Seedy</th><th>Dźwięk</th><th>Źródło</th><th></th></tr></thead><tbody id="wt"></tbody></table></div>
+<p><button id="more" hidden></button></p><div class="row" id="wgo"></div></section>
 <section id="dl" hidden><h2>Pobieranie</h2><p class="dim" id="bg" hidden>Możesz zamknąć tę kartę. Pobieranie dokończy się w tle.</p><div id="jobs"></div></section>
 <button id="bar" type="button" hidden title="Pokaż szczegóły"></button>
 </main><script>
@@ -1319,9 +1424,9 @@ function sources(){$('srcs').replaceChildren(...SRC.map(([id,n,d,f,u])=>{const c
  k=el('div',{className:'row',hidden:!c.checked},...(f||[]).map(([k,t])=>{const i=el('input',{className:'grow',name:k,type:'password',autocomplete:'new-password',placeholder:t+(st.sub_have.includes(k)?': zapisane':'')});i.setAttribute('aria-label',n+': '+t);return i}),
  ...(u?[el('a',{href:u,target:'_blank',rel:'noreferrer',textContent:'Załóż konto'})]:[]));c.onchange=()=>k.hidden=!c.checked;
  return el('div',{className:'src'},el('label',{className:'n'},c,el('span',{},el('b',{textContent:n}),el('span',{className:'dim',textContent:' '+d+(f?'':', bez konta')}))),...(f?[k]:[]))}))}
-$('af').onsubmit=guard(async e=>{e.preventDefault();msg('Dodaję…');await api('addon',{url:$('au').value});$('au').value='';msg('Dodatek dodany.');await state();found={};own={};model=null;table();if(cur&&!$('sb').hidden)load()});
+$('af').onsubmit=guard(async e=>{e.preventDefault();msg('Dodaję…');await api('addon',{url:$('au').value});$('au').value='';msg('Dodatek dodany.');await state();wreset();guard(wload)();found={};own={};model=null;table();if(cur&&!$('sb').hidden)load()});
 $('nf').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam i zapisuję…');const b={lang:$('nl').value,src:[...$('srcs').querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value)};
- $('srcs').querySelectorAll('input[name]').forEach(i=>b[i.name]=i.value);const r=await api('subs',b);await state();$('ns').open=false;msg('Napisy ustawione. '+r.note);if(!$('sn').hidden){target($('go'),'series_dir',goSeason,have);table()}if(openId)draw()});
+ $('srcs').querySelectorAll('input[name]').forEach(i=>b[i.name]=i.value);const r=await api('subs',b);await state();$('ns').open=false;if(wl.linked){target($('wgo'),'movie_dir',wgo);wtable()}msg('Napisy ustawione. '+r.note);if(!$('sn').hidden){target($('go'),'series_dir',goSeason,have);table()}if(openId)draw()});
 function upd(u){$('ust').textContent=!u.version?'wersja robocza':u.need_token?'potrzebny token':u.available?'jest nowa wersja':u.error?'nie sprawdzono':'aktualna';
  $('ui').textContent=!u.version?'Ta kopia nie pochodzi z ZIP-a z GitHuba, więc nie aktualizuje się sama.':'Wersja '+u.version+'. '+(u.error||(u.rejected?'Najnowsza wersja nie uruchomiła się poprawnie, więc została poprzednia.':u.available?'Dostępna nowa: '+u.note:'To najnowsza wersja.'));
  $('ut').placeholder='Token GitHub'+(u.has_token?': zapisany':'');$('ua').checked=u.auto;$('as').checked=u.autostart;$('ub').hidden=!u.available;$('un').textContent=u.note}
@@ -1427,6 +1532,40 @@ async function goSeason(folder,sub){const{es,pick}=plan(),l=es.filter(e=>pick.ge
  const r=await api('download',{folder,sub,parallel:+$('wp').value,items:l.map(e=>({stream:pick.get(e.id).id,info:about(e)}))});
  st.parallel=+$('wp').value;l.forEach(e=>{if(r.added.includes(pick.get(e.id).id))sel.delete(e.id)});table();jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length)}
 for(const i of['ws','wq','wm','wl']){const k='sezon_'+i,c=i==='wl'?'checked':'value',v=localStorage.getItem(k);if(v!==null)$(i)[c]=i==='wl'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wantQ=null;table()}}
+// ---------- watchlista z Letterboxd ----------
+const CAM=/\b(hd|hq)?cam(rip)?\b|telesync|telecine|\bhd-?t[sc]\b|\bts-?rip\b/i,CAM2=/\bTS\b/,BOX=/\b(collection|kolekcja|trilog\w*|antholog\w*|duolog\w*|quadrilog\w*|saga|pack)\b/i;
+let wl={films:[]},wmax=10,wsrc={},wsel=new Set,wrun=0,wbusy=new Set;
+const wfit=s=>{const t=s.text+' '+s.filename;return s.ok&&!CAM.test(t)&&!CAM2.test(t)&&!(s.pack&&BOX.test(t))&&(!$('fs_l').checked||s.polish)&&(!$('fs_q').value||(QP[s.quality]||0)<=QP[$('fs_q').value])&&(s.ready||s.seeds_n===null||s.seeds_n>=+$('fs_m').value)};
+function wpick(f){let b=null,top=-1;for(const s of wsrc[f.id]||[])if(wfit(s)){const r=rate(s,(f.runtime||115)/60,$('fs_s').value);if(r>top){top=r;b=s}}return b}
+const wopen=()=>wl.films.filter(f=>f.state!=='have');
+async function wload(refresh){const r=await api('watchlist'+(refresh?'?refresh=1':''));wl=r;const l=wopen(),n=l.length,h=r.films.length-n;$('lbx').hidden=!r.linked;$('wx').hidden=!r.linked;$('wu').placeholder=r.linked?'Link zapisany. Wklej nowy, aby go zmienić.':'Link ze Stremboxd: https://…/manifest.json';
+ $('wst').textContent=r.linked?r.error?'nie odświeżono':'połączona, filmów: '+r.films.length:'nieustawiona';$('wm2').className=r.error?'err':'dim';
+ $('wm2').textContent=r.error?'Nie udało się odświeżyć watchlisty: '+r.error:!r.films.length?'Watchlista jest pusta albo prywatna.':(n?'Do pobrania: '+n+'.':'Wszystko z watchlisty masz już na dysku.')+(n&&h?' Już na dysku: '+h+'.':'')+' Nic nie pobiera się samo.';
+ wsel=new Set([...wsel].filter(i=>l.some(f=>f.id===i&&!f.state)));if(r.linked&&!$('wgo').go)target($('wgo'),'movie_dir',wgo,()=>{});wtable();wfind()}
+function wtable(){const l=wopen(),v=l.slice(0,wmax),picks=[...wsel].map(i=>wpick(l.find(f=>f.id===i))).filter(Boolean),focus=document.activeElement?.id;$('ww').hidden=!l.length;
+ $('wt').replaceChildren(...v.map(f=>{const s=f.kind==='movie'&&!f.state?wpick(f):null,got=wsrc[f.id],c=el('input',{type:'checkbox',id:'w_'+f.id,checked:wsel.has(f.id),disabled:!s,onchange:()=>{c.checked?wsel.add(f.id):wsel.delete(f.id);wtable()}}),
+ why=f.state==='busy'?'w kolejce pobierania':f.kind==='series'?'serial, wybierz odcinki':s?s.addon+(s.ready||!s.note?'':' · '+s.note):wbusy.has(f.id)?'szukam…':!got?st.addons.length?'':'dodaj najpierw dodatek ze źródłami':!got.length?'brak źródeł':got.some(s=>CAM.test(s.text+' '+s.filename)||CAM2.test(s.text+' '+s.filename))&&!got.some(wfit)?'tylko nagrania z kina albo nic nie spełnia warunków':'nic nie spełnia warunków';
+ return el('tr',{className:wsel.has(f.id)?'on':''},el('td',{},el('label',{},c,el('span',{textContent:f.name+(f.year?` (${f.year})`:'')}))),
+ ...[s?s.quality||'nieznana':'',s?(s.bytes?sz(s.bytes):'?'):'',s?seedTxt(s):''].map(x=>el('td',{className:'n',textContent:x})),el('td',{textContent:s?s.audio||'nie podano':''}),el('td',{className:s?'':'dim',textContent:why}),
+ el('td',{className:'n'},...(s?[el('button',{className:'main',textContent:'Pobierz',onclick:guard(()=>wget([f]))}),' ']:[]),el('button',{textContent:f.kind==='series'?'Odcinki':s?'Zmień':'Źródła',onclick:guard(async()=>{const p=pick(f.kind,f);$('title').scrollIntoView({behavior:'smooth'});await p})})))}));
+ $('more').hidden=l.length<=wmax;$('more').textContent=`Pokaż więcej (${l.length-wmax})`;
+ let b=$('wdl');if(!b)b=el('button',{id:'wdl',className:'main',onclick:()=>$('wgo').go()});if(b.parentNode!==$('wgo'))$('wgo').append(b);
+ $('wgo').hidden=!l.length;b.disabled=!picks.length;b.textContent=picks.length?`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`:'Pobierz zaznaczone';if(focus?.startsWith('w_'))$(focus)?.focus()}
+async function wfind(){if(!st.addons?.length)return;const n=wrun,todo=wopen().slice(0,wmax).filter(f=>f.kind==='movie'&&!f.state&&!wsrc[f.id]&&!wbusy.has(f.id));if(!todo.length)return;todo.forEach(f=>wbusy.add(f.id));wtable();
+ const errs=new Set,work=async()=>{for(let f;n===wrun&&(f=todo.shift());){try{const r=await api('streams?kind=movie&id='+encodeURIComponent(f.id));if(n!==wrun)return;if(r.streams.length||!r.errors.length)wsrc[f.id]=r.streams;r.errors.forEach(x=>errs.add(x))}catch(x){if(n!==wrun)return;errs.add(x.message)}wbusy.delete(f.id);wtable()}};
+ await Promise.all([work(),work()]);if(n===wrun&&errs.size){$('wm2').className='err';$('wm2').textContent='Nie wszystko odpowiedziało: '+[...errs].join('; ')+' Kliknij „Odśwież”, aby spróbować ponownie.'}}
+let wset=null;
+const wget=fs=>{wset=fs;return $('wgo').go()};
+async function wgo(folder,sub){const fs=wset||[...wsel].map(i=>wopen().find(f=>f.id===i));wset=null;const l=fs.map(f=>[f,wpick(f)]).filter(x=>x[1]),need=sum(l.map(x=>x[1]));if(!l.length)return;
+ if(wl.free!==null&&need>wl.free&&folder===st.movie_dir)throw Error(`Za mało miejsca na dysku: potrzeba ok. ${sz(need)}, wolne ${sz(wl.free)}.`);
+ const r=await api('download',{folder,sub,items:l.map(([f,s])=>({stream:s.id,info:{id:f.id,kind:'movie',title:f.name,year:f.year}}))});
+ l.forEach(([f,s])=>{if(r.added.includes(s.id))wsel.delete(f.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await wload()}
+const wreset=()=>{wrun++;wsrc={};wbusy=new Set};
+$('wf').onsubmit=guard(async e=>{e.preventDefault();msg('Wczytuję watchlistę…');await api('watchlist',{url:$('wu').value});$('wu').value='';wreset();wsel=new Set;wmax=10;await wload();$('wd').open=false;msg('Watchlista połączona.');$('lbx').scrollIntoView({behavior:'smooth'})});
+$('wx').onclick=guard(async()=>{await api('watchlist',{url:''});wreset();wsel=new Set;await wload();msg('Watchlista odłączona.')});
+$('wr').onclick=guard(async()=>{$('wm2').className='dim';$('wm2').textContent='Odświeżam…';wreset();await wload(true)});
+$('more').onclick=()=>{wmax+=10;wtable();wfind()};
+for(const i of['fs_s','fs_q','fs_m','fs_l']){const k='film_'+i,c=i==='fs_l'?'checked':'value',v=localStorage.getItem(k);if(v!==null)$(i)[c]=i==='fs_l'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wtable()}}
 const lab=(n,v)=>el('span',{className:'lab'+(v?'':' dim')},el('small',{textContent:n}),v||'nie podano');
 function draw(){const v=shown();$('cnt').textContent=`Streamy: ${v.length} z ${list.length}`;$('streams').replaceChildren(...v.map(s=>{
  const d=el('div',{className:'s'+(s.id===openId?' open':'')},el('button',{disabled:!s.ok,onclick:()=>{openId=openId===s.id?null:s.id;draw()}},
@@ -1452,7 +1591,7 @@ const info=j=>{if(j.error)return'Błąd: '+j.error;if(j.status==='gotowe')return
  const[d,t]=amt(j);return[j.step||j.status,d&&sz(d)+(t?' z '+sz(t):''),j.speed&&sz(j.speed)+'/s',eta(j)].filter(Boolean).join(' · ')};
 const prog=j=>{const p=el('progress'),[d,t]=amt(j);p.setAttribute('aria-label','Postęp: '+j.label);if(t){p.max=t;p.value=d}return p};
 const stages=j=>j.plan.length>1?[el('div',{className:'stages'},...j.plan.map((n,i)=>el('span',{className:i<j.at?'done':i===j.at?'now':'',textContent:(i<j.at?'✓ ':`${i+1}. `)+n})))]:[];
-function bar(r){for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.includes(was[j.id])&&j.status!=='anulowane'){ended=j.id;clearTimeout(endT);endT=setTimeout(()=>{ended=null;last=''},20000)}was[j.id]=j.status}
+function bar(r){if(wl.linked&&r.some(j=>was[j.id]&&was[j.id]!==j.status&&fin.includes(j.status)))setTimeout(()=>wload().catch(()=>{}),0);for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.includes(was[j.id])&&j.status!=='anulowane'){ended=j.id;clearTimeout(endT);endT=setTimeout(()=>{ended=null;last=''},20000)}was[j.id]=j.status}
  const act=r.filter(j=>!fin.includes(j.status)),j=act.find(j=>j.speed)||act.find(j=>j.status!=='w kolejce')||act[0]||r.find(j=>j.id===ended),b=$('bar');
  b.hidden=!j;document.body.classList.toggle('hasbar',!!j);if(!j){document.title='Stremio Picker';return}
  const run=act.length>0,n=pct(j),t=run?(n!==null?pc(j):j.status==='napisy'?'Napisy':'…'):j.error?'Błąd':'Gotowe';b.className=run?'':j.error?'bad':'ok';
@@ -1467,7 +1606,7 @@ async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.
  ...(j.status==='gotowe'&&st.tv_dir?[el('button',{textContent:'Kopiuj na TV',onclick:guard(()=>api('tv/copy',{id:j.id}))})]:[]),
  ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?(j.status==='gotowe'&&j.subs?[...(j.subs==='niepewne'?[el('button',{textContent:'Wbuduj mimo to',onclick:guard(()=>api('subs/again',{id:j.id,force:true}))})]:[]),el('button',{textContent:'Szukaj napisów ponownie',onclick:guard(()=>api('subs/again',{id:j.id}))})]:[]):[el('button',{textContent:j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
 const OFF=8;
-setInterval(jobs,1000);jobs();guard(state)();
+setInterval(jobs,1000);jobs();guard(async()=>{await state();await wload()})();setInterval(()=>{if(wl.linked&&!document.hidden)wload().catch(()=>{})},9e5);
 </script></body></html>"""
 
 

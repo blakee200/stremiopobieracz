@@ -30,6 +30,12 @@ Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, apli
 
 Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, aplikacja nie wybiera sama, bo mogłaby pobrać zły odcinek.
 
+## Watchlista z Letterboxd
+
+W sekcji „Watchlista” wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
+
+Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które są już w wybranym folderze, znikają z listy.
+
 ## Aktualizacje
 
 Aplikacja przy uruchomieniu i potem co godzinę sprawdza GitHuba. Na Windowsie sama instaluje nową wersję, gdy nic się nie pobiera i od pół godziny nikt z niej nie korzysta. Możesz też nie czekać i kliknąć przycisk na stronie. Na macOS nowa wersja instaluje się przy uruchomieniu albo po kliknięciu przycisku. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.

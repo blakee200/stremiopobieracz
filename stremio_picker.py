@@ -1,0 +1,628 @@
+#!/usr/bin/env python3
+"""Stremio Picker: szukaj -> lista streamow -> klik -> pobierz do folderu.
+
+Tylko biblioteka standardowa Pythona (3.9+). Dziala lokalnie na 127.0.0.1.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PORT = int(os.environ.get("PICKER_PORT", "8765"))
+CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
+STREMIO = os.environ.get("PICKER_STREMIO", "http://127.0.0.1:11470")
+CONFIG = Path(os.environ.get("PICKER_CONFIG", Path(__file__).resolve().parent / "config.json"))
+UA = "Mozilla/5.0 (StremioPicker/1.0)"
+VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".webm", ".ts", ".m4v", ".wmv", ".mpg", ".mpeg"}
+MIME_EXT = {"video/mp4": ".mp4", "video/x-matroska": ".mkv", "video/webm": ".webm",
+            "video/x-msvideo": ".avi", "video/quicktime": ".mov", "video/mp2t": ".ts"}
+
+LOCK = threading.RLock()
+STREAMS = {}   # id -> surowy stream z dodatku
+JOBS = {}      # id -> pobieranie
+
+
+class AppError(Exception):
+    """Blad z komunikatem dla uzytkownika."""
+
+
+# ---------- konfiguracja ----------
+def load_config():
+    try:
+        cfg = json.loads(CONFIG.read_text("utf-8"))
+    except FileNotFoundError:
+        cfg = {}
+    except ValueError as e:
+        raise AppError(f"Plik config.json jest uszkodzony: {e}")
+    home = Path.home() / "Videos"
+    jelly = Path("E:/Jellyfin")
+    use_jelly = os.name == "nt" and jelly.is_dir()
+    cfg.setdefault("addons", [])
+    cfg.setdefault("movie_dir", str(jelly / "Filmy" if use_jelly else home))
+    cfg.setdefault("series_dir", str(jelly / "Seriale" if use_jelly else home))
+    return cfg
+
+
+def save_config(cfg):
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
+    os.replace(tmp, CONFIG)
+
+
+# ---------- siec ----------
+def get_json(url, timeout=25):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def q(s):
+    return urllib.parse.quote(str(s), safe="")
+
+
+def explain(e):
+    if isinstance(e, urllib.error.HTTPError):
+        return f"serwer odpowiedział HTTP {e.code}"
+    if isinstance(e, urllib.error.URLError):
+        return f"brak połączenia ({e.reason})"
+    if isinstance(e, TimeoutError):
+        return "przekroczono czas oczekiwania"
+    return str(e) or type(e).__name__
+
+
+def search(kind, text):
+    data = get_json(f"{CINEMETA}/catalog/{kind}/top/search={q(text)}.json")
+    return [{"id": m["id"], "name": m.get("name", "?"), "year": m.get("releaseInfo") or m.get("year") or "",
+             "poster": m.get("poster", "")} for m in (data.get("metas") or []) if m.get("id")]
+
+
+def episodes(sid):
+    meta = get_json(f"{CINEMETA}/meta/series/{q(sid)}.json").get("meta") or {}
+    out = []
+    for v in meta.get("videos") or []:
+        ep = v.get("episode", v.get("number"))
+        if v.get("season") is None or ep is None:
+            continue
+        out.append({"id": v["id"], "season": v["season"], "episode": ep,
+                    "name": v.get("name") or v.get("title") or f"Odcinek {ep}"})
+    # odcinki specjalne (sezon 0) na koncu
+    return sorted(out, key=lambda v: (v["season"] == 0, v["season"], v["episode"]))
+
+
+def add_addon(url):
+    url = url.strip()
+    if url.startswith("stremio://"):
+        url = "https://" + url[len("stremio://"):]
+    if not url.startswith(("http://", "https://")):
+        raise AppError("Adres dodatku musi zaczynać się od https:// lub stremio://")
+    url = url.split("?")[0].split("#")[0].rstrip("/")
+    if not url.endswith("/manifest.json"):
+        url += "/manifest.json"
+    try:
+        man = get_json(url)
+    except Exception as e:
+        raise AppError(f"Nie udało się wczytać dodatku: {explain(e)}")
+    res = [r if isinstance(r, str) else r.get("name") for r in man.get("resources") or []]
+    if "stream" not in res:
+        raise AppError("Ten dodatek nie udostępnia streamów (np. to tylko katalog albo napisy).")
+    with LOCK:
+        cfg = load_config()
+        if not any(a["url"] == url for a in cfg["addons"]):
+            cfg["addons"].append({"name": man.get("name", "Dodatek"), "url": url})
+            save_config(cfg)
+
+
+def human_size(n):
+    n = float(n)
+    for u in ("B", "KB", "MB", "GB"):
+        if n < 1024:
+            return f"{n:.0f} {u}" if u in ("B", "KB") else f"{n:.1f} {u}"
+        n /= 1024
+    return f"{n:.1f} TB"
+
+
+def describe(s, addon):
+    text = "\n".join(str(x) for x in (s.get("name"), s.get("title") or s.get("description")) if x)
+    hints = s.get("behaviorHints") or {}
+    url = s.get("url") or ""
+    if s.get("infoHash"):
+        kind, ok, note = "torrent", True, ""
+    elif url.startswith(("http://", "https://")):
+        hls = ".m3u8" in url.lower()
+        kind, ok = ("hls" if hls else "http"), not hls
+        note = "Transmisja HLS - brak jednego pliku do pobrania" if hls else ""
+    else:
+        kind, ok, note = "link", False, "Zewnętrzny link - nie da się pobrać"
+    m = re.search(r"\b(2160p|4k|1440p|1080p|720p|576p|480p)\b", text, re.I)
+    quality = m.group(1).lower().replace("4k", "2160p") if m else ""
+    size = hints.get("videoSize")
+    if size:
+        size = human_size(size)
+    else:
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*(TB|GB|MB)\b", text, re.I)
+        size = f"{m.group(1)} {m.group(2).upper()}" if m else ""
+    m = re.search(r"👤\s*(\d+)", text)
+    return {"addon": addon, "text": text or "(bez opisu)", "kind": kind, "ok": ok, "note": note,
+            "quality": quality, "size": size, "seeds": m.group(1) if m else "",
+            "filename": hints.get("filename") or ""}
+
+
+def find_streams(kind, vid):
+    addons = load_config()["addons"]
+    if not addons:
+        raise AppError("Najpierw dodaj przynajmniej jeden dodatek w ustawieniach.")
+
+    def one(a):
+        base = a["url"][:-len("/manifest.json")]
+        # dwukropki w id odcinka (tt123:1:2) zostaja, tak jak robi to Stremio
+        vid_q = urllib.parse.quote(vid, safe=":")
+        try:
+            return a["name"], get_json(f"{base}/stream/{kind}/{vid_q}.json", 40).get("streams") or [], None
+        except Exception as e:
+            return a["name"], [], explain(e)
+
+    out, errors = [], []
+    with ThreadPoolExecutor(8) as ex:
+        for name, streams, err in ex.map(one, addons):
+            if err:
+                errors.append(f"{name}: {err}")
+            for s in streams:
+                sid = uuid.uuid4().hex
+                with LOCK:
+                    STREAMS[sid] = s
+                out.append({"id": sid, **describe(s, name)})
+    return {"streams": out, "errors": errors}
+
+
+# ---------- serwer Stremio (potrzebny do torrentow) ----------
+def stremio_up():
+    try:
+        urllib.request.urlopen(f"{STREMIO}/settings", timeout=2).close()
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
+
+def open_stremio(uri="stremio://"):
+    if os.name == "nt":
+        os.startfile(uri)
+    else:
+        webbrowser.open(uri)
+
+
+def ensure_stremio(job):
+    if stremio_up():
+        return
+    job["status"] = "uruchamiam Stremio"
+    try:
+        open_stremio()
+    except OSError:
+        raise AppError("Nie udało się uruchomić Stremio. Otwórz je ręcznie i kliknij Ponów.")
+    for _ in range(45):
+        if job["cancel"]:
+            return
+        time.sleep(1)
+        if stremio_up():
+            return
+    raise AppError("Stremio nie odpowiada. Otwórz je ręcznie i kliknij Ponów.")
+
+
+# ---------- pobieranie ----------
+def clean(name):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", str(name))
+    name = re.sub(r"\s+", " ", name).strip(" .")[:120].rstrip(" .")
+    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)", name):
+        name += "_"
+    return name or "video"
+
+
+def stream_source(s):
+    """Zwraca (url, naglowki, klucz do wznawiania)."""
+    if s.get("infoHash"):
+        ih = s["infoHash"].lower()
+        if not re.fullmatch(r"[0-9a-f]{40}|[a-z2-7]{32}", ih):
+            raise AppError("Nieprawidłowy identyfikator torrenta.")
+        idx = s.get("fileIdx")
+        idx = -1 if idx is None else int(idx)  # -1 = najwiekszy plik
+        trackers = [x for x in s.get("sources") or [] if str(x).startswith("tracker:")]
+        qs = "?" + urllib.parse.urlencode([("tr", t) for t in trackers]) if trackers else ""
+        return f"{STREMIO}/{ih}/{idx}{qs}", {}, f"{ih}/{idx}"
+    url = s.get("url") or ""
+    if not url.startswith(("http://", "https://")):
+        raise AppError("Tego streamu nie da się pobrać.")
+    hints = s.get("behaviorHints") or {}
+    headers = (hints.get("proxyHeaders") or {}).get("request") or {}
+    return url, headers, url
+
+
+def target_path(folder, info, ext):
+    title = clean(info.get("title"))
+    if info.get("kind") == "series":
+        se, ep = int(info["season"]), int(info["episode"])
+        return Path(folder) / title / f"Season {se:02d}" / f"{title} S{se:02d}E{ep:02d}{ext}"
+    m = re.match(r"\d{4}", str(info.get("year") or ""))
+    if m:
+        title = f"{title} ({m.group(0)})"
+    return Path(folder) / title / f"{title}{ext}"
+
+
+def guess_ext(s, resp):
+    hints = s.get("behaviorHints") or {}
+    names = [hints.get("filename"), resp.headers.get_filename(),
+             urllib.parse.unquote(urllib.parse.urlparse(resp.geturl()).path),
+             urllib.parse.unquote(urllib.parse.urlparse(s.get("url") or "").path)]
+    for n in names:
+        ext = os.path.splitext(n or "")[1].lower()
+        if ext in VIDEO_EXT:
+            return ext
+    return MIME_EXT.get(resp.headers.get_content_type(), ".mkv")
+
+
+def fetch(job, url, headers, part):
+    """Jedna proba pobrania; wznawia istniejacy plik .part."""
+    have = part.stat().st_size if part.exists() else 0
+    req = urllib.request.Request(url, headers={"User-Agent": UA, **headers})
+    if have:
+        req.add_header("Range", f"bytes={have}-")
+    try:
+        resp = urllib.request.urlopen(req, timeout=120)
+    except urllib.error.HTTPError as e:
+        m = re.search(r"/(\d+)$", e.headers.get("Content-Range") or "")
+        if e.code == 416 and m and int(m.group(1)) == have:
+            job["total"] = job["done"] = have
+            return
+        if e.code == 416:
+            part.unlink()
+        raise
+    with resp:
+        ctype = resp.headers.get_content_type()
+        if ctype.startswith("text/") or "json" in ctype or "mpegurl" in ctype:
+            raise AppError("Serwer nie zwrócił pliku wideo (link mógł wygasnąć). Wyszukaj streamy ponownie.")
+        if have and resp.status != 206:
+            have = 0  # serwer nie wspiera wznawiania
+        length = resp.headers.get("Content-Length")
+        job["total"] = have + int(length) if length else 0
+        job["ext"] = guess_ext(job["stream"], resp)
+        job["done"] = have
+        job["status"] = "pobieranie"
+        t0, d0 = time.monotonic(), have
+        with open(part, "ab" if have else "wb") as f:
+            while not job["cancel"]:
+                chunk = resp.read1(1 << 20)
+                if not chunk:
+                    break
+                f.write(chunk)
+                job["done"] += len(chunk)
+                now = time.monotonic()
+                if now - t0 >= 1:
+                    job["speed"] = (job["done"] - d0) / (now - t0)
+                    t0, d0 = now, job["done"]
+    if not job["cancel"] and job["total"] and job["done"] < job["total"]:
+        raise ConnectionError("połączenie przerwane")
+
+
+def run_job(job):
+    part = Path(job["part"])
+    try:
+        part.parent.mkdir(parents=True, exist_ok=True)
+        if job["stream"].get("infoHash"):
+            ensure_stremio(job)
+        fails = 0
+        while not job["cancel"]:
+            before = part.stat().st_size if part.exists() else 0
+            try:
+                job["status"] = "łączenie"
+                fetch(job, job["url"], job["headers"], part)
+                break
+            except AppError:
+                raise
+            except (OSError, urllib.error.URLError) as e:
+                if isinstance(e, OSError) and getattr(e, "errno", None) == 28:
+                    raise AppError("Brak miejsca na dysku.")
+                after = part.stat().st_size if part.exists() else 0
+                fails = 1 if after > before else fails + 1
+                if fails >= 5:
+                    raise
+                job["status"] = "ponawiam"
+                time.sleep(min(2 ** fails, 15) if "PICKER_FAST" not in os.environ else 0.05)
+        if job["cancel"]:
+            part.unlink(missing_ok=True)
+            job["status"] = "anulowane"
+            return
+        with LOCK:
+            dest = target_path(job["folder"], job["info"], job.get("ext", ".mkv"))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            n, base = 2, dest
+            while dest.exists():
+                dest = base.with_name(f"{base.stem} - wersja {n}{base.suffix}")
+                n += 1
+            os.replace(part, dest)
+        job["path"] = str(dest)
+        job["status"] = "gotowe"
+    except Exception as e:
+        job["error"] = explain(e)
+        job["status"] = "błąd"
+    finally:
+        job["speed"] = 0
+
+
+ACTIVE = ("w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio")
+
+
+def start(job):
+    job.update(status="w kolejce", error="", cancel=False, speed=0)
+    threading.Thread(target=run_job, args=(job,), daemon=True).start()
+
+
+def new_download(body):
+    s = STREAMS.get(body.get("stream"))
+    if not s:
+        raise AppError("Lista streamów jest nieaktualna. Wyszukaj ponownie.")
+    folder = os.path.expanduser((body.get("folder") or "").strip().strip('"'))
+    if not folder or not os.path.isabs(folder):
+        raise AppError("Podaj pełną ścieżkę folderu, np. E:\\Jellyfin\\Filmy")
+    if not os.path.isdir(folder):
+        raise AppError(f"Folder nie istnieje: {folder}")
+    info = body["info"]
+    url, headers, key = stream_source(s)
+    tag = hashlib.sha1(key.encode()).hexdigest()[:10]
+    part = str(target_path(folder, info, f".{tag}.part"))
+    label = target_path(folder, info, "").name
+    with LOCK:
+        if any(j["part"] == part and j["status"] in ACTIVE for j in JOBS.values()):
+            raise AppError("Ten stream już się pobiera.")
+        cfg = load_config()
+        cfg["series_dir" if info.get("kind") == "series" else "movie_dir"] = folder
+        save_config(cfg)
+        jid = uuid.uuid4().hex
+        job = JOBS[jid] = {"id": jid, "stream": s, "url": url, "headers": headers, "part": part,
+                           "folder": folder, "info": info, "label": label, "done": 0, "total": 0,
+                           "path": ""}
+        start(job)
+
+
+def pick_folder(initial):
+    """Systemowe okno wyboru folderu, w osobnym procesie (tkinter lubi glowny watek)."""
+    code = ("import sys,tkinter as t;from tkinter import filedialog as f;r=t.Tk();r.withdraw();"
+            "r.attributes('-topmost',True);"
+            "sys.stdout.buffer.write((f.askdirectory(initialdir=sys.argv[1],parent=r) or '').encode('utf-8'))")
+    p = subprocess.run([sys.executable, "-c", code, initial or str(Path.home())], capture_output=True)
+    if p.returncode:
+        raise AppError("Okno wyboru folderu jest niedostępne. Wklej ścieżkę ręcznie.")
+    out = p.stdout.decode("utf-8").strip()
+    return os.path.normpath(out) if out else ""
+
+
+# ---------- HTTP ----------
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype="application/json"):
+        data = body.encode("utf-8") if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def handle_req(self, body):
+        # Obce strony otwarte w przegladarce nie moga sterowac aplikacja.
+        if self.headers.get("Host") not in (f"127.0.0.1:{PORT}", f"localhost:{PORT}"):
+            return self.send(403, {"error": "Niedozwolony host"})
+        u = urllib.parse.urlparse(self.path)
+        a = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        if self.command == "GET" and u.path == "/":
+            return self.send(200, PAGE, "text/html")
+        if self.headers.get("X-Picker") != "1":
+            return self.send(403, {"error": "Brak nagłówka aplikacji"})
+        try:
+            self.send(200, self.route(self.command, u.path, a, body))
+        except AppError as e:
+            self.send(400, {"error": str(e)})
+        except (OSError, ValueError) as e:
+            self.send(502, {"error": explain(e)})
+        except Exception as e:
+            self.send(500, {"error": f"Nieoczekiwany błąd: {explain(e)}"})
+
+    def route(self, method, path, a, body):
+        kind = "series" if (a.get("kind") or body.get("kind")) == "series" else "movie"
+        key = (method, path)
+        if key == ("GET", "/api/state"):
+            cfg = load_config()
+            # adresy dodatkow moga zawierac prywatne klucze, wiec UI dostaje same nazwy
+            return {"addons": [x["name"] for x in cfg["addons"]], "movie_dir": cfg["movie_dir"],
+                    "series_dir": cfg["series_dir"]}
+        if key == ("GET", "/api/search"):
+            return search(kind, a["q"])
+        if key == ("GET", "/api/episodes"):
+            return episodes(a["id"])
+        if key == ("GET", "/api/streams"):
+            return find_streams(kind, a["id"])
+        if key == ("GET", "/api/jobs"):
+            keys = ("id", "label", "status", "error", "done", "total", "speed", "path")
+            return [{k: j.get(k) for k in keys} for j in reversed(list(JOBS.values()))]
+        if key == ("POST", "/api/addon"):
+            add_addon(body["url"])
+            return {}
+        if key == ("POST", "/api/addon/remove"):
+            with LOCK:
+                cfg = load_config()
+                del cfg["addons"][int(body["index"])]
+                save_config(cfg)
+            return {}
+        if key == ("POST", "/api/folder"):
+            return {"folder": pick_folder(body.get("initial"))}
+        if key == ("POST", "/api/download"):
+            new_download(body)
+            return {}
+        if key == ("POST", "/api/cancel"):
+            JOBS[body["id"]]["cancel"] = True
+            return {}
+        if key == ("POST", "/api/retry"):
+            with LOCK:
+                j = JOBS[body["id"]]
+                if j["status"] not in ACTIVE:
+                    start(j)
+            return {}
+        if key == ("POST", "/api/open"):
+            if not re.fullmatch(r"[\w:.-]+", body["id"]) or not re.fullmatch(r"[\w:.-]*", body.get("video", "")):
+                raise AppError("Nieprawidłowy identyfikator.")
+            open_stremio(f"stremio:///detail/{kind}/{body['id']}/{body.get('video') or ''}")
+            return {}
+        raise AppError("Nieznana operacja")
+
+    def do_GET(self):
+        self.handle_req({})
+
+    def do_POST(self):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            return self.send(400, {"error": "Błędne dane"})
+        self.handle_req(body)
+
+
+PAGE = r"""<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stremio Picker</title>
+<style>
+:root{color-scheme:dark;--bg:#14161a;--card:#1e2127;--line:#323740;--fg:#eceef1;--dim:#a0a7b3;--acc:#f2b84b;--bad:#ff8d80;--ok:#7fd49a}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:22px;margin:0 0 18px}h2{font-size:18px;margin:28px 0 10px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-width:0}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.main{background:var(--acc);border-color:var(--acc);color:#1b1503;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1 1 220px}
+.dim{color:var(--dim);font-size:14px}.err{color:var(--bad)}
+#msg{margin:12px 0;min-height:24px}
+#results{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px}
+.poster{padding:0;overflow:hidden;text-align:left;display:flex;flex-direction:column}
+.poster img{width:100%;aspect-ratio:2/3;object-fit:cover;background:#2a2e36}
+.poster span{padding:8px 10px;font-size:14px;line-height:1.35}
+.s{border:1px solid var(--line);border-radius:8px;background:var(--card);margin-bottom:8px}
+.s.open{border-color:var(--acc)}
+.s>button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:70px 80px 1fr auto;gap:12px;padding:12px 14px;cursor:pointer;align-items:start}
+.s>button:focus-visible{outline:2px solid var(--acc);border-radius:8px}
+.s>button[disabled]{cursor:default;opacity:.55}
+.s .t{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
+.s .p{padding:12px 14px;border-top:1px solid var(--line)}
+.job{border-bottom:1px solid var(--line);padding:12px 0}.job b{overflow-wrap:anywhere}
+progress{width:100%;height:8px;accent-color:var(--acc)}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:16px}summary{cursor:pointer}
+details .row{margin-top:10px}
+@media(max-width:600px){.s>button{grid-template-columns:60px 1fr}.s .t{grid-column:1/-1}}
+</style></head><body><main>
+<h1>Stremio Picker</h1>
+<details id="set"><summary>Dodatki (<span id="ac">0</span>)</summary>
+<div id="addons"></div>
+<form class="row" id="af"><input class="grow" id="au" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button>Dodaj</button></form>
+<p class="dim">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj.</p></details>
+<form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
+<input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł" required autofocus><button class="main">Szukaj</button></form>
+<div id="msg" role="status"></div>
+<div id="results"></div>
+<section id="title" hidden><h2 id="tn"></h2>
+<div class="row"><select id="season" aria-label="Sezon"></select><select id="ep" class="grow" aria-label="Odcinek"></select>
+<button id="back">Wróć do wyników</button><button id="os">Otwórz w Stremio</button></div>
+<div id="sb" hidden><div class="row" style="margin:16px 0 10px"><input class="grow" id="f" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><button id="csv">Eksportuj listę (CSV)</button></div>
+<div class="dim" id="cnt" style="margin-bottom:8px"></div><div id="streams"></div></div></section>
+<section id="dl" hidden><h2>Pobieranie</h2><div id="jobs"></div></section>
+</main><script>
+const $=i=>document.getElementById(i);let st={},cur=null,eps=[],list=[],req=0,openId=null;
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+async function api(p,b){let r;try{r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Picker':'1'},body:b?JSON.stringify(b):undefined})}
+ catch{throw Error('Aplikacja nie działa. Uruchom ponownie start.bat.')}
+ const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+const msg=(t='',e)=>{$('msg').textContent=t;$('msg').className=e?'err':'dim'};
+const guard=f=>async(...a)=>{try{await f(...a)}catch(e){msg(e.message,1)}};
+async function state(){st=await api('state');$('ac').textContent=st.addons.length;if(!st.addons.length)$('set').open=true;
+ $('addons').replaceChildren(...st.addons.map((n,i)=>el('div',{className:'row'},el('span',{className:'grow',textContent:n}),
+ el('button',{textContent:'Usuń',onclick:guard(async()=>{await api('addon/remove',{index:i});await state()})}))))}
+$('af').onsubmit=guard(async e=>{e.preventDefault();msg('Dodaję…');await api('addon',{url:$('au').value});$('au').value='';msg('Dodatek dodany.');await state();if(cur&&!$('sb').hidden)load()});
+$('sf').onsubmit=guard(async e=>{e.preventDefault();const n=++req,k=$('kind').value;$('title').hidden=true;$('results').hidden=false;$('results').replaceChildren();msg('Szukam…');
+ const r=await api(`search?kind=${k}&q=`+encodeURIComponent($('q').value.trim()));if(n!==req)return;msg(r.length?'':'Brak wyników. Spróbuj tytułu angielskiego.');
+ $('results').replaceChildren(...r.map(m=>el('button',{className:'poster',onclick:guard(()=>pick(k,m))},
+ el('img',{src:/^https?:/.test(m.poster)?m.poster:'data:,',alt:'',loading:'lazy'}),el('span',{textContent:m.name+(m.year?` (${m.year})`:'')}))))});
+async function pick(k,m){const n=++req;cur={kind:k,...m};$('results').hidden=true;$('title').hidden=false;$('sb').hidden=true;$('tn').textContent=m.name+(m.year?` (${m.year})`:'');
+ $('season').hidden=$('ep').hidden=k!=='series';if(k!=='series')return load();
+ msg('Wczytuję odcinki…');const r=await api('episodes?id='+encodeURIComponent(m.id));if(n!==req)return;eps=r;
+ if(!eps.length){$('season').hidden=$('ep').hidden=true;return msg('Brak listy odcinków dla tego serialu.',1)}
+ $('season').replaceChildren(...[...new Set(eps.map(e=>e.season))].map(s=>el('option',{value:s,textContent:s?'Sezon '+s:'Specjalne'})));fillEps();msg('Wybierz odcinek.')}
+function fillEps(){$('ep').replaceChildren(el('option',{value:'',textContent:'Wybierz odcinek'}),...eps.filter(e=>e.season==$('season').value).map(e=>el('option',{value:e.id,textContent:e.episode+'. '+e.name})));$('sb').hidden=true}
+$('season').onchange=()=>{req++;fillEps();msg('Wybierz odcinek.')};$('ep').onchange=guard(()=>{if($('ep').value)return load();req++;$('sb').hidden=true});
+$('back').onclick=()=>{req++;$('title').hidden=true;$('results').hidden=false;msg()};
+const vid=()=>cur.kind==='series'?$('ep').value:cur.id;
+$('os').onclick=guard(()=>api('open',{kind:cur.kind,id:cur.id,video:vid()}));
+const load=guard(async()=>{const n=++req;$('sb').hidden=true;msg('Pobieram listę streamów…');const r=await api(`streams?kind=${cur.kind}&id=`+encodeURIComponent(vid()));if(n!==req)return;
+ list=r.streams;openId=null;$('f').value='';msg(r.errors.length?'Nie odpowiedziały: '+r.errors.join('; '):list.length?'Kliknij stream, który chcesz pobrać.':'Dodatki nie znalazły streamów.',r.errors.length);
+ $('sb').hidden=!list.length;draw()});
+const shown=()=>{const w=$('f').value.toLowerCase().split(/\s+/).filter(Boolean);return list.filter(s=>w.every(x=>(s.quality+' '+s.addon+' '+s.text).toLowerCase().includes(x)))};
+function draw(){const v=shown();$('cnt').textContent=`Streamy: ${v.length} z ${list.length}`;$('streams').replaceChildren(...v.map(s=>{
+ const d=el('div',{className:'s'+(s.id===openId?' open':'')},el('button',{disabled:!s.ok,onclick:()=>{openId=openId===s.id?null:s.id;draw()}},
+ el('b',{textContent:s.quality||'—'}),el('span',{textContent:s.size||'—'}),el('span',{className:'t',textContent:s.text}),
+ el('span',{className:'dim',textContent:s.note||[s.addon,s.seeds&&s.seeds+' seedów'].filter(Boolean).join(' · ')})));
+ if(s.id===openId){const k=cur.kind==='series'?'series_dir':'movie_dir',i=el('input',{className:'grow',value:st[k]});i.setAttribute('aria-label','Folder');i.oninput=()=>st[k]=i.value;
+ d.append(el('div',{className:'p row'},i,el('button',{textContent:'Wybierz folder',onclick:guard(async()=>{const r=await api('folder',{initial:i.value});if(r.folder)st[k]=i.value=r.folder})}),
+ el('button',{className:'main',textContent:'Pobierz wideo',onclick:guard(async()=>{const e=eps.find(e=>e.id===vid())||{};
+ await api('download',{stream:s.id,folder:i.value,info:{kind:cur.kind,title:cur.name,year:cur.year,season:e.season,episode:e.episode}});openId=null;draw();msg('Dodano do pobierania.');jobs()})})))}
+ return d}))}
+$('f').oninput=draw;
+$('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
+ const t='\ufeff'+[['Jakość','Rozmiar','Seedy','Dodatek','Typ','Opis','Plik'],...shown().map(s=>[s.quality,s.size,s.seeds,s.addon,s.kind,s.text,s.filename])].map(r=>r.map(c).join(';')).join('\r\n');
+ const e=eps.find(e=>e.id===vid()),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:(cur.name+(cur.kind==='series'&&e?` S${e.season}E${e.episode}`:'')).replace(/[^\p{L}\d ._-]/gu,'')+' - streamy.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
+const sz=n=>n>=2**30?(n/2**30).toFixed(2)+' GB':(n/2**20).toFixed(1)+' MB';
+const fin=['gotowe','błąd','anulowane'];let last='';
+async function jobs(){let r;try{r=await api('jobs')}catch{return}const h=JSON.stringify(r);if(h===last)return;last=h;$('dl').hidden=!r.length;
+ $('jobs').replaceChildren(...r.map(j=>{const left=j.speed&&j.total?Math.ceil((j.total-j.done)/j.speed/60):0;
+ const d=el('div',{className:'job'},el('b',{textContent:j.label}));if(!fin.includes(j.status)){const p=el('progress');if(j.total){p.max=j.total;p.value=j.done}d.append(p)}
+ d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:j.error?'Błąd: '+j.error:j.status==='gotowe'?'Gotowe: '+j.path:[j.status,j.done&&sz(j.done)+(j.total?' z '+sz(j.total):''),j.speed&&sz(j.speed)+'/s',left&&`ok. ${left} min`].filter(Boolean).join(' · ')}),
+ ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?[]:[el('button',{textContent:'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
+setInterval(jobs,1000);jobs();guard(state)();
+</script></body></html>"""
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # na Windows SO_REUSEADDR pozwolilby odpalic dwie kopie na jednym porcie
+    allow_reuse_address = os.name != "nt"
+
+
+def main():
+    url = f"http://127.0.0.1:{PORT}/"
+    try:
+        srv = Server(("127.0.0.1", PORT), Handler)
+    except OSError:
+        print("Aplikacja już działa, otwieram ją w przeglądarce.")
+        webbrowser.open(url)
+        return
+    print(f"Stremio Picker działa: {url}\nNie zamykaj tego okna podczas pobierania.")
+    if "PICKER_NO_BROWSER" not in os.environ:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

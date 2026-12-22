@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Automat do napisów: znajduje film/odcinek w bibliotece, pobiera napisy
-z OpenSubtitles.com i synchronizuje je z dźwiękiem przez AutoSubSync.
+z wybranych baz i synchronizuje je z dźwiękiem przez AutoSubSync.
 
   python napisy.py "Dune"                 film
   python napisy.py "Dark s01e03"          jeden odcinek
@@ -17,6 +17,11 @@ Oryginał zostaje nietknięty. --bez-eksportu tworzy sam plik .srt.
 """
 import argparse
 import getpass
+import hashlib
+import html
+import http.client
+import http.cookiejar
+import io
 import json
 import os
 import re
@@ -28,11 +33,13 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 MAC = sys.platform == "darwin"
@@ -46,7 +53,7 @@ STAN = TU / "napisy_stan.json"
 API = os.environ.get("OPENSUBTITLES_API", "https://api.opensubtitles.com/api/v1")
 AGENT = "NapisyAutomat v1.0"
 WIDEO = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".webm", ".wmv"}
-MAKS_PROB = 3            # ile różnych napisów wypróbować na jeden plik
+MAKS_PROB = 3            # ile różnych napisów wypróbować z jednej bazy
 ZGODNOSC_S = 0.5         # o tyle sekund mogą się różnić oba silniki
 PONOW_PO_S = 24 * 3600   # po porażce tryb automatyczny czeka dobę
 
@@ -144,8 +151,8 @@ def wczytaj_konfig():
     k["gotowe"] = input(rf"Folder na gotowe pliki [{TU / 'Gotowe'}]: ").strip().strip('"') or str(TU / "Gotowe")
     k["rd_token"] = input("Token Real-Debrid z https://real-debrid.com/apitoken (Enter = pomiń): ").strip()
     k["jezyk"] = input("Język napisów [pl]: ").strip().lower() or "pl"
-    k["api_key"] = input("Klucz API OpenSubtitles: ").strip()
-    k["login"] = input("Login OpenSubtitles (Enter = bez logowania): ").strip()
+    k["api_key"] = input("Klucz API OpenSubtitles (Enter = pomiń, zostaną AnimeSub.info i NapiProjekt): ").strip()
+    k["login"] = input("Login OpenSubtitles (Enter = bez logowania): ").strip() if k["api_key"] else ""
     k["haslo"] = getpass.getpass("Hasło (nie widać go podczas pisania): ") if k["login"] else ""
     KONFIG.write_text(json.dumps(k, ensure_ascii=False, indent=2), encoding="utf-8")
     if os.name != "nt":
@@ -406,6 +413,435 @@ def na_tekst(b):
     return b.decode("latin-1").replace("\r\n", "\n")
 
 
+# ---------- formaty napisów ----------
+
+def _czas(t):
+    ms = max(0, round(t * 1000))
+    return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
+
+
+def na_srt(b, fps=None):
+    """SRT, ASS/SSA, VTT, MicroDVD, MPL2 i TMPlayer -> SRT."""
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        b = b.decode("utf-16", "replace").encode("utf-8")
+    t = na_tekst(b)
+    linie, kwestie = [x.strip() for x in t.split("\n") if x.strip()], []
+    h = lambda x: sum(float(a) * m for a, m in zip(reversed(x.replace(",", ".").split(":")), (1, 60, 3600)))
+    if "[Events]" in t:
+        for x in linie:
+            if x.startswith("Dialogue:"):
+                c = x[9:].split(",", 9)
+                if len(c) == 10 and not re.search(r"\\p[1-9]", c[9]):      # \\p to rysunki, nie tekst
+                    kwestie.append((h(c[1].strip()), h(c[2].strip()), re.sub(r"\{[^}]*\}", "", c[9]).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")))
+    elif t.lstrip().startswith("WEBVTT"):
+        for m in re.finditer(r"((?:\d+:)?\d\d:\d\d\.\d{3})\s*-->\s*((?:\d+:)?\d\d:\d\d\.\d{3})[^\n]*\n(.*?)(?:\n\s*\n|\Z)", t, re.S):
+            kwestie.append((h(m[1]), h(m[2]), m[3]))
+    elif re.search(r"(?m)^\s*\d+:\d\d:\d\d[,.]\d{3}\s*-->", t):
+        return t
+    elif linie and re.match(r"\{\d+\}\{\d*\}", linie[0]):
+        for x in linie:
+            m = re.match(r"\{(\d+)\}\{(\d*)\}(.*)", x)
+            if m:
+                if int(m[1]) <= 1 and re.fullmatch(r"\d\d([.,]\d+)?", m[3].strip()):
+                    fps = float(m[3].replace(",", "."))
+                    continue
+                f = fps or 23.976
+                kwestie.append((int(m[1]) / f, int(m[2]) / f if m[2] else None, re.sub(r"\{[^}]*\}", "", m[3])))
+    elif linie and re.match(r"\[\d+\]\[\d*\]", linie[0]):
+        for x in linie:
+            m = re.match(r"\[(\d+)\]\[(\d*)\](.*)", x)
+            if m:
+                kwestie.append((int(m[1]) / 10, int(m[2]) / 10 if m[2] else None, m[3]))
+    else:
+        for x in linie:
+            m = re.match(r"(\d{1,2}:\d\d:\d\d)[:=,]\s*(.*)", x)
+            if m:
+                kwestie.append((h(m[1]), None, m[2]))
+    wynik, kwestie = [], sorted(kwestie, key=lambda x: x[0])
+    for n, (a, z, tekst) in enumerate(kwestie):
+        if z is None or z <= a:
+            z = min(a + max(1.5, 0.07 * len(tekst)), kwestie[n + 1][0] if n + 1 < len(kwestie) else a + 9)
+        tekst = "\n".join(w for w in (re.sub(r"^/", "", w.strip()) for w in tekst.replace("|", "\n").split("\n")) if w)
+        if tekst and z > a:
+            wynik.append(f"{len(wynik) + 1}\n{_czas(a)} --> {_czas(z)}\n{tekst}\n")
+    return "\n".join(wynik)
+
+
+def nr_odcinka(nazwa):
+    m = ODC.search(nazwa)
+    if m:
+        return int(m[2] or m[4])
+    m = re.search(r"(?i)(?:\bep?(?:isode)?|\bodc(?:inek)?|#|\s-)[ ._]*(\d{1,3})(?!\d)", nazwa)
+    return int(m[1]) if m else None
+
+
+def z_paczki(b, odcinek=None):
+    """Wyjmuje właściwy plik z ZIP-a; zwykły plik oddaje bez zmian."""
+    if b[:4] == b"Rar!" or b[:2] == b"7z":
+        raise BladApi("napisy są w archiwum RAR/7z, którego nie obsługuję")
+    if b[:2] != b"PK":
+        return b
+    try:
+        with zipfile.ZipFile(io.BytesIO(b)) as z:
+            pl = [x for x in z.infolist() if x.filename.lower().endswith((".srt", ".ass", ".ssa", ".sub", ".txt", ".vtt"))
+                  and not x.filename.startswith("__MACOSX") and x.file_size < 10_000_000]
+            if odcinek is not None and len(pl) > 1:
+                pl = [x for x in pl if nr_odcinka(Path(x.filename).stem) == odcinek]
+            if not pl:
+                raise BladApi("w paczce nie ma napisów do tego odcinka")
+            return z.read(max(pl, key=lambda x: x.file_size))
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError):
+        raise BladApi("uszkodzona paczka z napisami")
+
+
+# ---------- pozostałe bazy ----------
+
+CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
+NAZWY = {"pl": "Polish", "en": "English", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian",
+         "cs": "Czech", "uk": "Ukrainian", "ja": "Japanese", "nl": "Dutch", "sv": "Swedish", "ru": "Russian"}
+
+
+def adres(domyslny):
+    """W testach wszystkie bazy można skierować na jeden serwer."""
+    t = os.environ.get("NAPISYNC_TEST")
+    return t + "/" + re.sub(r"^https?://", "", domyslny) if t else domyslny
+
+
+class Baza:
+    """Wspólne części: zapytania z ponawianiem i zapis do SRT."""
+    nazwa, jezyki, klucze = "", None, ()
+
+    def __init__(self, k):
+        self.k = k
+        self.siec = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def dziala(self, jezyk):
+        return all(self.k.get(x) for x in self.klucze) and (self.jezyki is None or jezyk in self.jezyki)
+
+    def pytaj(self, url, params=None, dane=None, sekret=None, brak_ok=False):
+        """sekret: nagłówki z kluczem, nie są wysyłane dalej przy przekierowaniu na inny serwer."""
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        r = urllib.request.Request(url, urllib.parse.urlencode(dane).encode() if dane else None, {"User-Agent": AGENT})
+        for a, b in (sekret or {}).items():
+            r.add_unredirected_header(a, b)
+        for proba in range(3):
+            if przerwano():
+                raise Przerwane
+            try:
+                with self.siec.open(r, timeout=20) as o:
+                    return o.read(20_000_000)
+            except urllib.error.HTTPError as e:
+                if e.code == 404 and brak_ok:
+                    return b""
+                if e.code in (401, 403) and self.klucze:
+                    raise BladApi(f"{self.nazwa}: klucz lub login odrzucony ({e.code})")
+                if e.code == 429 and proba == 2:
+                    raise Limit(self.nazwa)
+                if e.code < 500 and e.code != 429:
+                    raise BladApi(f"{self.nazwa}: błąd {e.code}")
+            except (OSError, http.client.HTTPException):
+                pass
+            if proba < 2:
+                time.sleep(2 * (proba + 1))
+        raise BladApi(f"{self.nazwa}: strona nie odpowiada")
+
+    def json(self, *a, **b):
+        t = self.pytaj(*a, **b)
+        try:
+            return json.loads(t) if t else {}
+        except ValueError:
+            raise BladApi(f"{self.nazwa}: niezrozumiała odpowiedź")
+
+    def pobierz(self, co, dokad):
+        dokad.write_text(na_srt(z_paczki(self.plik(co), self.odcinek), self.fps), encoding="utf-8")
+
+    def szukaj(self, p, i, jezyk):
+        self.odcinek, self.fps, self.dlugosc = i["odcinek"], *obraz(p)
+        self.wydanie = set(norm(i.get("wydanie") or p.stem).split())
+        return sorted(self.lista(p, i, jezyk), key=lambda x: -x[0])
+
+    def punkty(self, opis):
+        return 10 * len(self.wydanie & set(norm(opis or "").split()))
+
+
+def obraz(p):
+    """-> (klatki na sekundę, długość w s)"""
+    r = uruchom([ffmpeg()[1], "-v", "error", "-select_streams", "v:0", "-show_entries",
+                 "stream=avg_frame_rate:format=duration", "-of", "json", p])
+    o = json.loads(r.stdout or "{}")
+    a, _, b = ((o.get("streams") or [{}])[0].get("avg_frame_rate") or "0/1").partition("/")
+    return (float(a) / float(b or 1) if float(b or 1) else 0) or None, float(o.get("format", {}).get("duration") or 0)
+
+
+def te_same(a, b):
+    a, b = norm(a or ""), norm(b or "")
+    return bool(a) and a == b
+
+
+def bez_znacznikow(x):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x))).strip()
+
+
+class AnimeSub(Baza):
+    nazwa, jezyki = "AnimeSub.info", ("pl",)
+    URL = adres("https://animesub.info")
+
+    @staticmethod
+    def tytuly(i):
+        """Każdy sezon ma tam osobny wpis, np. "Tytuł II" albo "Tytuł 2nd Season"."""
+        t, s = norm(i["tytul"]), i["sezon"] or 1
+        if s == 1:
+            return {t, t + " season 1", t + " tv"}
+        rz = ("", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
+        kon = {1: "st", 2: "nd", 3: "rd"}.get(s if s < 20 else s % 10, "th")
+        return {f"{t} {x}" for x in (s, f"s{s}", f"s{s:02}", f"season {s}", f"{s}{kon} season", rz[s] if s < 11 else s)}
+
+    def lista(self, p, i, jezyk):
+        if i.get("gatunki") and not {"Animation", "Anime"} & set(i["gatunki"]):
+            return []
+        serial, dobre, wpisy, wynik = i["typ"] == "episode", self.tytuly(i), [], []
+        t = self.pytaj(self.URL + "/szukaj", {"q": i["tytul"]}, brak_ok=True).decode("utf-8", "replace")
+        for slug, karta in re.findall(r'(?is)<a\b[^>]*href="[^"]*/anime/([\w-]+)"[^>]*>(.*?)</a>', t):
+            h = re.search(r"(?is)<h\d[^>]*>(.*?)</h\d>", karta)
+            jako = re.search(r"znaleziono jako:\s*(.+?)(?:\s+\d+\s+(?:napis|odc)|$)", bez_znacznikow(karta))
+            nazwy = {norm(bez_znacznikow(h[1]) if h else bez_znacznikow(karta)), norm(jako[1]) if jako else ""}
+            if nazwy & dobre and slug.endswith("-film") != serial and slug not in wpisy:
+                wpisy.append(slug)
+        for slug in wpisy[:3]:
+            t = self.pytaj(f"{self.URL}/anime/{slug}", {"odcinek": i["odcinek"]} if serial else None, brak_ok=True).decode("utf-8", "replace")
+            pocz = 0
+            for m in re.finditer(rf'href="[^"]*/anime/{re.escape(slug)}/napisy/([\w-]+)/pobierz"', t):
+                opis, pocz = bez_znacznikow(t[pocz:m.start()] + ">"), m.end()
+                if serial and not re.match(rf"odc-0*{i['odcinek']}(?!\d)", m[1]):
+                    continue
+                razy = re.search(r"(\d+)\s+pobra", opis)
+                wynik.append((min(int(razy[1]) if razy else 0, 5000) / 100 - 60 * bool(re.search(r"\bAI\b", opis)),
+                              f"{self.URL}/anime/{slug}/napisy/{m[1]}/pobierz", False, f"{m[1]} (AnimeSub.info)"))
+        return wynik
+
+    def plik(self, co):
+        b = self.pytaj(co)
+        if b.lstrip()[:15].lower().startswith((b"<!doctype", b"<html")):
+            raise BladApi("AnimeSub.info: zamiast napisów przyszła strona")
+        return b
+
+
+class NapiProjekt(Baza):
+    nazwa, jezyki = "NapiProjekt", ("pl",)
+    URL = adres("https://www.napiprojekt.pl")
+
+    def lista(self, p, i, jezyk):
+        with open(p, "rb") as f:
+            skrot = hashlib.md5(f.read(10 * 1024 * 1024)).hexdigest()
+        wynik = [(1000, skrot, False, "dobrane do pliku (NapiProjekt)")]
+        self.gotowe = {skrot: self.tresc(skrot)}
+        if not self.gotowe[skrot]:
+            wynik = []
+        try:
+            wynik += self.katalog(i, skrot)
+        except BladApi:
+            if not wynik:
+                raise
+        return wynik
+
+    def katalog(self, i, skrot):
+        serial = i["typ"] == "episode"
+        t = self.pytaj(self.URL + "/ajax/search_catalog.php", dane={"queryString": i["tytul"], "queryKind": 1 if serial else 2,
+                       "queryYear": i["rok"] or "", "associate": ""}).decode("utf-8", "replace")
+        strona = None
+        for blok in re.split(r"greyBoxCatcher", t)[1:]:
+            a = re.search(r'(?is)<a\b[^>]*href="napisy-(\d+[^"]*)"[^>]*>(.*?)</a>', blok)
+            if not a:
+                continue
+            nazwa, rok = bez_znacznikow(a[2]), re.search(r"\b(19\d\d|20\d\d)\s*r?\W*$", bez_znacznikow(a[2]))
+            if rok:
+                nazwa = nazwa[:rok.start()].rstrip(" -(")
+            if not serial and rok and i["rok"] and abs(int(rok[1]) - i["rok"]) > 1:
+                continue
+            nazwa = next((n for n in [re.sub(r"\s*\(.*", "", nazwa)] + re.findall(r"\(([^()]*)\)", nazwa) if te_same(n, i["tytul"])), "")
+            if (i.get("imdb") and re.search(rf"imdb\.com/title/{re.escape(i['imdb'])}\b", blok)) or te_same(nazwa, i["tytul"]):
+                strona = a[1]
+                break
+        if not strona:
+            return []
+        odc = f"-s{i['sezon']:02}e{i['odcinek']:02}" if serial else ""
+        t = self.pytaj(f"{self.URL}/napisy1,7,0-dla-{urllib.parse.quote(strona)}{odc}", brak_ok=True).decode("utf-8", "replace")
+        wynik = []
+        for tr, reszta in re.findall(r'(?is)<tr[^>]*title="([^"]*)"[^>]*>(.*?)</tr>', t):
+            m = re.search(r'href="napiprojekt:([0-9a-f]{32})"', reszta)
+            if not m or m[1] == skrot:
+                continue
+            czas = re.search(r"\b(\d{1,2}):(\d\d):(\d\d)\b", bez_znacznikow(reszta))
+            roznica = abs(int(czas[1]) * 3600 + int(czas[2]) * 60 + int(czas[3]) - self.dlugosc) if czas else 999
+            ai = re.search(r"(?i)maszynow|automat|chatgpt|\b(si|ai)\b", bez_znacznikow(html.unescape(tr)))
+            wynik.append((max(0, 50 - roznica) - 60 * bool(ai), m[1], False, "NapiProjekt, " + (czas[0] if czas else "?")))
+        return wynik
+
+    def tresc(self, skrot):
+        b = []
+        for i, m, a in zip((14, 3, 6, 8, 2), (2, 2, 5, 4, 3), (0, 13, 16, 11, 5)):     # suma kontrolna NapiProjektu
+            t = a + int(skrot[i], 16)
+            b.append(f"{int(skrot[t:t + 2], 16) * m:x}"[-1])
+        x = self.pytaj(self.URL + "/unit_napisy/dl.php", {"v": "dreambox", "kolejka": "false", "nick": "", "pass": "",
+                       "napios": "Linux", "l": "PL", "f": skrot, "t": "".join(b)})
+        return b"" if x[:4] == b"NPc0" else x
+
+    def plik(self, co):
+        return self.gotowe.get(co) or self.tresc(co)
+
+
+class Napisy24(Baza):
+    nazwa, jezyki, klucze = "Napisy24", ("pl",), ("n24_login", "n24_haslo")
+    URL = adres("https://napisy24.pl")
+
+    def lista(self, p, i, jezyk):
+        h = moviehash(p)
+        if not h:
+            return []
+        b = self.pytaj(self.URL + "/run/CheckSubAgent.php", dane={
+            "postAction": "CheckSub", "ua": self.k["n24_login"], "ap": self.k["n24_haslo"], "fs": p.stat().st_size,
+            "fh": h, "fn": i.get("wydanie") or p.name, "n24pref": 1})
+        stan, _, self.paczka = b.partition(b"||")
+        if stan[:5] == b"login":
+            raise BladApi("Napisy24: login lub hasło odrzucone")
+        return [(1000, "plik", False, "dobrane do pliku (Napisy24)")] if stan[:4] == b"OK-2" else []
+
+    def plik(self, co):
+        return self.paczka
+
+
+class SubDL(Baza):
+    nazwa, klucze = "SubDL", ("subdl",)
+    URL, PLIKI = adres("https://api.subdl.com"), adres("https://dl.subdl.com")
+
+    def lista(self, p, i, jezyk):
+        serial = i["typ"] == "episode"
+        q = {"api_key": self.k["subdl"], "languages": jezyk.upper(), "type": "tv" if serial else "movie",
+             "unpack": 1, "releases": 1, "subs_per_page": 30}
+        q.update({"imdb_id": i["imdb"]} if str(i.get("imdb") or "").startswith("tt") else {"film_name": norm(i["tytul"])})
+        if serial:
+            q.update(season_number=i["sezon"], episode_number=i["odcinek"])
+        elif i["rok"]:
+            q["year"] = i["rok"]
+        o, wynik = self.json(self.URL + "/api/v1/subtitles", q, brak_ok=True), []
+        if not o.get("status") and re.search(r"(?i)api.?key", str(o.get("error") or o.get("message") or "")):
+            raise BladApi("SubDL: klucz odrzucony")
+        for x in o.get("subtitles") or []:
+            url, opis = x.get("url"), str(x.get("release_name") or x.get("name") or "")
+            if serial and x.get("episode") not in (i["odcinek"], str(i["odcinek"])):
+                moje = [f for f in x.get("unpack_files") or [] if (nr_odcinka(str(f.get("name"))) or f.get("episode")) == i["odcinek"]]
+                url = moje[0].get("url") if moje else url if x.get("full_season") else None
+            if url:
+                ai = x.get("ai_translated")
+                wynik.append((self.punkty(opis) - 8 * bool(x.get("hi")) - 60 * bool(ai), url, False, opis + " (SubDL)"))
+        return wynik
+
+    def plik(self, co):
+        url = urllib.parse.urljoin(self.PLIKI + "/", co.lstrip("/")) if not re.match(r"https?:", co) else co
+        host = urllib.parse.urlsplit(url).hostname or ""
+        swoj = url.startswith(self.PLIKI) or host == "subdl.com" or host.endswith(".subdl.com")
+        return self.pytaj(url, sekret={"x-api-key": self.k["subdl"]} if swoj else None)
+
+
+class SubSource(Baza):
+    nazwa, jezyki, klucze = "SubSource", tuple(NAZWY), ("subsource",)
+    URL = adres("https://api.subsource.net") + "/api/v1"
+
+    def lista(self, p, i, jezyk):
+        sek, serial = {"X-API-Key": self.k["subsource"]}, i["typ"] == "episode"
+        q = {"season": i["sezon"]} if serial else {}
+        filmy, po_id = [], str(i.get("imdb") or "").startswith("tt")
+        if po_id:
+            filmy = self.json(self.URL + "/movies/search", {"searchType": "imdb", "imdb": i["imdb"], **q}, sekret=sek, brak_ok=True).get("data") or []
+        if not filmy:
+            po_id = False
+            filmy = self.json(self.URL + "/movies/search", {"searchType": "text", "q": i["tytul"].lower(), **q}, sekret=sek, brak_ok=True).get("data") or []
+        filmy = [f for f in filmy if (po_id or te_same(f.get("title"), i["tytul"]) and (not i["rok"] or serial or str(f.get("releaseYear")) == str(i["rok"])))
+                 and (not serial or f.get("season") in (None, i["sezon"]))]
+        if not filmy:
+            return []
+        q = {"language": NAZWY[jezyk].lower(), "limit": 100, "movieId": filmy[0]["movieId"]}
+        if serial:
+            q.update(seasonNumber=i["sezon"], episodeNumber=i["odcinek"])
+        wynik = []
+        for x in self.json(self.URL + "/subtitles", q, sekret=sek, brak_ok=True).get("data") or []:
+            wyd = x.get("releaseInfo") or []
+            opis = " ".join(map(str, wyd)) if isinstance(wyd, list) else str(wyd)
+            m = ODC.search(opis)
+            if x.get("foreignParts") or serial and m and (int(m[1] or m[3]), int(m[2] or m[4])) != (i["sezon"], i["odcinek"]):
+                continue
+            wynik.append((self.punkty(opis) - 8 * bool(x.get("hearingImpaired")), x["subtitleId"], False, opis[:80] + " (SubSource)"))
+        return wynik
+
+    def plik(self, co):
+        return self.pytaj(f"{self.URL}/subtitles/{int(co)}/download", sekret={"X-API-Key": self.k["subsource"]})
+
+
+class SubVault(Baza):
+    nazwa, jezyki = "SubVault", tuple(NAZWY)
+    URL = adres("https://api.subvault.tv")
+
+    def lista(self, p, i, jezyk):
+        if i["typ"] != "episode" or not i.get("tvdb"):
+            return []
+        wynik = []
+        for s in self.json(f"{self.URL}/shows/external/tvdb/{int(i['tvdb'])}", brak_ok=True).get("shows") or []:
+            o = self.json(f"{self.URL}/subtitles/get/{urllib.parse.quote(str(s['id']))}/{i['sezon']}/{i['odcinek']}/{NAZWY[jezyk]}", brak_ok=True)
+            for x in o.get("matchingSubtitles") or []:
+                if x.get("completed"):
+                    wynik.append((self.punkty(x.get("version")) - 8 * bool(x.get("hearingImpaired")), x["downloadUri"], False, f"{x.get('version')} (SubVault)"))
+        return wynik
+
+    def plik(self, co):
+        return self.pytaj(self.URL + "/" + co.lstrip("/"))
+
+
+class Jimaku(Baza):
+    nazwa, jezyki, klucze = "Jimaku", ("ja",), ("jimaku",)
+    URL = adres("https://jimaku.cc") + "/api"
+
+    def lista(self, p, i, jezyk):
+        sek, serial = {"Authorization": self.k["jimaku"]}, i["typ"] == "episode"
+        tyt = i["tytul"] + (f" {i['sezon']}" if serial and i["sezon"] > 1 else "")
+        for anime in ("true", "false"):
+            for w in self.json(self.URL + "/entries/search", {"query": tyt, "anime": anime}, sekret=sek, brak_ok=True) or []:
+                nazwy = [re.sub(r"(?i)\bseason\s+(\d)|\b(\d)(?:nd|rd|th) season", r"\1\2", str(w.get(n) or "")) for n in ("name", "english_name", "japanese_name")]
+                if any(te_same(n, tyt) for n in nazwy):
+                    pl = self.json(f"{self.URL}/entries/{int(w['id'])}/files", {"episode": i["odcinek"]} if serial else None, sekret=sek, brak_ok=True) or []
+                    return [(self.punkty(f["name"]) + 5 * f["name"].endswith(".srt"), f["url"], False, f["name"] + " (Jimaku)")
+                            for f in pl if f["name"].lower().endswith((".srt", ".ass", ".ssa", ".vtt", ".zip"))
+                            and not re.search(r"(?i)whisper", f["name"])]
+        return []
+
+    def plik(self, co):
+        if not re.match(r"https?://", co):
+            raise BladApi("Jimaku: nieprawidłowy adres pliku")
+        return self.pytaj(co)
+
+
+OpenSubtitles.nazwa, OpenSubtitles.jezyki, OpenSubtitles.klucze = "OpenSubtitles", None, ("api_key",)
+OpenSubtitles.dziala = Baza.dziala
+BAZY = {"animesub": AnimeSub, "napiprojekt": NapiProjekt, "napisy24": Napisy24, "opensubtitles": OpenSubtitles,
+        "subdl": SubDL, "subsource": SubSource, "subvault": SubVault, "jimaku": Jimaku}      # w tej kolejności
+DOMYSLNE = ["animesub", "napiprojekt", "opensubtitles"]
+
+
+def zrodla(k, wybrane, jezyk):
+    return [b for b in (BAZY[x](k) for x in BAZY if x in wybrane) if b.dziala(jezyk)]
+
+
+def uzupelnij(i):
+    """Gatunki (czy to anime) i numer TVDB z opisu serialu."""
+    if i["typ"] == "episode" and str(i.get("imdb") or "").startswith("tt") and "gatunki" not in i:
+        try:
+            m = Baza({}).json(f"{CINEMETA}/meta/series/{i['imdb']}.json", brak_ok=True).get("meta") or {}
+            i.update(gatunki=m.get("genres") or m.get("genre") or [], tvdb=m.get("tvdb_id"))
+        except (BladApi, Limit):
+            pass
+    return i
+
+
 # ---------- synchronizacja ----------
 
 def synchronizuj(wideo, wej, wyj, silnik, wbudowane=False):
@@ -626,6 +1062,81 @@ def eksportuj(p, srt, k):
     return True
 
 
+# ---------- kopia na telewizor (Samsung od 2018 r.: bez DTS) ----------
+
+ZLY_DZWIEK = {"dts", "truehd", "mlp", "flac", "wmapro", "wmalossless", "alac", "ape", "tta", "wavpack"}
+
+
+def na_telewizor(p, folder, podfolder, postep):
+    """Kopiuje film z napisami na dysk USB; dźwięk, którego telewizor nie odtworzy, zamienia na Dolby Digital Plus.
+    postep(ile, z_ilu). -> uwagi dla użytkownika"""
+    if not Path(folder).is_dir():
+        raise BladApi("nie widzę dysku do telewizora, podłącz go i spróbuj ponownie")
+    r = uruchom([ffmpeg()[1], "-v", "error", "-show_streams", "-of", "json", p])
+    st = json.loads(r.stdout or "{}").get("streams") or []
+    audio = [x.get("codec_name") for x in st if x.get("codec_type") == "audio"]
+    zle, uwagi = [n for n, c in enumerate(audio) if c in ZLY_DZWIEK], []
+    if any(d.get("dv_profile") == 5 for x in st for d in x.get("side_data_list") or []):
+        uwagi.append("to Dolby Vision bez HDR10, na tym telewizorze kolory będą złe, wybierz inną wersję")
+    cel_dir, rozmiar = Path(folder) / podfolder, p.stat().st_size
+    if rozmiar * 1.02 > shutil.disk_usage(folder).free:
+        raise BladApi("za mało miejsca na dysku do telewizora")
+    cel_dir.mkdir(parents=True, exist_ok=True)
+    out = cel_dir / (p.stem + (".mkv" if zle else p.suffix))
+    if out.exists() and out.samefile(p):
+        raise BladApi("ten plik już jest na dysku do telewizora")
+    tmp, koniec = out.with_name(out.stem + ".kopiowanie"), threading.Event()
+    try:
+        if zle:
+            mow("zamieniam dźwięk na Dolby Digital Plus i kopiuję na dysk do telewizora...")
+
+            def licz():
+                while not koniec.wait(1):
+                    if tmp.exists():
+                        postep(min(tmp.stat().st_size, rozmiar), rozmiar)
+            threading.Thread(target=licz, daemon=True).start()
+            cmd = [ffmpeg()[0], "-v", "error", "-y", "-i", p, "-map", "0:v", "-map", "0:a", "-map", "0:s?", "-c", "copy"]
+            if any(x.get("codec_name") == "mov_text" for x in st):
+                cmd += ["-c:s", "srt"]
+            for n in zle:
+                kanaly = int([x for x in st if x.get("codec_type") == "audio"][n].get("channels") or 2)
+                cmd += [f"-c:a:{n}", "eac3", f"-b:a:{n}", "640k" if kanaly > 2 else "256k"] + ([f"-ac:a:{n}", "6"] if kanaly > 6 else [])
+            r = uruchom(cmd + ["-max_interleave_delta", "0", "-f", "matroska", tmp])
+            typy = info(ffmpeg()[1], tmp)[0] if tmp.exists() else []
+            if r.returncode or typy.count("audio") != len(audio):
+                if tmp.exists() and tmp.stat().st_size >= 4_290_000_000 and rozmiar > 4_290_000_000:
+                    raise OSError(27, "")
+                raise BladApi("zamiana dźwięku się nie udała: " + r.stderr.strip()[-200:])
+            uwagi.append("dźwięk zamieniony na Dolby Digital Plus")
+        else:
+            mow("kopiuję na dysk do telewizora...")
+            ile = 0
+            with open(p, "rb") as a, open(tmp, "wb") as b:
+                while kawalek := a.read(8 << 20):
+                    if przerwano():
+                        raise Przerwane
+                    b.write(kawalek)
+                    ile += len(kawalek)
+                    postep(ile, rozmiar)
+                b.flush()
+                os.fsync(b.fileno())
+        os.replace(tmp, out)
+        for q in p.parent.iterdir():        # napisy w osobnym pliku muszą mieć tę samą nazwę
+            if q.suffix.lower() in (".srt", ".ass") and q.name.startswith(p.stem + "."):
+                shutil.copyfile(q, cel_dir / q.name)
+    except OSError as e:
+        if e.errno in (27, 22) and rozmiar > 4_290_000_000:
+            raise BladApi("dysk ma format FAT32, który nie przyjmuje plików ponad 4 GB. Sformatuj go jako exFAT (to usuwa jego zawartość)")
+        raise BladApi(f"nie udało się skopiować na dysk do telewizora: {e.strerror or e}")
+    finally:
+        koniec.set()
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return uwagi
+
+
 # ---------- całość ----------
 
 def zrob(p, k, api, nadpisz=False, wlasne=None, eksport=True):
@@ -643,8 +1154,8 @@ def zrob(p, k, api, nadpisz=False, wlasne=None, eksport=True):
     return w
 
 
-def obsluz(p, k, api, nadpisz=False, wlasne=None, opis_pliku=None):
-    """-> 'ok' | 'niepewne' | 'brak' | 'pominiete'"""
+def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None):
+    """bazy: lista źródeł, sprawdzane po kolei. -> 'ok' | 'niepewne' | 'brak' | 'pominiete'"""
     jezyk = k["jezyk"]
     mow(f"\n> {p.name}")
     if not nadpisz and ma_napisy(p, jezyk):
@@ -653,51 +1164,66 @@ def obsluz(p, k, api, nadpisz=False, wlasne=None, opis_pliku=None):
     out = cel(p, jezyk)
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        najlepszy = None
-        if wlasne:
-            srt = t / "wlasne.srt"
-            srt.write_text(na_tekst(Path(wlasne).read_bytes()), encoding="utf-8")
-            kandydaci = [(0, None, False, Path(wlasne).name)]
-        else:
+        najlepszy, bledy, limit, licznik = None, [], None, 0
+        if not wlasne:
             if z_pliku(p, jezyk, t / "wbudowane.srt"):
                 shutil.copyfile(t / "wbudowane.srt", out)
                 mow("  OK: użyte napisy, które były już w pliku wideo")
                 return "ok"
-            i = opis_pliku or rozpoznaj(p)
-            opis = i["tytul"] + (f" S{i['sezon']:02}E{i['odcinek']:02}" if i["typ"] == "episode"
-                                 else f" ({i['rok']})" if i["rok"] else "")
-            kandydaci = api.szukaj(p, i, jezyk)
-            mow(f"  rozpoznane jako: {opis}; znalezionych napisów: {len(kandydaci)}")
-        for nr, (_, fid, hash_ok, wydanie) in enumerate(kandydaci[:MAKS_PROB], 1):
-            if fid is not None:
-                srt = t / f"{nr}.srt"
-                try:
-                    zostalo = api.pobierz(fid, srt)
-                except Limit:
-                    if najlepszy:
-                        break
-                    raise
-                mow(f"  [{nr}] {wydanie} (pobrań na dziś zostało: {zostalo})")
-            if not czasy(srt):
-                mow("      to nie jest poprawny plik SRT, pomijam")
-                continue
-            if hash_ok:
-                shutil.copyfile(srt, out)
-                mow(f"  OK: napisy zrobione dokładnie pod ten plik -> {out.name}")
-                return "ok"
-            mow("      synchronizuję z dźwiękiem...")
-            wynik, r = dopasuj(p, srt, t)
-            if wynik and r <= ZGODNOSC_S:
-                shutil.copyfile(wynik, out)
-                mow(f"  OK: zsynchronizowane, oba silniki zgodne co do {r:.2f} s -> {out.name}")
-                return "ok"
-            mow("      silniki nie są zgodne, wynik niepewny")
-            if wynik and (najlepszy is None or r < najlepszy[1]):
-                najlepszy = (wynik, r)
+            i = uzupelnij(opis_pliku or rozpoznaj(p))
+            mow("  rozpoznane jako: " + i["tytul"] + (f" S{i['sezon']:02}E{i['odcinek']:02}" if i["typ"] == "episode"
+                                                      else f" ({i['rok']})" if i["rok"] else ""))
+        for baza in [None] if wlasne else bazy:
+            try:
+                if wlasne:
+                    kandydaci = [(0, None, False, Path(wlasne).name)]
+                else:
+                    mow(f"  szukam w {baza.nazwa}...")
+                    kandydaci = baza.szukaj(p, i, jezyk)
+                    mow(f"  {baza.nazwa}: znalezionych napisów: {len(kandydaci)}")
+                for _, fid, hash_ok, wydanie in kandydaci[:MAKS_PROB]:
+                    licznik += 1
+                    srt = t / f"{licznik}.srt"
+                    if wlasne:
+                        srt.write_text(na_srt(Path(wlasne).read_bytes(), obraz(p)[0]), encoding="utf-8")
+                    else:
+                        try:
+                            zostalo = baza.pobierz(fid, srt)
+                        except BladApi as e:        # jeden zły plik nie skreśla całej bazy
+                            bledy.append(str(e))
+                            mow(f"  ! {e}")
+                            continue
+                        mow(f"  [{licznik}] {wydanie}" + (f" (pobrań na dziś zostało: {zostalo})" if zostalo is not None else ""))
+                    if not czasy(srt):
+                        mow("      to nie są poprawne napisy, pomijam")
+                        continue
+                    if hash_ok:
+                        shutil.copyfile(srt, out)
+                        mow(f"  OK: napisy zrobione dokładnie pod ten plik -> {out.name}")
+                        return "ok"
+                    mow("      synchronizuję z dźwiękiem...")
+                    wynik, r = dopasuj(p, srt, t)
+                    if wynik and r <= ZGODNOSC_S:
+                        shutil.copyfile(wynik, out)
+                        mow(f"  OK: zsynchronizowane, oba silniki zgodne co do {r:.2f} s -> {out.name}")
+                        return "ok"
+                    mow("      silniki nie są zgodne, wynik niepewny")
+                    if wynik and (najlepszy is None or r < najlepszy[1]):
+                        najlepszy = (wynik, r)
+            except Limit as e:
+                limit = e
+                mow(f"  ! {baza.nazwa}: dzienny limit wyczerpany")
+            except BladApi as e:
+                bledy.append(str(e))
+                mow(f"  ! {e}")
         if najlepszy:
             shutil.copyfile(najlepszy[0], out)
             mow(f"  ? Zapisane, ale sprawdź: {out.name} może nie trafiać w dialogi")
             return "niepewne"
+    if limit:
+        raise limit
+    if bledy and not wlasne and len(bledy) >= len(bazy):
+        raise BladApi("; ".join(dict.fromkeys(bledy)))
     mow("  Nie znalazłem pasujących napisów")
     return "brak"
 
@@ -737,7 +1263,7 @@ def main():
     a.add_argument("--napisy", metavar="PLIK.srt")
     o = a.parse_args()
     k = wczytaj_konfig()
-    api = OpenSubtitles(k)
+    api = zrodla(k, k.get("zrodla") or DOMYSLNE, k["jezyk"])
     try:
         przygotuj_silnik()
         if o.obserwuj:
@@ -751,7 +1277,7 @@ def main():
                     time.sleep(3600)
                 except BladApi as e:
                     print(f"  ! {e}; próbuję znowu za 10 minut")
-                    api.token = None
+                    api = zrodla(k, k.get("zrodla") or DOMYSLNE, k["jezyk"])
                     time.sleep(600)
         if o.wszystko:
             przebieg(k, api, not o.bez_eksportu)
@@ -778,7 +1304,7 @@ def main():
             print(f"\nGotowe: {wyniki.count('ok')}, do sprawdzenia: {wyniki.count('niepewne')}, "
                   f"bez napisów: {wyniki.count('brak')}, pominięte: {wyniki.count('pominiete')}, błędy: {wyniki.count('blad')}")
     except Limit:
-        sys.exit("Dzienny limit pobrań z OpenSubtitles wyczerpany. Spróbuj jutro.")
+        sys.exit("Dzienny limit pobrań napisów wyczerpany. Spróbuj jutro.")
     except BladApi as e:
         sys.exit(str(e))
     except KeyboardInterrupt:

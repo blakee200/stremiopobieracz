@@ -16,7 +16,20 @@ Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku 
 
 ## Automatyczne napisy
 
-W sekcji „Napisy” wpisz [klucz API OpenSubtitles](https://www.opensubtitles.com/consumers) oraz login i hasło. Przy pobieraniu wybierasz:
+W sekcji „Napisy” zaznaczasz źródła. Są sprawdzane w tej kolejności, aż napisy będą pasować do dźwięku:
+
+| Źródło | Co zawiera | Czego wymaga |
+|---|---|---|
+| AnimeSub.info | anime, polskie | niczego |
+| NapiProjekt | filmy i seriale, polskie | niczego |
+| Napisy24 | filmy i seriale, polskie | loginu i hasła |
+| [OpenSubtitles](https://www.opensubtitles.com/consumers) | wszystkie języki | klucza API, login zwiększa limit |
+| SubDL | wszystkie języki | klucza API |
+| SubSource | wiele języków, także polski | klucza API |
+| SubVault | seriale, głównie angielskie | niczego |
+| Jimaku | anime, japońskie | klucza API |
+
+Przy pobieraniu wybierasz:
 
 - **Jeden plik z napisami:** pobrany plik zostaje zamieniony na MKV z tym samym obrazem i dźwiękiem, w którym są tylko te napisy. Pozostałe ścieżki napisów znikają.
 - **Napisy w osobnym pliku:** film i `.srt` o tej samej nazwie.
@@ -28,6 +41,10 @@ Za pierwszym razem AutoSubSync instaluje się sam w folderze `.napisync` w katal
 
 Plik `napisy.py` pochodzi z repo NapiSync. Zmiany wprowadzaj tam i kopiuj tutaj.
 
+## Oglądanie na telewizorze bez komputera
+
+W sekcji „Telewizor” wybierz pendrive albo dysk USB (sformatowany jako exFAT). Aplikacja kopiuje na niego gotowe filmy, automatycznie albo przyciskiem „Kopiuj na TV”. Dźwięk DTS, TrueHD i FLAC zamienia na Dolby Digital Plus, bo telewizory Samsung go nie odtwarzają. Obraz zostaje bez zmian, a oryginał na komputerze nietknięty.
+
 ## Dźwięk i napisy na liście
 
 Kolumny „Dźwięk” i „Napisy” są rozpoznawane z opisu i nazwy pliku. „Nie podano” znaczy, że opis nic o tym nie mówi, a nie że ich brakuje. Pole „Tylko polskie” zostawia streamy, w których rozpoznano polski dźwięk lub napisy.
@@ -38,6 +55,6 @@ Gdy pliku nie ma jeszcze w Real-Debrid, dodatek podsuwa krótki filmik zastępcz
 
 ## Ważne
 
-- Link do dodatku może zawierać prywatny klucz (np. do Real-Debrid). Na Windowsie aplikacja szyfruje go kontem Windows i trzyma poza swoim folderem, w `%LOCALAPPDATA%\stremiopobieracz`. Na macOS zapisuje go w Pęku kluczy. Nie wysyłaj tego linku nikomu. Tak samo zapisywane są dane OpenSubtitles.
+- Link do dodatku może zawierać prywatny klucz (np. do Real-Debrid). Na Windowsie aplikacja szyfruje go kontem Windows i trzyma poza swoim folderem, w `%LOCALAPPDATA%\stremiopobieracz`. Na macOS zapisuje go w Pęku kluczy. Nie wysyłaj tego linku nikomu. Tak samo zapisywane są klucze i hasła do baz napisów.
 - Transmisji HLS (`.m3u8`) i linków zewnętrznych nie da się pobrać.
 - Pobieraj tylko treści, do których masz prawo. Pobierając torrent, jednocześnie go udostępniasz.

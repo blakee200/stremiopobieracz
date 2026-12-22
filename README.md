@@ -36,6 +36,12 @@ W sekcji „Watchlista” wklej link dodatku [Stremboxd](https://stremboxd.com/c
 
 Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które są już w wybranym folderze, znikają z listy.
 
+## Przerwane pobieranie i niedziałające źródła
+
+Kolejka jest zapisywana na dysku. Po zamknięciu aplikacji albo restarcie komputera pobierania wznawiają się same przy następnym uruchomieniu, od miejsca przerwania (cofają się o 32 MB na wypadek uszkodzonej końcówki pliku). Linki w zapisanej kolejce są zaszyfrowane tak samo jak ustawienia.
+
+Gdy źródło zwraca błąd, stoi w miejscu przez 3 minuty albo przez 10 minut nie jest gotowe w Real-Debrid, aplikacja przechodzi na następne najlepsze, najwyżej 5 razy. Zapasowe źródło nigdy nie ma wyższej jakości, a jeśli wybrane miało polski dźwięk lub napisy, zapasowe też musi je mieć. Gdy pobrana jest ponad połowa pliku, aplikacja czeka trzy razy dłużej. Bez internetu nic nie zmienia, tylko czeka na połączenie.
+
 ## Aktualizacje
 
 Aplikacja przy uruchomieniu i potem co godzinę sprawdza GitHuba. Na Windowsie sama instaluje nową wersję, gdy nic się nie pobiera i od pół godziny nikt z niej nie korzysta. Możesz też nie czekać i kliknąć przycisk na stronie. Na macOS nowa wersja instaluje się przy uruchomieniu albo po kliknięciu przycisku. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.

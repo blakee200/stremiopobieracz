@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import re
+import secrets
 import ssl
 import shutil
 import subprocess
@@ -59,8 +60,21 @@ BUSY = []      # pobierania w toku
 PARALLEL = {"limit": 2}
 
 
+RD_SWITCH = int(os.environ.get("PICKER_RD_SWITCH", "600"))  # po tylu sekundach czekania bierzemy gotowe zrodlo
+STALL = int(os.environ.get("PICKER_STALL", "180"))          # co ile sekund sprawdzac, czy pobieranie nie stoi
+STALL_SPEED = 20 * 1024                                     # wolniej = stoi (bajty na sekunde)
+
+
 class AppError(Exception):
     """Blad z komunikatem dla uzytkownika."""
+
+
+class Fatal(AppError):
+    """Problem po naszej stronie (dysk, Stremio, limit konta). Inne zrodlo nic by nie dalo."""
+
+
+class Stalled(Exception):
+    """Pobieranie praktycznie stoi, a sa inne zrodla."""
 
 
 # ---------- konfiguracja ----------
@@ -89,7 +103,7 @@ def dpapi(data, encrypt):
 
 
 def keychain_get(name):
-    name = KEYCHAIN + SECRETS[name]
+    name = KEYCHAIN + CHAIN[name]
     p = subprocess.run(["security", "find-generic-password", "-a", name, "-s", name, "-w"],
                        capture_output=True, text=True)
     if p.returncode:
@@ -99,7 +113,7 @@ def keychain_get(name):
 
 def keychain_set(name, data):
     # przez stdin, zeby klucz nie byl widoczny na liscie procesow
-    val, acc = base64.b64encode(data).decode(), KEYCHAIN + SECRETS[name]
+    val, acc = base64.b64encode(data).decode(), KEYCHAIN + CHAIN[name]
     subprocess.run(["security", "-i"], capture_output=True, text=True,
                    input=f"add-generic-password -U -a {acc} -s {acc} -w {val}\n")
     if keychain_get(name) != data:
@@ -108,7 +122,8 @@ def keychain_set(name, data):
 
 KEYCHAIN = os.environ.get("PICKER_KEYCHAIN", "stremiopobieracz")
 ENCRYPT = os.name == "nt"
-SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github", "watchlista": "-watchlista"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
+SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github", "watchlista": "-watchlista"}
+CHAIN = {**SECRETS, "kolejka": "-kolejka"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
 LOST = {"addons": "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie.",
         "napisy": "Nie udało się odszyfrować kluczy do baz napisów. Wpisz je ponownie.",
         "github": "Nie udało się odszyfrować tokenu GitHub. Wpisz go ponownie.",
@@ -188,6 +203,103 @@ def save_config(cfg):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     os.replace(tmp, CONFIG)
+
+
+# ---------- zapisana kolejka ----------
+QUEUE_FILE = CONFIG.with_name("kolejka.json")
+QUEUE_LOCK = threading.Lock()
+SAVED = ("id", "stream", "url", "headers", "part", "folder", "info", "label", "sub", "path", "ext",
+         "sources", "alts", "src", "status", "error")
+QUEUE_KEY = []
+QUEUE_READ = []      # puste, dopoki stara kolejka nie jest wczytana: do tego czasu nie wolno jej nadpisac
+
+
+def seal(data, encrypt):
+    """Linki w kolejce moga zawierac klucz do Real-Debrid, wiec na dysku sa zaszyfrowane."""
+    if ENCRYPT:
+        return dpapi(data, encrypt)
+    if not MAC:
+        return data
+    # Pek kluczy nie miesci calej kolejki, wiec trzyma tylko losowy klucz
+    if not QUEUE_KEY:
+        try:
+            QUEUE_KEY.append(keychain_get("kolejka"))
+        except (OSError, ValueError):
+            if not encrypt:
+                raise
+            key = secrets.token_bytes(32)
+            keychain_set("kolejka", key)
+            QUEUE_KEY.append(key)
+    nonce, data = (secrets.token_bytes(16), data) if encrypt else (data[:16], data[16:])
+    stream = hashlib.shake_256(QUEUE_KEY[0] + nonce).digest(len(data))
+    out = (int.from_bytes(data, "big") ^ int.from_bytes(stream, "big")).to_bytes(len(data), "big")
+    return nonce + out if encrypt else out
+
+
+def save_queue():
+    """Zapisuje niedokonczone pobierania. Blad zapisu nie moze przerwac pobierania."""
+    if not QUEUE_READ:
+        return
+    with QUEUE_LOCK:
+        with LOCK:
+            jobs = [{k: j[k] for k in SAVED if k in j} for j in JOBS.values()
+                    if j["status"] == "błąd" or (j["status"] in ACTIVE and not j["cancel"])]
+        try:
+            if not jobs:
+                QUEUE_FILE.unlink(missing_ok=True)
+                return
+            QUEUE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            tmp = QUEUE_FILE.with_suffix(".tmp")
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                f.write(base64.b64encode(seal(json.dumps(jobs).encode(), True)).decode())
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, QUEUE_FILE)
+        except (OSError, ValueError, AttributeError) as e:
+            print("Nie udało się zapisać kolejki:", explain(e))
+
+
+def restore_queue():
+    """Po uruchomieniu wznawia to, co przerwalo zamkniecie aplikacji albo komputera."""
+    try:
+        jobs = json.loads(seal(base64.b64decode(QUEUE_FILE.read_text()), False))
+    except FileNotFoundError:
+        jobs = []
+    except (OSError, ValueError, AttributeError) as e:
+        print("Nie udało się odczytać kolejki:", explain(e))
+        try:        # zostawiamy kopie, zeby nowa kolejka jej nie nadpisala
+            os.replace(QUEUE_FILE, QUEUE_FILE.with_suffix(".uszkodzona"))
+        except OSError:
+            pass
+        jobs = []
+    cfg = load_config()
+    with LOCK:
+        for j in jobs:
+            part, status, error = Path(j["part"]), j["status"], j.get("error", "")
+            j.update(done=0, total=0)
+            if j["path"] and not os.path.exists(j["path"]):
+                if part.exists():
+                    j["path"] = ""      # zamkniete tuz przed zmiana nazwy gotowego pliku
+                else:
+                    status, error = "błąd", "Pobranego pliku nie ma już w tym miejscu."
+            try:
+                if not j["path"] and part.exists():
+                    # po zaniku pradu koncowka pliku bywa pusta, wiec pobieramy ja jeszcze raz
+                    size = max(0, part.stat().st_size - (32 << 20))
+                    os.truncate(part, size)
+                    j["done"] = size
+            except OSError:
+                pass
+            JOBS[j["id"]] = j
+            if status == "błąd":
+                prepare(j, cfg)
+                j.update(status="błąd", error=error)
+            else:
+                start(j, cfg, tv_only=status == "telewizor")
+        QUEUE_READ.append(True)
+    save_queue()
+    if jobs:
+        print("Wznawiam pobierania:", sum(j["status"] != "błąd" for j in jobs))
 
 
 # ---------- siec ----------
@@ -527,14 +639,14 @@ def ensure_stremio(job):
     try:
         open_stremio()
     except OSError:
-        raise AppError("Nie udało się uruchomić Stremio. Otwórz je ręcznie i kliknij Ponów.")
+        raise Fatal("Nie udało się uruchomić Stremio. Otwórz je ręcznie i kliknij Ponów.")
     for _ in range(45):
         if job["cancel"]:
             return
         time.sleep(1)
         if stremio_up():
             return
-    raise AppError("Stremio nie odpowiada. Otwórz je ręcznie i kliknij Ponów.")
+    raise Fatal("Stremio nie odpowiada. Otwórz je ręcznie i kliknij Ponów.")
 
 
 # ---------- pobieranie ----------
@@ -615,9 +727,9 @@ def check_placeholder(final_url):
         return
     if m.group(1) == "downloading":
         raise NotReady
-    raise AppError({
-        "limits": "Przekroczono limit na koncie Real-Debrid. Spróbuj później.",
-    }.get(m.group(1), "Real-Debrid odrzucił ten plik. Sprawdź konto albo wybierz inny stream."))
+    if m.group(1) == "limits":
+        raise Fatal("Przekroczono limit na koncie Real-Debrid. Spróbuj później.")
+    raise AppError("Real-Debrid odrzucił ten plik. Sprawdź konto albo wybierz inny stream.")
 
 
 def fetch(job, url, headers, part):
@@ -651,6 +763,7 @@ def fetch(job, url, headers, part):
         job["done"] = have
         job["status"] = "pobieranie"
         t0, d0 = time.monotonic(), have
+        t1, d1 = t0, have
         with open(part, "ab" if have else "wb") as f:
             while not job["cancel"]:
                 chunk = resp.read1(1 << 20)
@@ -663,6 +776,10 @@ def fetch(job, url, headers, part):
                     speed = (job["done"] - d0) / (now - t0)
                     job["speed"] = 0.75 * job["speed"] + 0.25 * speed if job["speed"] else speed
                     t0, d0 = now, job["done"]
+                if now - t1 >= STALL * patience(job):
+                    if job["alts"] and job["done"] - d1 < STALL_SPEED * (now - t1):
+                        raise Stalled
+                    t1, d1 = now, job["done"]
     if not job["cancel"] and job["total"] and job["done"] < job["total"]:
         raise ConnectionError("połączenie przerwane")
     if not job["cancel"]:
@@ -695,61 +812,160 @@ def free_slot(job):
             BUSY.remove(job)
 
 
-def run_job(job):
-    part = Path(job["part"])
-    try:
-        if wait_for_slot(job):
+def patience(job):
+    """Gdy jest juz ponad polowa pliku, dluzej trzymamy sie tego samego zrodla."""
+    return 3 if job["total"] and job["done"] > job["total"] / 2 else 1
+
+
+def online():
+    """Czy dziala internet? Bez niego zmiana zrodla nie ma sensu."""
+    for url in (f"{CINEMETA}/manifest.json", aktualizacja.API):
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=8).close()
+            return True
+        except urllib.error.HTTPError:
+            return True
+        except (OSError, http.client.HTTPException):
+            pass
+    return False
+
+
+def pause(job, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and not job["cancel"]:
+        time.sleep(min(0.5, seconds))
+
+
+def part_path(folder, info, key):
+    return str(target_path(folder, info, f".{hashlib.sha1(key.encode()).hexdigest()[:10]}.part"))
+
+
+def use_source(job, source):
+    """Przestawia pobieranie na inne zrodlo; niedokonczony plik poprzedniego jest juz niepotrzebny."""
+    url, headers, key = stream_source(source["stream"])
+    part = part_path(job["folder"], job["info"], key)
+    if part != job["part"]:
+        try:
+            Path(job["part"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+    job.pop("ext", None)
+    job.update(stream=source["stream"], url=url, headers=headers, part=part, done=0, total=0, speed=0)
+
+
+def switch(job, why, ready=False):
+    """Nastepne najlepsze zrodlo. ready = tylko takie, ktore jest gotowe od razu."""
+    for source in list(job["alts"]):
+        if ready and not source["ready"]:
+            continue
+        with LOCK:
+            job["alts"].remove(source)
+            try:
+                use_source(job, source)
+            except (AppError, ValueError):
+                continue
+        n = len(job["sources"]) - len(job["alts"])
+        job["src"] = f"zmienione źródło ({n} z {len(job['sources'])}): {source['name']}, bo {why}"
+        print(f"{job['label']}: {job['src']}")
+        save_queue()
+        return True
+    return False
+
+
+def download(job):
+    """Pobiera plik do .part. Gdy zrodlo zawodzi, bierze nastepne; blad dopiero po ostatnim."""
+    if not wait_for_slot(job):
+        return
+    fails, waits = 0, 0
+    while not job["cancel"]:
+        part = Path(job["part"])
+        before = 0
+        try:
             part.parent.mkdir(parents=True, exist_ok=True)
+            before = part.stat().st_size if part.exists() else 0
             if job["stream"].get("infoHash"):
                 ensure_stremio(job)
-        fails, waits = 0, 0
-        while not job["cancel"]:
-            before = part.stat().st_size if part.exists() else 0
-            try:
-                job["status"] = "łączenie"
-                fetch(job, job["url"], job["headers"], part)
-                break
-            except AppError:
+                if job["cancel"]:
+                    return
+            job["status"] = "łączenie"
+            return fetch(job, job["url"], job["headers"], part)
+        except Fatal:
+            raise
+        except Stalled:
+            switch(job, "poprzednie stało w miejscu")
+            fails, waits = 0, 0
+        except AppError as e:
+            if not switch(job, "poprzednie nie działało"):
+                raise e
+            fails, waits = 0, 0
+        except NotReady:
+            waits += 1
+            if waits * RD_WAIT > RD_SWITCH and switch(job, "poprzednie nie było gotowe w Real-Debrid", ready=True):
+                fails, waits = 0, 0
+                continue
+            if waits > RD_TRIES:
+                if switch(job, "poprzednie nie było gotowe w Real-Debrid"):
+                    fails, waits = 0, 0
+                    continue
+                raise AppError("Zamiast filmu przychodzi tylko krótki filmik zastępczy. "
+                               "Spróbuj później albo wybierz inny stream.")
+            job.update(status="czekam, aż Real-Debrid przygotuje plik", done=0, total=0)
+            free_slot(job)      # niech w tym czasie pobiera sie nastepny
+            pause(job, RD_WAIT)
+            wait_for_slot(job, first=True)
+        except (OSError, http.client.HTTPException) as e:
+            if getattr(e, "errno", None) == 28:
+                raise Fatal("Brak miejsca na dysku.")
+            answered = isinstance(e, urllib.error.HTTPError)
+            local = isinstance(e, OSError) and not isinstance(e, urllib.error.URLError) and e.filename is not None
+            if not answered and not local and not online():
+                job.update(status="brak internetu, czekam", speed=0)
+                pause(job, 15 if "PICKER_FAST" not in os.environ else 0.2)
+                continue
+            after = part.stat().st_size if part.exists() else 0
+            fails = 1 if after > before else fails + 1
+            if fails >= 2 * patience(job) and not local and switch(job, "poprzednie nie działało"):
+                fails, waits = 0, 0
+                continue
+            if fails >= 5:
                 raise
-            except NotReady:
-                waits += 1
-                if waits > RD_TRIES:
-                    raise AppError("Zamiast filmu przychodzi tylko krótki filmik zastępczy. "
-                                   "Spróbuj później albo wybierz inny stream.")
-                job.update(status="czekam, aż Real-Debrid przygotuje plik", done=0, total=0)
-                free_slot(job)      # niech w tym czasie pobiera sie nastepny
-                for _ in range(RD_WAIT):
-                    if job["cancel"]:
-                        break
-                    time.sleep(1)
-                wait_for_slot(job, first=True)
-            except (OSError, urllib.error.URLError) as e:
-                if isinstance(e, OSError) and getattr(e, "errno", None) == 28:
-                    raise AppError("Brak miejsca na dysku.")
-                after = part.stat().st_size if part.exists() else 0
-                fails = 1 if after > before else fails + 1
-                if fails >= 5:
-                    raise
-                job["status"] = "ponawiam"
-                time.sleep(min(2 ** fails, 15) if "PICKER_FAST" not in os.environ else 0.05)
-        if job["cancel"]:
-            part.unlink(missing_ok=True)
-            job["status"] = "anulowane"
-            return
-        with LOCK:
-            dest = target_path(job["folder"], job["info"], job.get("ext", ".mkv"))
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            n, base = 2, dest
-            while dest.exists():
-                dest = base.with_name(f"{base.stem} - wersja {n}{base.suffix}")
-                n += 1
-            os.replace(part, dest)
-        job["path"] = str(dest)
-        free_slot(job)
-        if job["sub"] != "nie":
+            job["status"] = "ponawiam"
+            pause(job, min(2 ** fails, 15) if "PICKER_FAST" not in os.environ else 0.05)
+
+
+def run_job(job):
+    try:
+        if not job["path"]:
+            download(job)
+            part = Path(job["part"])
+            if job["cancel"]:
+                part.unlink(missing_ok=True)
+                job["status"] = "anulowane"
+                return
+            with LOCK:
+                dest = target_path(job["folder"], job["info"], job.get("ext", ".mkv"))
+                n, base = 2, dest
+                taken = {j["path"] for j in JOBS.values() if j is not job}
+                while dest.exists() or str(dest) in taken:
+                    dest = base.with_name(f"{base.stem} - wersja {n}{base.suffix}")
+                    n += 1
+                job["path"] = str(dest)
+            save_queue()        # przed zmiana nazwy, zeby po naglym zamknieciu nie pobierac od nowa
+            try:
+                os.replace(part, dest)
+            except OSError:
+                job["path"] = ""
+                raise
+            free_slot(job)
+        else:
+            free_slot(job)
+        if job["sub"] != "nie" and not job.pop("tv_only", False):
             add_subs(job)
+            save_queue()
         cfg = load_config()
         if cfg["tv_auto"] and cfg["tv_dir"] and job["subs"] != "niepewne" and not job["cancel"]:
+            job["status"] = "telewizor"
+            save_queue()
             to_tv(job)
         job["status"] = "gotowe"
     except Exception as e:
@@ -758,6 +974,7 @@ def run_job(job):
     finally:
         free_slot(job)
         job["speed"] = 0
+        save_queue()
 
 
 # ---------- napisy (napisy.py = projekt NapiSync) ----------
@@ -801,6 +1018,7 @@ def embed(job, path, srt, lang):
     stage(job, "Wbudowanie")
     napisy.wbuduj(path, srt, out, lang)
     job["path"] = str(out)
+    save_queue()
     if out != path:
         path.unlink()
     srt.unlink()
@@ -1065,17 +1283,47 @@ def save_subs(body):
     return {"note": f"Dla języka „{lang}” nie użyję: {', '.join(skipped)}." if skipped else ""}
 
 
-ACTIVE = ("napisy", "telewizor", "czekam, aż Real-Debrid przygotuje plik", "w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio")
+ACTIVE = ("napisy", "telewizor", "czekam, aż Real-Debrid przygotuje plik", "w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio", "brak internetu, czekam")
 
 
-def start(job, cfg=None):
+def prepare(job, cfg):
     job.update(status="w kolejce", error="", cancel=False, speed=0, step="", note="", subs="", tv="", at=0, since=time.time(), p_done=0, p_total=0)
-    cfg = cfg or load_config()
     PARALLEL["limit"] = cfg["parallel"]
-    QUEUE.append(job)       # od razu, zeby odcinki szly po kolei
     job["plan"] = (["Pobieranie"] + ["Napisy"] * (job["sub"] != "nie") + ["Wbudowanie"] * (job["sub"] == "mkv")
                    + ["Telewizor"] * bool(cfg["tv_auto"] and cfg["tv_dir"]))
+
+
+def start(job, cfg=None, tv_only=False):
+    prepare(job, cfg or load_config())
+    if tv_only:
+        job["tv_only"] = True
+    if not job["path"]:
+        QUEUE.append(job)       # od razu, zeby odcinki szly po kolei
     threading.Thread(target=run_job, args=(job,), daemon=True).start()
+
+
+def retry(job):
+    """Ponow po bledzie: od poczatku listy zrodel."""
+    if job["path"] and not os.path.exists(job["path"]):
+        job["path"] = ""
+    if not job["path"] and job["src"]:
+        use_source(job, job["sources"][0])
+        job["src"] = ""
+    job["alts"] = job["sources"][1:]
+    start(job)
+
+
+def forget(job):
+    with LOCK:
+        if job["status"] in ACTIVE:
+            raise AppError("To pobieranie jeszcze trwa. Najpierw je anuluj.")
+        JOBS.pop(job["id"], None)
+        if not job["path"]:
+            try:
+                Path(job["part"]).unlink(missing_ok=True)
+            except OSError:
+                pass
+    save_queue()
 
 
 def check_folder(folder):
@@ -1088,21 +1336,28 @@ def check_folder(folder):
     return folder
 
 
-def new_job(stream, info, folder, sub, cfg):
+def as_source(s):
+    d = describe(s, "")
+    return {"stream": s, "ready": d["ready"], "name": ", ".join(x for x in (d["quality"], d["size"]) if x) or "bez opisu"}
+
+
+def new_job(stream, info, folder, sub, cfg, alts=()):
     s = STREAMS.get(stream)
     if not s:
         raise AppError("Lista streamów jest nieaktualna. Wyszukaj ponownie.")
     url, headers, key = stream_source(s)
-    tag = hashlib.sha1(key.encode()).hexdigest()[:10]
-    part = str(target_path(folder, info, f".{tag}.part"))
+    part = part_path(folder, info, key)
     if any(j["part"] == part and j["status"] in ACTIVE for j in JOBS.values()):
         raise AppError("Ten stream już się pobiera.")
     jid = uuid.uuid4().hex
     job = {"id": jid, "stream": s, "url": url, "headers": headers, "part": part,
            "folder": folder, "info": info, "label": target_path(folder, info, "").name,
-           "done": 0, "total": 0, "path": "", "sub": sub}
+           "done": 0, "total": 0, "path": "", "sub": sub, "src": "",
+           "sources": [as_source(x) for x in (s, *(STREAMS[a] for a in list(alts)[:5] if a in STREAMS and a != stream))]}
+    job["alts"] = job["sources"][1:]
     start(job, cfg)
     JOBS[jid] = job
+    return jid
 
 
 def new_download(body):
@@ -1122,12 +1377,13 @@ def new_download(body):
         save_config(cfg)
         for x in items:
             try:
-                new_job(x.get("stream"), x["info"], folder, sub, cfg)
+                new_job(x.get("stream"), x["info"], folder, sub, cfg, x.get("alts") or ())
                 added.append(x.get("stream"))
             except AppError as e:
                 if "items" not in body:
                     raise
                 errors.append((f"odcinek {x['info'].get('episode')}" if x["info"].get("kind") == "series" else x["info"].get("title", "?")) + f": {e}")
+    save_queue()
     return {"added": added, "errors": errors}
 
 
@@ -1232,7 +1488,7 @@ class Handler(BaseHTTPRequestHandler):
             save_watchlist(str(body.get("url") or ""))
             return {}
         if key == ("GET", "/api/jobs"):
-            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "subs", "tv", "plan", "at",
+            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "src", "subs", "tv", "plan", "at",
                     "p_done", "p_total")
             return [{k: j.get(k) for k in keys} for j in reversed(list(JOBS.values()))]
         if key == ("POST", "/api/addon"):
@@ -1257,7 +1513,11 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 j = JOBS[body["id"]]
                 if j["status"] not in ACTIVE:
-                    start(j)
+                    retry(j)
+            save_queue()
+            return {}
+        if key == ("POST", "/api/forget"):
+            forget(JOBS[body["id"]])
             return {}
         if key == ("POST", "/api/subs"):
             return save_subs(body)
@@ -1477,6 +1737,10 @@ function rate(s,h,style){const gb=s.bytes/2**30/h,t=s.text+' '+s.filename;
  let pic=(QP[s.quality]||.4)*(gb?Math.min(1,Math.max(.4,Math.sqrt(gb/need))):.8);if(/\b(hd)?cam(rip)?\b|telesync|\bhdts\b/i.test(t))pic*=.2;
  const seeds=s.ready?1:s.seeds_n===null?.3:Math.min(1,Math.log1p(s.seeds_n)/Math.log1p(100)),size=gb?1/(1+gb/4):.5,w=WAGI[style];
  return w[0]*pic+w[1]*seeds+w[2]*size}
+// zapasowe zrodla na wypadek awarii: nie wieksza jakosc, a polski dzwiek i napisy zostaja, jesli byly
+const plDub=s=>/Polski/.test(s.audio);
+function spare(s,l,h,style){const rel=release(s);return l.filter(x=>x.id!==s.id&&x.ok&&!x.pack&&!(x.torrent&&x.torrent===s.torrent&&x.addon===s.addon)&&(!s.polish||x.polish)&&(!plDub(s)||plDub(x))&&(QP[x.quality]||0)<=(QP[s.quality]||1)&&(x.ready||x.seeds_n!==0))
+ .map(x=>[rate(x,h,style)+(rel&&release(x)===rel?1:0),x]).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1].id)}
 // ---------- caly sezon ----------
 const HINT='Zaznacz odcinki do pobrania albo wybierz jeden z listy.';
 let sel=new Set,found={},own={},here=new Set,free=null,wantQ=null,model=null,run=0,busy=new Set;
@@ -1529,7 +1793,7 @@ const find=guard(async()=>{const n=run,todo=season().filter(e=>sel.has(e.id)&&!f
 $('find').onclick=find;
 async function goSeason(folder,sub){const{es,pick}=plan(),l=es.filter(e=>pick.get(e.id)),need=sum(l.map(e=>pick.get(e.id)));await have();
  if(free!==null&&need>free)throw Error(`Za mało miejsca na dysku: potrzeba ok. ${sz(need)}, wolne ${sz(free)}.`);
- const r=await api('download',{folder,sub,parallel:+$('wp').value,items:l.map(e=>({stream:pick.get(e.id).id,info:about(e)}))});
+ const r=await api('download',{folder,sub,parallel:+$('wp').value,items:l.map(e=>({stream:pick.get(e.id).id,alts:spare(pick.get(e.id),fits(e),hours(e),$('ws').value),info:about(e)}))});
  st.parallel=+$('wp').value;l.forEach(e=>{if(r.added.includes(pick.get(e.id).id))sel.delete(e.id)});table();jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length)}
 for(const i of['ws','wq','wm','wl']){const k='sezon_'+i,c=i==='wl'?'checked':'value',v=localStorage.getItem(k);if(v!==null)$(i)[c]=i==='wl'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wantQ=null;table()}}
 // ---------- watchlista z Letterboxd ----------
@@ -1558,7 +1822,7 @@ let wset=null;
 const wget=fs=>{wset=fs;return $('wgo').go()};
 async function wgo(folder,sub){const fs=wset||[...wsel].map(i=>wopen().find(f=>f.id===i));wset=null;const l=fs.map(f=>[f,wpick(f)]).filter(x=>x[1]),need=sum(l.map(x=>x[1]));if(!l.length)return;
  if(wl.free!==null&&need>wl.free&&folder===st.movie_dir)throw Error(`Za mało miejsca na dysku: potrzeba ok. ${sz(need)}, wolne ${sz(wl.free)}.`);
- const r=await api('download',{folder,sub,items:l.map(([f,s])=>({stream:s.id,info:{id:f.id,kind:'movie',title:f.name,year:f.year}}))});
+ const r=await api('download',{folder,sub,items:l.map(([f,s])=>({stream:s.id,alts:spare(s,wsrc[f.id].filter(wfit),(f.runtime||115)/60,$('fs_s').value),info:{id:f.id,kind:'movie',title:f.name,year:f.year}}))});
  l.forEach(([f,s])=>{if(r.added.includes(s.id))wsel.delete(f.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await wload()}
 const wreset=()=>{wrun++;wsrc={};wbusy=new Set};
 $('wf').onsubmit=guard(async e=>{e.preventDefault();msg('Wczytuję watchlistę…');await api('watchlist',{url:$('wu').value});$('wu').value='';wreset();wsel=new Set;wmax=10;await wload();$('wd').open=false;msg('Watchlista połączona.');$('lbx').scrollIntoView({behavior:'smooth'})});
@@ -1572,7 +1836,7 @@ function draw(){const v=shown();$('cnt').textContent=`Streamy: ${v.length} z ${l
  el('b',{textContent:s.quality||'—'}),el('span',{textContent:s.size||'—'}),lab('Dźwięk',s.audio),lab('Napisy',s.subs),el('span',{className:'t',textContent:s.text}),
  el('span',{className:'dim',textContent:s.note||[s.addon,s.seeds&&s.seeds+' seedów'].filter(Boolean).join(' · ')})));
  if(s.id===openId){const p=el('div',{className:'p row'});target(p,cur.kind==='series'?'series_dir':'movie_dir',async(f,m)=>{const e=eps.find(e=>e.id===vid())||{};
- await api('download',{stream:s.id,folder:f,sub:m,info:about(e)});openId=null;draw();msg('Dodano do pobierania.');jobs()});
+ await api('download',{stream:s.id,alts:spare(s,filtered(),hours(),'mid'),folder:f,sub:m,info:about(e)});openId=null;draw();msg('Dodano do pobierania.');jobs()});
  p.append(el('button',{className:'main',textContent:'Pobierz wideo',onclick:()=>p.go()}),
  ...(cur.kind==='series'?[...[['Dopasuj resztę sezonu',()=>follow(vid(),s)],['Tylko ten odcinek',()=>{own[vid()]=s.id;sel.add(vid());table()}]].map(([n,f])=>el('button',{textContent:n,onclick:()=>{openId=null;$('sb').hidden=true;msg();f();$('sn').scrollIntoView({behavior:'smooth'})}}))]:[]));d.append(p)}
  return d}))}
@@ -1587,8 +1851,8 @@ const pct=j=>{const[d,t]=amt(j);return t?Math.min(99.9,Math.floor(1000*d/t)/10):
 const pc=j=>pct(j).toFixed(1).replace('.',',')+'%';
 const eta=j=>{const[d,t]=amt(j);if(!j.speed||!t||d>=t)return'';const s=Math.ceil((t-d)/j.speed),m=Math.floor(s/60);
  return'zostało ok. '+(m>=60?`${Math.floor(m/60)} godz. ${m%60} min`:m?`${m} min ${s%60} s`:`${s} s`)};
-const info=j=>{if(j.error)return'Błąd: '+j.error;if(j.status==='gotowe')return'Gotowe: '+j.path+(j.note?' · '+j.note:'')+(j.tv?' · '+j.tv:'');
- const[d,t]=amt(j);return[j.step||j.status,d&&sz(d)+(t?' z '+sz(t):''),j.speed&&sz(j.speed)+'/s',eta(j)].filter(Boolean).join(' · ')};
+const info=j=>{const src=j.src?' · '+j.src:'';if(j.error)return'Błąd: '+j.error+src;if(j.status==='gotowe')return'Gotowe: '+j.path+src+(j.note?' · '+j.note:'')+(j.tv?' · '+j.tv:'');
+ const[d,t]=amt(j);return[j.step||j.status,d&&sz(d)+(t?' z '+sz(t):''),j.speed&&sz(j.speed)+'/s',eta(j),j.src].filter(Boolean).join(' · ')};
 const prog=j=>{const p=el('progress'),[d,t]=amt(j);p.setAttribute('aria-label','Postęp: '+j.label);if(t){p.max=t;p.value=d}return p};
 const stages=j=>j.plan.length>1?[el('div',{className:'stages'},...j.plan.map((n,i)=>el('span',{className:i<j.at?'done':i===j.at?'now':'',textContent:(i<j.at?'✓ ':`${i+1}. `)+n})))]:[];
 function bar(r){if(wl.linked&&r.some(j=>was[j.id]&&was[j.id]!==j.status&&fin.includes(j.status)))setTimeout(()=>wload().catch(()=>{}),0);for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.includes(was[j.id])&&j.status!=='anulowane'){ended=j.id;clearTimeout(endT);endT=setTimeout(()=>{ended=null;last=''},20000)}was[j.id]=j.status}
@@ -1604,6 +1868,7 @@ async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.
  const run=!fin.includes(j.status),d=el('div',{className:'job'},el('div',{className:'row'},el('b',{className:'grow',textContent:j.label}),...(run&&pct(j)!==null?[el('b',{textContent:pc(j)})]:[])));if(run)d.append(...stages(j),prog(j));
  d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:info(j)}),
  ...(j.status==='gotowe'&&st.tv_dir?[el('button',{textContent:'Kopiuj na TV',onclick:guard(()=>api('tv/copy',{id:j.id}))})]:[]),
+ ...(j.status==='błąd'||j.status==='anulowane'?[el('button',{textContent:'Usuń z listy',onclick:guard(async()=>{await api('forget',{id:j.id});jobs()})})]:[]),
  ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?(j.status==='gotowe'&&j.subs?[...(j.subs==='niepewne'?[el('button',{textContent:'Wbuduj mimo to',onclick:guard(()=>api('subs/again',{id:j.id,force:true}))})]:[]),el('button',{textContent:'Szukaj napisów ponownie',onclick:guard(()=>api('subs/again',{id:j.id}))})]:[]):[el('button',{textContent:j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
 const OFF=8;
 setInterval(jobs,1000);jobs();guard(async()=>{await state();await wload()})();setInterval(()=>{if(wl.linked&&!document.hidden)wload().catch(()=>{})},9e5);
@@ -1667,6 +1932,10 @@ def main():
                 LIFE["info"] = "Na pulpicie jest teraz ikona „Stremio Picker”. Aplikacja włącza się też sama razem z Windowsem i sama się aktualizuje."
         except Exception as e:      # bez ikony zostaje start.bat
             print(e)
+    try:
+        restore_queue()
+    except Exception as e:      # zla kolejka nie moze blokowac aplikacji
+        print("Nie udało się wznowić kolejki:", explain(e))
     LIFE.update(boot=False, used=time.monotonic())
     threading.Thread(target=watch_updates, daemon=True).start()
     if skrot.W_TLE:

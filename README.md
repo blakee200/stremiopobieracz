@@ -6,11 +6,15 @@ Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszuku
 
 Potrzebujesz [Pythona 3.13](https://www.python.org/downloads/) (bez napisów wystarczy 3.9). Stremio na komputerze jest potrzebne tylko do torrentów bez Real-Debrid.
 
-**Windows:** kliknij dwukrotnie `start.bat`.
+**Windows:** za pierwszym razem kliknij dwukrotnie `start.bat`. Na pulpicie powstanie ikona „Stremio Picker” i od tej pory wystarczy ona. Aplikacja działa w tle, bez okna terminala.
 
 **macOS:** otwórz Terminal, wpisz `bash ` (ze spacją), przeciągnij do okna plik `start.command` i naciśnij Enter. Dwukrotne kliknięcie pliku pobranego z internetu macOS zwykle blokuje. Możesz je odblokować w Ustawieniach systemowych → Prywatność i ochrona → „Otwórz mimo to”.
 
-Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W sekcji „Dodatki” wklej link do manifestu dodatku ze Stremio. Nie zamykaj okna terminala podczas pobierania.
+Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W sekcji „Dodatki” wklej link do manifestu dodatku ze Stremio.
+
+Na Windowsie możesz zamknąć kartę w każdej chwili. Rozpoczęte pobierania dokończą się w tle, a gdy nic już się nie pobiera, aplikacja wyłączy się po około półtorej minuty. Kliknięcie ikony otwiera ją ponownie. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Jeśli przeniesiesz folder aplikacji albo zmienisz wersję Pythona, uruchom raz `start.bat`, a ikona się odświeży. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
+
+Na macOS nie zamykaj okna terminala podczas pobierania.
 
 Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska pokazuje szczegóły wszystkich pobrań.
 

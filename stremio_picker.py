@@ -27,6 +27,7 @@ from pathlib import Path
 
 import aktualizacja
 import napisy
+import skrot
 
 MAC = sys.platform == "darwin"
 if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
@@ -809,6 +810,7 @@ def tv_again(job):
 
 # ---------- aktualizacje ----------
 UPDATE = {"latest": "", "note": "", "error": "", "need_token": False, "restart": False, "server": None}
+LIFE = {"boot": True, "info": "", "seen": 0.0, "bye": 0.0}   # start i zamykanie razem z karta
 
 
 def check_update(timeout=15):
@@ -1045,7 +1047,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def send(self, code, body, ctype="application/json"):
-        data = body.encode("utf-8") if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
+        data = body if isinstance(body, bytes) else body.encode("utf-8") if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -1061,9 +1063,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         a = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         if self.command == "GET" and u.path == "/":
-            return self.send(200, PAGE, "text/html")
+            return self.send(200, BOOT if LIFE["boot"] else PAGE, "text/html")
+        if self.command == "GET" and u.path == "/favicon.ico":
+            return self.send(200, skrot.IKONA, "image/x-icon")
         if self.headers.get("X-Picker") != "1":
             return self.send(403, {"error": "Brak nagłówka aplikacji"})
+        LIFE.update(seen=time.monotonic(), bye=time.monotonic() if u.path == "/api/bye" else 0)
         try:
             self.send(200, self.route(self.command, u.path, a, body))
         except AppError as e:
@@ -1082,8 +1087,10 @@ class Handler(BaseHTTPRequestHandler):
             return {"addons": [x["name"] for x in cfg["addons"]], "movie_dir": cfg["movie_dir"],
                     "series_dir": cfg["series_dir"], "warn": cfg.get("warn", ""), "sub_lang": cfg["sub_lang"],
                     "sub_mode": cfg["sub_mode"], "sub_src": cfg["sub_src"], "tv_dir": cfg["tv_dir"], "tv_auto": cfg["tv_auto"],
-                    "parallel": cfg["parallel"],
+                    "parallel": cfg["parallel"], "info": LIFE["info"], "background": skrot.W_TLE,
                     "sub_have": [k for k in SUB_FIELDS if cfg["napisy"].get(k)], "sub_ready": subs_ready(cfg)}
+        if key == ("POST", "/api/bye"):     # karta sie zamyka albo odswieza
+            return {}
         if key == ("GET", "/api/search"):
             return search(kind, a["q"])
         if key == ("GET", "/api/episodes"):
@@ -1157,6 +1164,16 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_req(body)
 
 
+# Karta otwiera sie od razu, a aktualizacja potrafi chwile potrwac. Kazda gotowa strona nie ma id="boot".
+BOOT = r"""<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><title>Stremio Picker</title>
+<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14161a;color:#eceef1;font:18px/1.5 "Segoe UI",system-ui,sans-serif}</style>
+</head><body><p id="boot" role="status">Uruchamiam i sprawdzam aktualizacje…</p><script>
+let n=0;const t=setInterval(async()=>{try{const r=await fetch('/');if(r.ok&&!(await r.text()).includes('id="boot"')){clearInterval(t);location.reload()}n=0}
+catch{if(++n>40)document.getElementById('boot').textContent='Aplikacja się nie uruchomiła. Kliknij jej ikonę jeszcze raz.'}},700);
+</script></body></html>"""
+
+
 PAGE = r"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stremio Picker</title>
@@ -1220,7 +1237,7 @@ input[type=checkbox]{accent-color:var(--acc)}#sn .opt{font-size:14px;color:var(-
 <form id="uf"><p class="dim" id="ui"></p>
 <div class="row"><input class="grow" id="ut" type="password" autocomplete="off" aria-label="Token GitHub"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Utwórz token</a></div>
 <div class="row"><label class="row grow"><input type="checkbox" id="ua"> Aktualizuj automatycznie przy uruchomieniu</label><button type="button" id="uc">Sprawdź teraz</button><button class="main">Zapisz</button></div></form>
-<p class="dim">Token jest potrzebny, bo repo jest prywatne. Wybierz „Only select repositories” → stremiopobieracz oraz uprawnienie Contents: Read-only. Jest zapisywany w postaci zaszyfrowanej.</p></details>
+<p class="dim">Token jest potrzebny tylko wtedy, gdy repo jest prywatne. Wybierz „Only select repositories” → stremiopobieracz oraz uprawnienie Contents: Read-only. Jest zapisywany w postaci zaszyfrowanej.</p></details>
 <div class="row" id="ub" hidden><span class="grow">Jest nowa wersja: <b id="un"></b></span><button class="main" id="ug">Zaktualizuj i uruchom ponownie</button></div>
 <form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł" required autofocus><button class="main">Szukaj</button></form>
@@ -1240,17 +1257,17 @@ input[type=checkbox]{accent-color:var(--acc)}#sn .opt{font-size:14px;color:var(-
 <div class="row" id="go"></div></div>
 <div id="sb" hidden><div class="row" style="margin:16px 0 10px"><input class="grow" id="f" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><select id="so" aria-label="Sortowanie"><option value="rate">Sortuj: złoty środek</option><option value="q">Sortuj: jakość</option><option value="seeds">Sortuj: seedy</option><option value="size">Sortuj: najmniejsze</option><option value="">Sortuj: jak w dodatku</option></select><label class="row"><input type="checkbox" id="pl"> Tylko polskie</label><button id="csv">Eksportuj listę (CSV)</button></div>
 <div class="dim" id="cnt" style="margin-bottom:8px"></div><div id="streams"></div></div></section>
-<section id="dl" hidden><h2>Pobieranie</h2><div id="jobs"></div></section>
+<section id="dl" hidden><h2>Pobieranie</h2><p class="dim" id="bg" hidden>Możesz zamknąć tę kartę. Pobieranie dokończy się w tle, a potem aplikacja sama się wyłączy.</p><div id="jobs"></div></section>
 <button id="bar" type="button" hidden title="Pokaż szczegóły"></button>
 </main><script>
-const $=i=>document.getElementById(i);let st={},cur=null,eps=[],list=[],req=0,openId=null;
+const $=i=>document.getElementById(i);let told=false,off=0,st={},cur=null,eps=[],list=[],req=0,openId=null;
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
 async function api(p,b){let r;try{r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Picker':'1'},body:b?JSON.stringify(b):undefined})}
  catch{throw Error('Aplikacja nie działa. Uruchom ją ponownie.')}
  const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 const msg=(t='',e)=>{$('msg').textContent=t;$('msg').className=e?'err':'dim'};
 const guard=f=>async(...a)=>{try{await f(...a)}catch(e){msg(e.message,1)}};
-async function state(){st=await api('state');if(st.warn)msg(st.warn,1);$('ac').textContent=st.addons.length;$('wp').value=st.parallel;
+async function state(){st=await api('state');if(st.warn)msg(st.warn,1);else if(st.info&&!told){told=true;msg(st.info)}$('bg').hidden=!st.background;$('ac').textContent=st.addons.length;$('wp').value=st.parallel;
  $('nst').textContent=st.sub_ready?'język: '+st.sub_lang+', źródła: '+st.sub_src.length:'nieustawione';$('nl').value=st.sub_lang;sources();$('tst').textContent=st.tv_dir?st.tv_dir+(st.tv_auto?', automatycznie':''):'nieustawiony';$('td').value=st.tv_dir;$('ta').checked=st.tv_auto;if(!st.addons.length)$('set').open=true;
  $('addons').replaceChildren(...st.addons.map((n,i)=>el('div',{className:'row'},el('span',{className:'grow',textContent:n}),
  el('button',{textContent:'Usuń',onclick:guard(async()=>{await api('addon/remove',{index:i});await state()})}))))}
@@ -1402,13 +1419,14 @@ function bar(r){for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.inc
  document.title=t+' · '+j.label;
  b.replaceChildren(el('div',{},el('div',{className:'top'},el('b',{textContent:j.label+(act.length>1?` (i jeszcze ${act.length-1})`:'')}),el('span',{className:'pc',textContent:t})),...(run?[...stages(j),prog(j)]:[]),el('div',{className:j.error?'err':'dim',textContent:info(j)})))}
 $('bar').onclick=()=>$('dl').scrollIntoView({behavior:'smooth'});
-async function jobs(){let r;try{r=await api('jobs')}catch{return}const h=JSON.stringify(r);if(h===last)return;last=h;$('dl').hidden=!r.length;bar(r);
+async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)msg();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify(r);if(h===last)return;last=h;$('dl').hidden=!r.length;bar(r);
  const stop=r.filter(j=>!fin.includes(j.status)&&j.status!=='napisy'&&j.status!=='telewizor');
  $('jobs').replaceChildren(...(stop.length>1?[el('button',{textContent:`Anuluj wszystkie pobierania (${stop.length})`,onclick:guard(()=>Promise.all(stop.map(j=>api('cancel',{id:j.id}))))})]:[]),...r.map(j=>{
  const run=!fin.includes(j.status),d=el('div',{className:'job'},el('div',{className:'row'},el('b',{className:'grow',textContent:j.label}),...(run&&pct(j)!==null?[el('b',{textContent:pc(j)})]:[])));if(run)d.append(...stages(j),prog(j));
  d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:info(j)}),
  ...(j.status==='gotowe'&&st.tv_dir?[el('button',{textContent:'Kopiuj na TV',onclick:guard(()=>api('tv/copy',{id:j.id}))})]:[]),
  ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?(j.status==='gotowe'&&j.subs?[...(j.subs==='niepewne'?[el('button',{textContent:'Wbuduj mimo to',onclick:guard(()=>api('subs/again',{id:j.id,force:true}))})]:[]),el('button',{textContent:'Szukaj napisów ponownie',onclick:guard(()=>api('subs/again',{id:j.id}))})]:[]):[el('button',{textContent:j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
+const OFF=20;addEventListener('pagehide',()=>{if(st.background)fetch('/api/bye',{method:'POST',keepalive:true,headers:{'X-Picker':'1'},body:'{}'}).catch(()=>{})});
 setInterval(jobs,1000);jobs();guard(state)();
 </script></body></html>"""
 
@@ -1419,8 +1437,41 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
+def open_page(url):
+    if "PICKER_NO_BROWSER" not in os.environ and "PICKER_RELOAD" not in os.environ:
+        webbrowser.open(url)
+        os.environ["PICKER_RELOAD"] = "1"       # po aktualizacji ta sama karta odswiezy sie sama
+
+
+BYE_WAIT = int(os.environ.get("PICKER_BYE_WAIT", "90"))     # uspione karty odzywaja sie co minute
+
+
+def unused(now):
+    """Nic sie nie pobiera i nie ma otwartej karty. Bez pozegnania (np. awaria przegladarki) czeka 12 godzin."""
+    if any(j["status"] in ACTIVE for j in list(JOBS.values())):
+        return False
+    return now - LIFE["bye"] > BYE_WAIT if LIFE["bye"] else now - LIFE["seen"] > 12 * 3600
+
+
+def watch_unused(srv):
+    while True:
+        time.sleep(1)
+        with LOCK:      # nie w trakcie dodawania pobierania
+            if unused(time.monotonic()):
+                break
+    print("Karta zamknięta i nic się nie pobiera, wyłączam aplikację.")
+    srv.shutdown()
+
+
 def main():
     url, updated = f"http://127.0.0.1:{PORT}/", "PICKER_UPDATED" in os.environ
+    if skrot.W_TLE:
+        skrot.wejdz_w_tlo(DATA_DIR)
+    elif os.name == "nt" and "PICKER_KONSOLA" not in os.environ:
+        code = skrot.przejdz_w_tlo(url)
+        if not code or updated:     # po aktualizacji kod bledu przywraca poprzednia wersje
+            return code
+        print("Nie udało się uruchomić w tle, zostaję w tym oknie.")
     for attempt in range(20 if updated else 1):     # po aktualizacji stara kopia moze jeszcze zwalniac port
         try:
             srv = Server(("127.0.0.1", PORT), Handler)
@@ -1429,14 +1480,19 @@ def main():
             time.sleep(0.5 if updated else 0)
     else:
         print("Aplikacja już działa, otwieram ją w przeglądarce.")
-        webbrowser.open(url)
+        os.environ.pop("PICKER_RELOAD", None)
+        open_page(url)
         return 0
     UPDATE["server"] = srv
+    serving = threading.Thread(target=srv.serve_forever, daemon=True)
+    serving.start()
+    open_page(url)
     if not updated:
         try:
             if check_update(timeout=5) and load_config()["auto_update"]:
                 print("Instaluję nową wersję:", UPDATE["note"])
                 aktualizacja.zainstaluj(UPDATE["latest"], load_config()["github"].get("token"))
+                srv.shutdown()
                 srv.server_close()
                 return aktualizacja.uruchom_nowa()
         except Exception as e:      # klopot z aktualizacja nie moze blokowac aplikacji
@@ -1444,12 +1500,22 @@ def main():
             print("Aktualizacja się nie udała, uruchamiam obecną wersję:", UPDATE["error"])
     else:
         threading.Thread(target=check_update, daemon=True).start()
+    if skrot.W_TLE:
+        try:
+            if skrot.zrob_ikone(DATA_DIR):
+                LIFE["info"] = "Na pulpicie jest teraz ikona „Stremio Picker”. Od teraz uruchamiaj aplikację nią, bez terminala."
+        except Exception as e:      # bez ikony zostaje start.bat
+            print(e)
+    LIFE.update(boot=False, seen=time.monotonic())
     threading.Thread(target=watch_updates, daemon=True).start()
-    print(f"Stremio Picker działa: {url}\nNie zamykaj tego okna podczas pobierania.")
-    if "PICKER_NO_BROWSER" not in os.environ and "PICKER_RELOAD" not in os.environ:
-        webbrowser.open(url)
+    if skrot.W_TLE:
+        threading.Thread(target=watch_unused, args=(srv,), daemon=True).start()
+        print(f"Działa w tle: {url}")
+    else:
+        print(f"Stremio Picker działa: {url}\nNie zamykaj tego okna podczas pobierania.")
     try:
-        srv.serve_forever()
+        while serving.is_alive():
+            serving.join(1)
     except KeyboardInterrupt:
         return 0
     srv.server_close()

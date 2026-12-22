@@ -12,6 +12,8 @@ Potrzebujesz [Pythona 3.13](https://www.python.org/downloads/) (bez napisów wys
 
 Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W sekcji „Dodatki” wklej link do manifestu dodatku ze Stremio. Nie zamykaj okna terminala podczas pobierania.
 
+Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska pokazuje szczegóły wszystkich pobrań.
+
 ## Automatyczne napisy
 
 W sekcji „Napisy” wpisz [klucz API OpenSubtitles](https://www.opensubtitles.com/consumers) oraz login i hasło. Przy pobieraniu wybierasz:

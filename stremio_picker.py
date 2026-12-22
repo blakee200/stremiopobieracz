@@ -906,6 +906,10 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}
 .s .t{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
 .s .p{padding:12px 14px;border-top:1px solid var(--line)}
 .job{border-bottom:1px solid var(--line);padding:12px 0}.job b{overflow-wrap:anywhere}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:5;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0 12px;text-align:left;box-shadow:0 -6px 20px #0008}
+#bar>div{max-width:1120px;margin:0 auto;padding:0 16px}#bar .top{display:flex;gap:12px;align-items:baseline}
+#bar b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bar .pc{font-weight:600;font-variant-numeric:tabular-nums}
+#bar.ok .pc{color:var(--ok)}#bar.bad .pc{color:var(--bad)}body.hasbar{padding-bottom:110px}
 progress{width:100%;height:8px;accent-color:var(--acc)}
 details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:16px}summary{cursor:pointer}
 details .row{margin-top:10px}a{color:var(--acc)}
@@ -933,6 +937,7 @@ details .row{margin-top:10px}a{color:var(--acc)}
 <div id="sb" hidden><div class="row" style="margin:16px 0 10px"><input class="grow" id="f" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><label class="row"><input type="checkbox" id="pl"> Tylko polskie</label><button id="csv">Eksportuj listę (CSV)</button></div>
 <div class="dim" id="cnt" style="margin-bottom:8px"></div><div id="streams"></div></div></section>
 <section id="dl" hidden><h2>Pobieranie</h2><div id="jobs"></div></section>
+<button id="bar" type="button" hidden title="Pokaż szczegóły"></button>
 </main><script>
 const $=i=>document.getElementById(i);let st={},cur=null,eps=[],list=[],req=0,openId=null;
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
@@ -982,11 +987,23 @@ $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\
  const t='\ufeff'+[['Jakość','Rozmiar','Dźwięk','Napisy','Seedy','Dodatek','Typ','Opis','Plik'],...shown().map(s=>[s.quality,s.size,s.audio||'nie podano',s.subs||'nie podano',s.seeds,s.addon,s.kind,s.text,s.filename])].map(r=>r.map(c).join(';')).join('\r\n');
  const e=eps.find(e=>e.id===vid()),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:(cur.name+(cur.kind==='series'&&e?` S${e.season}E${e.episode}`:'')).replace(/[^\p{L}\d ._-]/gu,'')+' - streamy.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
 const sz=n=>n>=2**30?(n/2**30).toFixed(2)+' GB':(n/2**20).toFixed(1)+' MB';
-const fin=['gotowe','błąd','anulowane'];let last='';
-async function jobs(){let r;try{r=await api('jobs')}catch{return}const h=JSON.stringify(r);if(h===last)return;last=h;$('dl').hidden=!r.length;
- $('jobs').replaceChildren(...r.map(j=>{const left=j.speed&&j.total?Math.ceil((j.total-j.done)/j.speed/60):0;
- const d=el('div',{className:'job'},el('b',{textContent:j.label}));if(!fin.includes(j.status)){const p=el('progress');if(j.total&&j.status!=='napisy'){p.max=j.total;p.value=j.done}d.append(p)}
- d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:j.error?'Błąd: '+j.error:j.status==='gotowe'?'Gotowe: '+j.path+(j.note?' · '+j.note:''):j.status==='napisy'?'Napisy: '+j.step:[j.status,j.done&&sz(j.done)+(j.total?' z '+sz(j.total):''),j.speed&&sz(j.speed)+'/s',left&&`ok. ${left} min`].filter(Boolean).join(' · ')}),
+const fin=['gotowe','błąd','anulowane'];let last='',was={},ended=null,endT=0;
+const pct=j=>j.total&&j.status!=='napisy'?Math.min(100,Math.floor(100*j.done/j.total)):null;
+const eta=j=>{if(!j.speed||!j.total)return'';const m=Math.ceil((j.total-j.done)/j.speed/60);return m>=60?`zostało ok. ${Math.floor(m/60)} godz. ${m%60} min`:`zostało ok. ${m} min`};
+const info=j=>j.error?'Błąd: '+j.error:j.status==='gotowe'?'Gotowe: '+j.path+(j.note?' · '+j.note:''):j.status==='napisy'?'Napisy: '+j.step:
+ [j.status,j.done&&sz(j.done)+(j.total?' z '+sz(j.total):''),j.speed&&sz(j.speed)+'/s',eta(j)].filter(Boolean).join(' · ');
+const prog=j=>{const p=el('progress');p.setAttribute('aria-label','Postęp: '+j.label);if(pct(j)!==null){p.max=j.total;p.value=j.done}return p};
+function bar(r){for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.includes(was[j.id])&&j.status!=='anulowane'){ended=j.id;clearTimeout(endT);endT=setTimeout(()=>{ended=null;last=''},20000)}was[j.id]=j.status}
+ const act=r.filter(j=>!fin.includes(j.status)),j=act.find(j=>j.speed)||act.find(j=>j.status!=='w kolejce')||act[0]||r.find(j=>j.id===ended),b=$('bar');
+ b.hidden=!j;document.body.classList.toggle('hasbar',!!j);if(!j){document.title='Stremio Picker';return}
+ const run=act.length>0,n=pct(j),t=run?(n!==null?n+'%':j.status==='napisy'?'Napisy':'…'):j.error?'Błąd':'Gotowe';b.className=run?'':j.error?'bad':'ok';
+ document.title=t+' · '+j.label;
+ b.replaceChildren(el('div',{},el('div',{className:'top'},el('b',{textContent:j.label+(act.length>1?` (i jeszcze ${act.length-1})`:'')}),el('span',{className:'pc',textContent:t})),...(run?[prog(j)]:[]),el('div',{className:j.error?'err':'dim',textContent:info(j)})))}
+$('bar').onclick=()=>$('dl').scrollIntoView({behavior:'smooth'});
+async function jobs(){let r;try{r=await api('jobs')}catch{return}const h=JSON.stringify(r);if(h===last)return;last=h;$('dl').hidden=!r.length;bar(r);
+ $('jobs').replaceChildren(...r.map(j=>{
+ const run=!fin.includes(j.status),d=el('div',{className:'job'},el('div',{className:'row'},el('b',{className:'grow',textContent:j.label}),...(run&&pct(j)!==null?[el('b',{textContent:pct(j)+'%'})]:[])));if(run)d.append(prog(j));
+ d.append(el('div',{className:'row'},el('span',{className:'grow '+(j.error?'err':'dim'),textContent:info(j)}),
  ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?(j.status==='gotowe'&&j.subs?[...(j.subs==='niepewne'?[el('button',{textContent:'Wbuduj mimo to',onclick:guard(()=>api('subs/again',{id:j.id,force:true}))})]:[]),el('button',{textContent:'Szukaj napisów ponownie',onclick:guard(()=>api('subs/again',{id:j.id}))})]:[]):[el('button',{textContent:j.status==='napisy'?'Pomiń napisy':'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
 setInterval(jobs,1000);jobs();guard(state)();
 </script></body></html>"""

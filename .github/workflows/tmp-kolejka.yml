@@ -1,0 +1,19 @@
+name: tymczasowy test kolejki
+on:
+  push:
+    branches: [claude/project-thread-t1kkk4]
+permissions:
+  contents: read
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: python .github/e2e.py .

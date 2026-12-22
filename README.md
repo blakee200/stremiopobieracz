@@ -36,6 +36,14 @@ W sekcji „Watchlista” wklej link dodatku [Stremboxd](https://stremboxd.com/c
 
 Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które są już w wybranym folderze, znikają z listy.
 
+## Biblioteka
+
+Zakładka „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej odtworzyć plik, pokazać go w folderze albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku.
+
+Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz w „Foldery biblioteki”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Dopasowuje tylko pewne trafienia. Resztę pokazuje bez plakatu, a właściwy tytuł wskazujesz ręcznie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
+
+Pliki na odłączonym dysku zostają w bibliotece.
+
 ## Przerwane pobieranie i niedziałające źródła
 
 Kolejka jest zapisywana na dysku. Po zamknięciu aplikacji albo restarcie komputera pobierania wznawiają się same przy następnym uruchomieniu, od miejsca przerwania (cofają się o 32 MB na wypadek uszkodzonej końcówki pliku). Linki w zapisanej kolejce są zaszyfrowane tak samo jak ustawienia.

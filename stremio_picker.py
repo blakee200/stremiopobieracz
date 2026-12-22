@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import aktualizacja
+import biblioteka
 import napisy
 import skrot
 
@@ -203,6 +204,51 @@ def save_config(cfg):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     os.replace(tmp, CONFIG)
+
+
+# ---------- biblioteka ----------
+biblioteka.otworz(CONFIG.with_name("biblioteka.json"))
+
+
+def library_dirs():
+    cfg = load_config()
+    return biblioteka.foldery([cfg["movie_dir"], cfg["series_dir"]])
+
+
+def to_library(job):
+    """Gotowy plik trafia do biblioteki. Blad nie moze zepsuc pobierania."""
+    try:
+        biblioteka.dodaj(job["path"], job["info"], {"quality": describe(job["stream"], "")["quality"]})
+        biblioteka.odswiez(library_dirs, wymus=True)
+    except Exception as e:
+        print("Biblioteka:", explain(e))
+
+
+def library_item(key):
+    item = biblioteka.pozycja(key)
+    if not item:
+        raise AppError("Tej pozycji nie ma już w bibliotece.")
+    return item
+
+
+def library_fix(body):
+    vid = str(body.get("id") or "")
+    if vid and not re.fullmatch(r"tt\d+", vid):
+        raise AppError("Nieprawidłowy identyfikator.")
+    key = biblioteka.popraw(str(body.get("key")), vid)
+    if not key:
+        raise AppError("Tej pozycji nie ma już w bibliotece.")
+    return {"key": key}
+
+
+def library_folders(body=None):
+    if body:
+        folder = check_folder(body.get("folder")) if body.get("add") else str(body.get("folder"))
+        biblioteka.zmien_folder(folder, bool(body.get("add")))
+        biblioteka.odswiez(library_dirs, wymus=True)
+    cfg = load_config()
+    now = (cfg["movie_dir"], cfg["series_dir"])
+    return [{"path": f, "current": f in now, "there": os.path.isdir(f)} for f in library_dirs()]
 
 
 # ---------- zapisana kolejka ----------
@@ -968,6 +1014,7 @@ def run_job(job):
             save_queue()
             to_tv(job)
         job["status"] = "gotowe"
+        to_library(job)
     except Exception as e:
         job["error"] = explain(e)
         job["status"] = "błąd"
@@ -1242,6 +1289,7 @@ def subs_again(job, force):
     def work():
         add_subs(job, force)
         job["status"] = "gotowe"
+        to_library(job)
     threading.Thread(target=work, daemon=True).start()
 
 
@@ -1421,7 +1469,7 @@ def pick_folder(initial):
 
 
 # ---------- HTTP ----------
-PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist")}     # o to strona pyta sama
+PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka")}     # o to strona pyta sama
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1486,6 +1534,24 @@ class Handler(BaseHTTPRequestHandler):
             return watchlist(a.get("refresh") == "1")
         if key == ("POST", "/api/watchlist"):
             save_watchlist(str(body.get("url") or ""))
+            return {}
+        if key == ("GET", "/api/biblioteka"):
+            biblioteka.odswiez(library_dirs)
+            return biblioteka.spis()
+        if key == ("POST", "/api/biblioteka/odswiez"):
+            biblioteka.odswiez(library_dirs, wymus=True)
+            return {}
+        if key == ("GET", "/api/biblioteka/pozycja"):
+            return library_item(a["key"])
+        if key == ("POST", "/api/biblioteka/popraw"):
+            return library_fix(body)
+        if key == ("GET", "/api/biblioteka/foldery"):
+            return library_folders()
+        if key == ("POST", "/api/biblioteka/foldery"):
+            return library_folders(body)
+        if key == ("POST", "/api/biblioteka/pokaz"):
+            if not biblioteka.pokaz(str(body.get("path")), bool(body.get("folder"))):
+                raise AppError("Nie widzę tego pliku. Mógł zostać usunięty albo dysk jest odłączony.")
             return {}
         if key == ("GET", "/api/jobs"):
             keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "src", "subs", "tv", "plan", "at",
@@ -1610,9 +1676,18 @@ details .row{margin-top:10px}.src{border-top:1px solid var(--line);padding:10px 
 th{font-weight:400;color:var(--dim);text-align:left}th,td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 td.n{white-space:nowrap;font-variant-numeric:tabular-nums}tr.on td{background:#f2b84b14}td button{padding:4px 10px}td label{display:flex;gap:10px;cursor:pointer;min-width:170px}
 input[type=checkbox]{accent-color:var(--acc)}.opt{font-size:14px;color:var(--dim)}.opt select,.opt input{color:var(--fg);padding:6px 8px;margin-left:4px}
+nav{display:flex;gap:4px;margin:0 0 18px;border-bottom:1px solid var(--line)}nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dim);margin-bottom:-1px}nav button[aria-current]{color:var(--fg);border-color:var(--acc);font-weight:600}
+body.lib #msg:empty{display:none}body.lib main>:not(h1,nav,#ub,#msg,#lib,#bar){display:none}
+#lg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 14px;margin-top:18px}
+.tile{all:unset;cursor:pointer;display:flex;flex-direction:column;min-width:0}.tile:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:8px}.tile b{font-size:14px;line-height:1.35;margin-top:8px;overflow-wrap:anywhere}.tile:hover b{color:var(--acc)}.tile .dim{font-size:13px}
+.pst{position:relative;display:grid;place-items:center;aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:#2a2e36;color:var(--dim);font-size:15px;line-height:1.35;text-align:center;padding:12px;overflow-wrap:anywhere}.pst img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#li .hero{position:relative;display:grid;grid-template-columns:210px 1fr;gap:26px;padding:26px;margin:14px 0 20px;border-radius:8px;overflow:hidden;background:var(--card)}#li .hero>*{position:relative}#li .hero>.bgi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.16}
+#li h2{font-size:26px;line-height:1.25;margin:0 0 6px}#li .hero p{margin:12px 0;max-width:68ch}#li h3{font-size:16px;margin:22px 0 4px}#li dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}#li dt{color:var(--dim)}#li dd{margin:0}#li td:last-child{white-space:nowrap;text-align:right}
+@media(max-width:600px){#li .hero{grid-template-columns:110px 1fr;gap:16px;padding:16px}#li h2{font-size:20px}#li .hero .long{grid-column:1/-1}}
 @media(max-width:800px){.s>button{grid-template-columns:1fr 1fr}.s .t{grid-column:1/-1}}
 </style></head><body><main>
 <h1>Stremio Picker</h1>
+<nav aria-label="Widok"><button id="nd" type="button">Pobieranie</button><button id="nb" type="button">Biblioteka</button></nav>
 <details id="set"><summary>Dodatki (<span id="ac">0</span>)</summary>
 <div id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button>Dodaj</button></form>
@@ -1661,6 +1736,13 @@ input[type=checkbox]{accent-color:var(--acc)}.opt{font-size:14px;color:var(--dim
 <label><input type="checkbox" id="fs_l"> Tylko polskie</label><button id="wr">Odśwież</button></div>
 <p id="wm2" class="dim" role="status"></p><div class="wrap" id="ww"><table><thead><tr><th>Film</th><th>Jakość</th><th>Rozmiar</th><th>Seedy</th><th>Dźwięk</th><th>Źródło</th><th></th></tr></thead><tbody id="wt"></tbody></table></div>
 <p><button id="more" hidden></button></p><div class="row" id="wgo"></div></section>
+<section id="lib" hidden><div id="ll">
+<div class="row"><input class="grow" id="lq" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj w bibliotece"><select id="lk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option><option value="none">Bez dopasowania</option></select>
+<select id="ls" aria-label="Kolejność"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select><button id="lr" type="button">Odśwież</button></div>
+<p class="dim" id="lm" role="status"></p><div id="lg"></div>
+<details id="lf" style="margin-top:28px"><summary>Foldery biblioteki</summary><div id="lfl"></div><div class="row"><button id="lfa" type="button">Dodaj folder</button></div>
+<p class="dim">Foldery, do których pobiera aplikacja, dodają się same. Usunięcie folderu z tej listy nie kasuje plików.</p></details></div>
+<div id="li" hidden></div></section>
 <section id="dl" hidden><h2>Pobieranie</h2><p class="dim" id="bg" hidden>Możesz zamknąć tę kartę. Pobieranie dokończy się w tle.</p><div id="jobs"></div></section>
 <button id="bar" type="button" hidden title="Pokaż szczegóły"></button>
 </main><script>
@@ -1870,6 +1952,49 @@ async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.
  ...(j.status==='gotowe'&&st.tv_dir?[el('button',{textContent:'Kopiuj na TV',onclick:guard(()=>api('tv/copy',{id:j.id}))})]:[]),
  ...(j.status==='błąd'||j.status==='anulowane'?[el('button',{textContent:'Usuń z listy',onclick:guard(async()=>{await api('forget',{id:j.id});jobs()})})]:[]),
  ...(j.status==='błąd'?[el('button',{textContent:'Ponów',onclick:guard(()=>api('retry',{id:j.id}))})]:fin.includes(j.status)?(j.status==='gotowe'&&j.subs?[...(j.subs==='niepewne'?[el('button',{textContent:'Wbuduj mimo to',onclick:guard(()=>api('subs/again',{id:j.id,force:true}))})]:[]),el('button',{textContent:'Szukaj napisów ponownie',onclick:guard(()=>api('subs/again',{id:j.id}))})]:[]):[el('button',{textContent:j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',onclick:guard(()=>api('cancel',{id:j.id}))})])));return d}))}
+// ---------- biblioteka ----------
+let lib=[],libT=0;
+const inLib=()=>location.hash.startsWith('#biblioteka'),libKey=()=>decodeURIComponent(location.hash.slice(12));
+const many=(n,a,b,c)=>n+' '+(n===1?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c),dec=x=>String(x).replace('.',',');
+function poster(m){const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:m.poster,alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d}
+function libShow(){const w=$('lq').value.toLowerCase().split(/\s+/).filter(Boolean),k=$('lk').value,s=$('ls').value,num=x=>parseFloat(x)||0;
+ const l=lib.filter(m=>(!k||(k==='none'?!m.id:m.kind===k))&&w.every(x=>(m.name+' '+m.year+' '+m.genres.join(' ')).toLowerCase().includes(x)))
+ .sort((a,b)=>s==='name'?a.name.localeCompare(b.name,'pl'):s==='added'||s==='size'?b[s]-a[s]:num(b[s])-num(a[s])||a.name.localeCompare(b.name,'pl'));
+ $('lg').replaceChildren(...l.map(m=>el('button',{className:'tile',type:'button',onclick:()=>location.hash='#biblioteka/'+encodeURIComponent(m.key)},poster(m),el('b',{textContent:m.name}),
+ el('span',{className:'dim',textContent:[m.year,m.kind==='series'&&many(m.have,'odcinek','odcinki','odcinków'),m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(' · ')}))));return l.length}
+async function libLoad(){clearTimeout(libT);const r=await api('biblioteka'),h=JSON.stringify(r.items);if(h!==libLoad.h||!r.items.length){libLoad.h=h;lib=r.items}
+ const n=libShow(),f=lib.filter(m=>m.kind==='movie').length,s=lib.length-f;$('lm').className=r.error?'err':'dim';
+ $('lm').textContent=[lib.length?many(f,'film','filmy','filmów')+', '+many(s,'serial','seriale','seriali')+', razem '+sz(lib.reduce((a,m)=>a+m.size,0))+'.':r.busy?'':'Nie ma tu jeszcze żadnych filmów. Pobierz coś albo dodaj niżej folder, w którym je trzymasz.',lib.length&&!n?'Nic nie pasuje do filtra.':'',r.busy?'Trwa odświeżanie: '+(r.step||'zaczynam')+'…':r.error].filter(Boolean).join(' ');
+ $('lr').disabled=r.busy;if(r.busy&&inLib())libT=setTimeout(()=>libLoad().catch(()=>{}),1500)}
+async function libFolders(b){const r=await api('biblioteka/foldery',b);$('lfl').replaceChildren(...r.map(f=>el('div',{className:'row'},el('span',{className:'grow',textContent:f.path+(f.there?'':' (nie widzę go, może dysk jest odłączony)')}),
+ f.current?el('span',{className:'dim',textContent:'tu teraz pobierasz'}):el('button',{type:'button',textContent:'Usuń z listy',onclick:guard(async()=>{await libFolders({folder:f.path});await libLoad()})}))))}
+const langs=(x,none)=>x?x.length?x.join(', '):none:'';
+async function libGet(m,season,miss){location.hash='';view();await pick(m.kind,{id:m.id,name:m.name,year:m.year});if(!eps.length)return;$('season').value=season;fillEps();const want=new Set(miss.map(e=>e.episode));
+ sel=new Set(eps.filter(e=>e.season===season&&want.has(e.episode)).map(e=>e.id));table();$('title').scrollIntoView({behavior:'smooth'})}
+async function libItem(key){const m=await api('biblioteka/pozycja?key='+encodeURIComponent(key));if(libKey()!==key)return;const ser=m.kind==='series',box=$('li');
+ const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:main?'main':'',type:'button',textContent:'Odtwórz',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)})];
+ const facts=[['Gatunek',m.genres],['Reżyseria',m.director],['Obsada',m.cast.slice(0,5)]].filter(x=>x[1].length);
+ const table_=l=>el('div',{className:'wrap'},el('table',{},el('thead',{},el('tr',{},...[ser?'Odcinek':'Plik','Jakość','Rozmiar','Dźwięk','Napisy',''].map(x=>el('th',{textContent:x})))),
+ el('tbody',{},...l.map(f=>el('tr',{},el('td',{title:f.path,textContent:(ser?f.episode+'. '+(f.title||f.name):f.name)+(f.there?'':' (dysk odłączony)')}),el('td',{className:'n',textContent:f.quality||'nieznana'}),el('td',{className:'n',textContent:sz(f.size)}),
+ el('td',{textContent:langs(f.audio,'brak')}),el('td',{textContent:langs(f.subs,'brak')}),el('td',{},...btns(f,!ser)))))));
+ const parts=[];if(ser)for(const s of new Set(m.files.map(f=>f.season))){const miss=m.missing.filter(e=>e.season===s);parts.push(el('h3',{textContent:s?'Sezon '+s:'Specjalne'}),table_(m.files.filter(f=>f.season===s)),
+ ...(miss.length?[el('div',{className:'row'},el('span',{className:'dim grow',textContent:'Brakuje: '+miss.map(e=>e.episode).join(', ')}),el('button',{type:'button',textContent:'Pobierz brakujące ('+miss.length+')',onclick:guard(()=>libGet(m,s,miss))}))]:[]))}else parts.push(table_(m.files));
+ if(m.other?.length)parts.push(el('p',{className:'row'},el('span',{className:'dim grow',textContent:'Niepobrane sezony: '+m.other.join(', ')}),el('button',{type:'button',textContent:'Wybierz odcinki',onclick:guard(()=>libGet(m,m.other[0],[]))})));
+ const fix=el('details',{open:!m.id,style:'margin-top:24px'},el('summary',{textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł'})),q=el('input',{className:'grow',value:m.guess,required:true}),res=el('div',{className:'row'});q.setAttribute('aria-label','Tytuł do dopasowania');
+ const set=id=>guard(async()=>{const r=await api('biblioteka/popraw',{key,id});history.replaceState(null,'','#biblioteka/'+encodeURIComponent(r.key));await libItem(r.key);msg(id?'Tytuł poprawiony.':'Dopasowanie usunięte.')});
+ fix.append(el('form',{className:'row',onsubmit:guard(async e=>{e.preventDefault();res.replaceChildren('Szukam…');const r=await api(`search?kind=${m.kind}&q=`+encodeURIComponent(q.value.trim())).catch(e=>{res.replaceChildren();throw e});
+ res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',textContent:x.name+(x.year?` (${x.year})`:''),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},q,el('button',{textContent:'Szukaj'}),...(m.id?[el('button',{type:'button',textContent:'Usuń dopasowanie',onclick:set('')})]:[])),res);
+ const bg=/^https?:/.test(m.background)?[el('img',{className:'bgi',src:m.background,alt:''})]:[];if(bg[0])bg[0].onerror=()=>bg[0].remove();
+ box.replaceChildren(el('button',{type:'button',textContent:'Wróć do biblioteki',onclick:()=>location.hash='#biblioteka'}),
+ el('div',{className:'hero'},...bg,poster(m),el('div',{},el('h2',{textContent:m.name}),el('div',{className:'dim',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(' · ')}),
+ el('p',{textContent:m.description||(m.id?'Brak opisu.':'Nie wiem na pewno, co to za tytuł. Wskaż go na dole strony, a pobiorę plakat i opis.')}),el('dl',{},...facts.flatMap(([n,v])=>[el('dt',{textContent:n}),el('dd',{textContent:v.join(', ')})])))),...parts,fix)}
+function view(){const on=inLib(),key=on?libKey():'';document.body.classList.toggle('lib',on);$('lib').hidden=!on;$('ll').hidden=!!key;$('li').hidden=!key;for(const[i,x]of[['nd',!on],['nb',on]])x?$(i).setAttribute('aria-current','page'):$(i).removeAttribute('aria-current');
+ clearTimeout(libT);if(!on)return;msg();if(key){$('li').replaceChildren();scrollTo(0,0);libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+window.onhashchange=view;$('nd').onclick=()=>location.hash='';$('nb').onclick=()=>{if(location.hash==='#biblioteka')view();else location.hash='#biblioteka'};
+$('lq').oninput=libShow;for(const i of['lk','ls']){const v=localStorage.getItem('bib_'+i);if(v!==null&&i==='ls')$(i).value=v;$(i).onchange=()=>{localStorage.setItem('bib_'+i,$(i).value);libShow()}}
+$('lr').onclick=guard(async()=>{await api('biblioteka/odswiez',{});await libLoad()});$('lf').ontoggle=()=>{if($('lf').open)guard(libFolders)()};
+$('lfa').onclick=guard(async()=>{const r=await api('folder',{initial:st.movie_dir});if(r.folder){await libFolders({folder:r.folder,add:true});await libLoad()}});
+view();
 const OFF=8;
 setInterval(jobs,1000);jobs();guard(async()=>{await state();await wload()})();setInterval(()=>{if(wl.linked&&!document.hidden)wload().catch(()=>{})},9e5);
 </script></body></html>"""
@@ -1937,6 +2062,7 @@ def main():
     except Exception as e:      # zla kolejka nie moze blokowac aplikacji
         print("Nie udało się wznowić kolejki:", explain(e))
     LIFE.update(boot=False, used=time.monotonic())
+    biblioteka.odswiez(library_dirs)
     threading.Thread(target=watch_updates, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")

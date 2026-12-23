@@ -236,19 +236,22 @@ def polacz(m, katalog):
 
 def szukaj(tekst, katalog):
     """Wyniki dla strony: jeden kafelek na serial, nawet gdy AniList ma osobny wpis na każdy sezon."""
-    wpisy = znajdz(tekst)
+    return kafelki(znajdz(tekst), katalog, uprosc(tekst))
+
+
+def kafelki(wpisy, katalog, szukane=""):
     mapa()
     with ThreadPoolExecutor(8) as ex:
         pary = [(m, p) for m, p in zip(wpisy, ex.map(lambda m: polacz(m, katalog), wpisy)) if p]
-    out, szukane = {}, uprosc(tekst)
+    out = {}
     # reklamówki i kilkuminutowe dodatki, których nie ma w IMDb, na koniec
     for m, p in sorted(pary, key=lambda x: x[1]["id"].startswith("kitsu:") and 0 < (x[0].get("duration") or 0) < 10):
         t, o = m.get("title") or {}, p["opis"]
         w = out.setdefault((p["kind"], p["id"]), {"id": p["id"], "kind": p["kind"], "name": o["name"], "year": o["year"],
-                                                  "poster": o["poster"] or na_opis(m)["poster"], "native": "", "sezon": 999})
+                                                  "poster": o["poster"] or na_opis(m)["poster"], "rating": o.get("rating", ""), "native": "", "sezon": 999})
         if p["season"] and p["season"] < w["sezon"] or not w["native"]:     # japoński tytuł bierzemy z pierwszego sezonu
             w.update(native=t.get("native") or "", sezon=p["season"] or 999)
-        if "season" not in w and p["kind"] == "series" and szukane in map(uprosc, tytuly(m)):
+        if szukane and "season" not in w and p["kind"] == "series" and szukane in map(uprosc, tytuly(m)):
             w["season"] = p["season"]       # ktoś wpisał tytuł konkretnego sezonu
     return [{k: v for k, v in w.items() if k != "sezon"} for w in out.values()]
 

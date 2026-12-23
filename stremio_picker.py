@@ -1285,22 +1285,131 @@ def active_episodes():
 
 def followed(refresh=False):
     obserwowane.odswiez(episodes, refresh)
-    return obserwowane.spis(owned_episodes, active_episodes())
+    active = active_episodes()
+    out = obserwowane.spis(owned_episodes, active)
+    for x in out["items"]:
+        if not x["state"] and anime.w_serialu(x["sid"], x["season"], x["episode"]) in active:       # sezon anime z wlasnym numerem
+            x["state"] = "busy"
+        x["why"] = AUTO_WHY.get((x["sid"], x["season"], x["episode"]), "") if x["auto"] else ""
+    return out
 
 
 NEW_EVERY = int(os.environ.get("PICKER_NOWE", "300"))
 NEW_TRY = {}        # (serial, sezon, odcinek) -> kiedy znowu szukac zrodel
 
 
+# ---------- autopobieranie: tylko seriale, przy ktorych je wlaczono ----------
+AUTO_TRY = {}       # (serial, sezon, odcinek) -> kiedy znowu sprobowac
+AUTO_WHY = {}       # (serial, sezon, odcinek) -> dlaczego jeszcze sie nie pobiera
+AUTO_TOLD = set()   # odcinki, o ktorych bylo powiadomienie o braku miejsca
+AUTO_SIZE = 5       # najwyzej tyle odcinkow serialu naraz w kolejce, gdy caly sezon wychodzi jednego dnia
+AUTO_BETTER = 3 * 3600      # tak dlugo po premierze czekamy na 1080p, gdy na razie sa tylko gorsze wydania
+NEW_NOW = threading.Event()
+
+
+def auto_downloads():
+    for show, eps, prefs in obserwowane.automatyczne():
+        try:
+            auto_show(show, eps, prefs)
+        except Exception as e:      # klopot z jednym serialem nie zatrzymuje innych
+            print("Autopobieranie:", show["name"], explain(e))
+            for x in eps:
+                AUTO_WHY[(show["id"], x["season"], x["episode"])] = explain(e)
+
+
+def auto_show(show, eps, prefs):
+    vid, now = show["id"], time.time()
+    eps = [e for e in eps if AUTO_TRY.get((vid, e["season"], e["episode"]), 0) <= now]
+    if not eps:
+        return
+    have = owned_episodes(show, eps)
+    obserwowane.zalatw(vid, have)
+    eps = [e for e in eps if (e["season"], e["episode"]) not in have]
+    if not eps:
+        return
+    cfg = load_config()
+    infos = [{"kind": "series", "id": vid, "title": show["name"], "year": show["year"], "season": e["season"], "episode": e["episode"]} for e in eps]
+    folder = ready_dir(home_dir(infos[0], cfg))
+    series_dir(folder, infos, cfg)      # sezon anime z wlasnym numerem dostaje tu numer calego serialu
+    for e, info in zip(eps, infos):
+        with LOCK:
+            waiting = sum(j["status"] in ACTIVE and not j["path"] and j["info"].get("id") == info["id"] for j in JOBS.values())
+        if waiting >= AUTO_SIZE:
+            return
+        key = (vid, e["season"], e["episode"])
+        why, wait = auto_episode(show, e, info, folder, prefs, cfg)
+        if why:
+            AUTO_WHY[key], AUTO_TRY[key] = why, time.time() + wait
+        else:
+            AUTO_WHY.pop(key, None)
+            AUTO_TRY.pop(key, None)
+
+
+def auto_queued(info):
+    """Odcinek dodany recznie: trwa, czeka w partii albo skonczyl sie bledem, ktory widac na ekranie „Pobieranie”."""
+    key = (info["id"], int(info["season"]), int(info["episode"]))
+    return key in active_episodes() or any(j["info"].get("kind") == "series" and j["status"] != "anulowane"
+                                           and (j["info"].get("id"), int(j["info"]["season"]), int(j["info"]["episode"])) == key for j in JOBS.values())
+
+
+def auto_episode(show, e, info, folder, prefs, cfg):
+    """-> (powod, za ile sekund probowac znowu); pusty powod = odcinek jest w kolejce"""
+    age, nr = time.time() - e["at"], (e["season"], e["episode"])
+    wait = 1800 if age < 86400 else 6 * 3600
+    if auto_queued(info):
+        obserwowane.zlecone(show["id"], [nr])
+        return "", 0
+    r = find_streams("series", e["id"])
+    found, hours = r["streams"], max(.05, (e["runtime"] or 45) / 60)
+    try:
+        if not found:
+            return (f"dodatki nie odpowiedziały ({'; '.join(r['errors'])})", 900) if r["errors"] else ("jeszcze nie ma źródeł", wait)
+        good = [s for s in found if partie.pasuje(s, prefs)]
+        if not good:
+            return "nie ma wydań grup fansubowych" if all(s["other"] for s in found) else "żadne źródło nie spełnia warunków", wait
+        wanted = min(partie.JAKOSC["1080p"], partie.JAKOSC.get(prefs["max"], 1))
+        if age < AUTO_BETTER and max(partie.JAKOSC.get(s["quality"], 0) for s in good) < wanted:
+            return "czekam na lepszą jakość", wait
+        s = partie.wybierz([(hours, found)], prefs)[0]
+        space = disk_space(folder)
+        if space["free"] - space["queue"] < s["bytes"]:
+            text = f"za mało miejsca: potrzeba ok. {human_size(s['bytes'])}, a wolne jest {human_size(max(0, space['free'] - space['queue']))}"
+            if (show["id"], *nr) not in AUTO_TOLD and powiadomienia.DOSTEPNE and cfg["notify"]:
+                AUTO_TOLD.add((show["id"], *nr))
+                try:
+                    send_note(f"Nie pobieram: {show['name']} S{nr[0]}E{nr[1]}", text[:1].upper() + text[1:] + ". Spróbuję ponownie, gdy zwolnisz miejsce.", "seriale")
+                except (OSError, subprocess.SubprocessError) as x:
+                    print("Powiadomienie się nie udało:", explain(x))
+            return text, 1800
+        # napisy sa czescia autopobierania, wiec „Bez napisow” przy innym pobieraniu ich tu nie wylacza
+        sub = (cfg["sub_mode"] if cfg["sub_mode"] in ("mkv", "srt") else "mkv") if subs_ready(cfg) else "nie"
+        with LOCK:
+            if auto_queued(info):       # klikniety w czasie szukania
+                obserwowane.zlecone(show["id"], [nr])
+                return "", 0
+            if not obserwowane.czeka_na_auto(show["id"], e):        # wylaczone albo pominiety w czasie szukania
+                return "", 0
+            new_job(s["id"], info, folder, sub, cfg, partie.zapasowe(s, found, hours, prefs))
+            obserwowane.zlecone(show["id"], [nr])
+        save_queue()
+        return "", 0
+    finally:
+        with LOCK:
+            for s in found:
+                STREAMS.pop(s["id"], None)
+
+
 def announce():
     """Powiadamia o nowym odcinku dopiero, gdy jest co pobrac. Zaraz po premierze zrodel zwykle jeszcze nie ma."""
     obserwowane.odswiez(episodes)
-    ready, now, on = [], time.time(), load_config()["notify"]
+    ready, now, on = [], time.time(), load_config()["notify"] and powiadomienia.DOSTEPNE
     for show, eps in obserwowane.do_ogloszenia():
         if not on:      # po wlaczeniu powiadomien nie ma byc zalewu starych
             obserwowane.ogloszone(show["id"], [(e["season"], e["episode"]) for e in eps])
             continue
-        eps = [e for e in eps if NEW_TRY.get((show["id"], e["season"], e["episode"]), 0) <= now]
+        # odcinek, ktory ma sie pobrac sam, dostaje to powiadomienie dopiero, gdy przez dobe sie to nie udalo
+        eps = [e for e in eps if NEW_TRY.get((show["id"], e["season"], e["episode"]), 0) <= now
+               and not (now - e["at"] < 86400 and obserwowane.czeka_na_auto(show["id"], e))]
         if not eps:
             continue
         active, done = active_episodes(), []
@@ -1325,17 +1434,25 @@ def announce():
 
 
 def watch_episodes():
+    NEW_NOW.wait(min(60, NEW_EVERY))        # po wlaczeniu komputera chwila na polaczenie z internetem
     while not UPDATE["restart"]:
-        time.sleep(min(60, NEW_EVERY))      # po wlaczeniu komputera chwila na polaczenie z internetem
         try:
+            obserwowane.odswiez(episodes)
+            auto_downloads()
             announce()
         except Exception as e:
             print("Nowe odcinki:", explain(e))
-        time.sleep(NEW_EVERY)
+        NEW_NOW.wait(NEW_EVERY)
+        NEW_NOW.clear()
 
 
 def follow(body):
-    """on = obserwuj, skip = pomin te odcinki, inaczej przestan obserwowac"""
+    """on = obserwuj, auto = pobieraj nowe samo, skip = pomin te odcinki, prefs = dobor zrodel do autopobierania, inaczej przestan obserwowac"""
+    prefs = partie.ustawienia(body.get("prefs") or {})
+    if "id" not in body:
+        obserwowane.ustaw_dobor(prefs)
+        AUTO_TRY.clear()
+        return {}
     vid = str(body.get("id") or "")
     if not biblioteka.NUMER.fullmatch(vid):
         raise AppError("Nieprawidłowy identyfikator.")
@@ -1348,6 +1465,9 @@ def follow(body):
         if not eps:
             raise AppError("Brak listy odcinków dla tego serialu.")
         obserwowane.dodaj({"id": vid, **{k: str(body.get(k) or "") for k in ("name", "year", "poster")}}, eps, owned_episodes)
+    if body.get("on") and "auto" in body:
+        obserwowane.ustaw_auto(vid, bool(body["auto"]), prefs)
+        NEW_NOW.set()
     return followed()
 
 
@@ -3401,7 +3521,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł filmu lub serialu" required autofocus><button class="main">Szukaj</button></form>
 <!--PRZEGLADANIE--><p class="dim" id="rs" role="status"></p><div class="grid fill" id="results" hidden></div><!--PRZEGLADANIE_DOL--></section>
 
-<section class="view" id="title" hidden><div class="row"><button id="back" type="button">Wróć</button><h1 id="tn"></h1><span class="gap"></span><button type="button" id="tfo"></button><button type="button" class="dom" id="os">Otwórz w Stremio</button></div>
+<section class="view" id="title" hidden><div class="row"><button id="back" type="button">Wróć</button><h1 id="tn"></h1><span class="gap"></span><button type="button" id="tau"></button><button type="button" id="tfo"></button><button type="button" class="dom" id="os">Otwórz w Stremio</button></div>
 <p class="dim" id="es" role="status"></p>
 <div class="stack" id="sn" hidden style="flex:1;overflow:hidden"><div class="row" id="stb"><span class="chips" id="season"></span><span class="gap"></span>
 <details id="pf"><summary id="ps"></summary><div class="pop stack"><h2>Jak dobierać źródła</h2><label class="fld">Wybieraj <select id="ws"><option value="stremio">jak w Stremio</option><option value="mid">złoty środek</option><option value="pic">najlepszy obraz</option><option value="small">małe pliki</option></select></label>
@@ -3758,7 +3878,7 @@ async function goSeason(folder,sub,seen){const{es,pick}=plan();if(part())return 
 {const v=localStorage.getItem('sezon_wb');if(v!==null)$('wb').value=v;$('wb').onchange=()=>{localStorage.setItem('sezon_wb',$('wb').value);table()}}
 // jedne ustawienia doboru dla sezonu i watchlisty; dawne osobne wybory z watchlisty tylko uzupelniaja puste
 function prefs(){$('ps').textContent=[$('ws').selectedOptions[0].textContent.replace(/^./,x=>x.toUpperCase()),$('wq').value&&'do '+$('wq').value,`od ${+$('wm').value} seedów`,$('wl').checked&&'tylko polskie'].filter(Boolean).join(', ')}
-for(const[i,o]of[['ws'],['wq','fs_q'],['wm','fs_m'],['wl','fs_l']]){const k=i==='ws'?'dobor':'sezon_'+i,c=i==='wl'?'checked':'value',v=localStorage.getItem(k)??(o?localStorage.getItem('film_'+o):null);if(v!==null)$(i)[c]=i==='wl'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wantQ=null;prefs();table();wtable();otable()}}
+for(const[i,o]of[['ws'],['wq','fs_q'],['wm','fs_m'],['wl','fs_l']]){const k=i==='ws'?'dobor':'sezon_'+i,c=i==='wl'?'checked':'value',v=localStorage.getItem(k)??(o?localStorage.getItem('film_'+o):null);if(v!==null)$(i)[c]=i==='wl'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wantQ=null;prefs();table();wtable();otable();if(ob.shows.some(s=>s.auto))api('obserwowane',{prefs:aprefs()}).catch(ERR)}}
 prefs();document.addEventListener('pointerdown',e=>{for(const d of document.querySelectorAll('details[open]'))if(!d.contains(e.target))d.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of document.querySelectorAll('details[open]')){d.open=false;d.firstElementChild.focus()}});
 // ---------- watchlista z Letterboxd ----------
 const CAM=/\b(hd|hq)?cam(rip)?\b|telesync|telecine|\bhd-?t[sc]\b|\bts-?rip\b/i,CAM2=/\bTS\b/,BOX=/\b(collection|kolekcja|trilog\w*|antholog\w*|duolog\w*|quadrilog\w*|saga|pack)\b/i;
@@ -3820,17 +3940,26 @@ const oinfo=o=>({id:o.sid,kind:'series',title:o.name,year:o.year,season:o.season
 const opick=o=>{let b=null,top=-1;for(const s of fits(o,osrc[o.id]?.l||[])){const r=rate(s,hours(o),$('ws').value);if(r>top){top=r;b=s}}return b};
 const obLabel=(m,b)=>{const on=follows(m.id);b.textContent=on?'✓ Obserwujesz':'Obserwuj';b.title=on?'Kliknij, aby przestać obserwować':'Pokażę nowe odcinki, gdy tylko wyjdą';b.setAttribute('aria-pressed',on)};
 function obBtn(m,b=el('button',{type:'button'})){obLabel(m,b);b.onclick=guard(async()=>{b.disabled=true;try{await ofollow(m,!follows(m.id))}finally{b.disabled=false}obLabel(m,b)});return b}
-const followBtn=()=>{if(cur?.kind==='series'&&!cur.ep)obBtn(cur,$('tfo'))};
+// autopobieranie dziala na serwerze, wiec dostaje wybory z „Doboru”, ktore zna tylko strona
+const autoOn=id=>!!ob.shows.find(s=>s.id===id)?.auto,aprefs=()=>({style:$('ws').value,max:$('wq').value,seeds:+$('wm').value,polish:$('wl').checked});
+async function oauto(m,on){oset(await api('obserwowane',{id:m.id,on:true,auto:on,prefs:aprefs(),name:m.name,year:m.year,poster:m.poster}));const l=ob.items.filter(o=>o.sid===m.id&&!o.state),old=l.filter(o=>!o.auto).length;
+ if(l.some(o=>o.auto))setTimeout(()=>oload().catch(()=>{}),1e4);
+ msg(on?`Nowe odcinki „${m.name}” pobiorą się same${st.sub_ready?', razem z napisami':''}.`+(old?` Starsze (${old}) dalej czekają na kliknięcie.`:''):`„${m.name}” nie pobiera się już samo. Nowe odcinki poczekają na kliknięcie.`)}
+const auLabel=(m,b)=>{const on=autoOn(m.id);b.textContent=on?'✓ Nowe pobierają się same':'Pobieraj nowe same';b.title=on?'Kliknij, aby nowe odcinki czekały na kliknięcie':'Nowy odcinek pobierze się bez klikania, razem z napisami';b.setAttribute('aria-pressed',on)};
+function auBtn(m,b=el('button',{type:'button'})){auLabel(m,b);b.onclick=guard(async()=>{b.disabled=true;try{await oauto(m,!autoOn(m.id))}finally{b.disabled=false}auLabel(m,b);b.obok?.()});return b}
+// oba przyciski razem, bo jeden zmienia stan drugiego
+function obPair(m,a,f){a=auBtn(m,a);f=obBtn(m,f);const go=f.onclick;f.onclick=async()=>{await go();auLabel(m,a)};a.obok=()=>obLabel(m,f);return[a,f]}
+const followBtn=()=>{if(cur?.kind==='series'&&!cur.ep)obPair(cur,$('tau'),$('tfo'))};
 async function ofollow(m,on){oset(await api('obserwowane',{id:m.id,on,name:m.name,year:m.year,poster:m.poster}));const s=ob.shows.find(s=>s.id===m.id);
  msg(!on?`Nie obserwujesz już „${m.name}”.`:`Obserwujesz „${m.name}”. `+(s?.new?`Do pobrania: ${many(s.new,'odcinek','odcinki','odcinków')}.`:s?.next?`Następny odcinek: ${day(s.next.at)}.`:'Pokażę nowy odcinek, gdy wyjdzie.'))}
 const oload=async refresh=>oset(await api('obserwowane'+(refresh?'?refresh=1':'')));
-function oset(r){ob=r;clearTimeout(oT);if(r.busy)oT=setTimeout(()=>oload().catch(()=>{}),1500);const n=r.items.filter(o=>!o.state).length;$('on').textContent=n||'';osel=new Set([...osel].filter(i=>r.items.some(o=>o.id===i&&!o.state)));
- $('or').disabled=r.busy;$('or').hidden=!r.shows.length;$('om').className=r.error?'err s':'dim s';$('om').textContent=r.busy?'Sprawdzam, czy wyszły nowe odcinki…':r.error||(!r.shows.length?'Znajdź serial i kliknij „Obserwuj”, a pokażę tu każdy nowy odcinek. Nic nie pobierze się samo.':r.items.length?'Nic nie pobiera się samo.':'Nie ma nowych odcinków.');
+function oset(r){ob=r;clearTimeout(oT);if(r.busy)oT=setTimeout(()=>oload().catch(()=>{}),1500);const n=r.items.filter(o=>!o.state&&!o.auto).length;$('on').textContent=n||'';osel=new Set([...osel].filter(i=>r.items.some(o=>o.id===i&&!o.state)));
+ $('or').disabled=r.busy;$('or').hidden=!r.shows.length;$('om').className=r.error?'err s':'dim s';$('om').textContent=r.busy?'Sprawdzam, czy wyszły nowe odcinki…':r.error||(!r.shows.length?'Znajdź serial i kliknij „Obserwuj”, a pokażę tu każdy nowy odcinek. Sam pobierze się tylko tam, gdzie to włączysz.':r.items.length?r.shows.some(s=>s.auto)?'Same pobierają się tylko seriale z włączonym autopobieraniem. Reszta czeka na kliknięcie.':'Odcinki czekają na kliknięcie. Autopobieranie włączysz przy serialu niżej.':'Nie ma nowych odcinków.');
  if(!$('ogo').go&&st.addons)target($('ogo'),'series_dir',ogo,()=>{},true);otable();oshows();followBtn();ofind()}
 function otable(){const v=ob.items.slice(0,omax),picks=ob.items.filter(o=>osel.has(o.id)).map(opick).filter(Boolean),focus=document.activeElement?.id;$('ow').hidden=!v.length;
- $('ot').replaceChildren(...v.map(o=>{const s=o.state?null:opick(o),got=osrc[o.id]?.l,c=el('input',{type:'checkbox',id:'o_'+o.id,checked:osel.has(o.id),disabled:!s,onchange:()=>{c.checked?osel.add(o.id):osel.delete(o.id);otable()}}),
+ $('ot').replaceChildren(...v.map(o=>{const s=o.state?null:opick(o),got=osrc[o.id]?.l,au=o.auto&&!o.state,c=el('input',{type:'checkbox',id:'o_'+o.id,checked:osel.has(o.id),disabled:!s,onchange:()=>{c.checked?osel.add(o.id):osel.delete(o.id);otable()}}),
  why=o.state?'w kolejce pobierania':s?s.addon+(s.ready||!s.note?'':' · '+s.note):obusy.has(o.id)?'szukam…':!got?!st.addons||st.addons.length?'':'dodaj najpierw dodatek ze źródłami':got.length?unfit(got):'jeszcze nie ma źródeł';
- return el('tr',{className:osel.has(o.id)?'on':''},el('td',{},el('label',{},c,...(/^https?:/.test(o.poster)?[el('img',{src:o.poster,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[]),el('span',{},el('b',{textContent:o.name}),` S${o.season}E${o.episode}`,el('span',{className:'dim s',style:'display:block',textContent:o.title+', '+day(o.at)})))),
+ return el('tr',{className:osel.has(o.id)?'on':''},el('td',{},el('label',{},c,...(/^https?:/.test(o.poster)?[el('img',{src:o.poster,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[]),el('span',{},el('b',{textContent:o.name}),` S${o.season}E${o.episode}`,el('span',{className:'dim s',style:'display:block',textContent:o.title+', '+day(o.at)}),...(au?[el('span',{className:'s own',style:'display:block',textContent:'Pobierze się samo'+(o.why?': '+o.why:'')})]:[])))),
  ...[s?s.quality||'nieznana':'',s?(s.bytes?sz(s.bytes):'?'):'',s?seedTxt(s):''].map((x,i)=>el('td',{className:'n'+(i?' m2':''),textContent:x})),el('td',{className:'hide',textContent:s?s.audio||'nie podano':''}),el('td',{className:'m2'+(s?'':' dim'),textContent:why}),
  el('td',{},...(s?[el('button',{className:'main',textContent:'Pobierz',onclick:guard(()=>oget([o]))}),' ']:[]),...(o.state?[]:[el('button',{textContent:s?'Zmień':'Źródła',onclick:guard(()=>pickEp(o))}),' ',el('button',{className:'bare',textContent:'Pomiń',title:'Nie pokazuj więcej tego odcinka',onclick:guard(async()=>oset(await api('obserwowane',{id:o.sid,skip:[[o.season,o.episode]]})))})])))}));
  $('omore').hidden=ob.items.length<=omax;$('omore').textContent=`Pokaż więcej (${ob.items.length-omax})`;
@@ -3838,7 +3967,7 @@ function otable(){const v=ob.items.slice(0,omax),picks=ob.items.filter(o=>osel.h
  $('ogo').hidden=!picks.length;$('ogo').say?.(picks);b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;if(focus?.startsWith('o_'))$(focus)?.focus()}
 function oshows(){const lib=shelf.filter(m=>m.kind==='series'&&m.id&&!follows(m.id)).slice(0,8);
  $('osh').replaceChildren(...(ob.shows.length?[el('h2',{textContent:'Obserwujesz'}),el('table',{},el('tbody',{},...ob.shows.map(s=>el('tr',{},el('td',{style:'width:36%'},el('label',{style:'cursor:default'},...(/^https?:/.test(s.poster)?[el('img',{src:s.poster,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[]),el('span',{textContent:yr(s)}))),
-  el('td',{className:'dim',textContent:s.next?`S${s.next.season}E${s.next.episode} wychodzi ${day(s.next.at)}`:'Data następnego odcinka nie jest znana'}),
+  el('td',{},el('div',{className:'row',style:'gap:6px 24px'},el('span',{className:'dim',style:'flex:0 1 270px',textContent:s.next?`S${s.next.season}E${s.next.episode} wychodzi ${day(s.next.at)}`:'Data następnego odcinka nie jest znana'}),el('label',{},el('input',{type:'checkbox',checked:s.auto,ariaLabel:`Pobieraj automatycznie nowe odcinki: ${s.name}`,onchange:guard(async e=>{const b=e.target;try{await oauto(s,b.checked)}catch(x){b.checked=s.auto;throw x}})}),'Pobieraj automatycznie'))),
   el('td',{},el('button',{type:'button',textContent:'Odcinki',onclick:guard(()=>pick('series',s))}),' ',el('button',{type:'button',className:'bare',textContent:'Nie obserwuj',onclick:guard(()=>ofollow(s,false))}))))))]:
   lib.length?[el('h2',{textContent:'Masz w bibliotece'}),...lib.map(m=>el('div',{className:'row'},el('span',{style:'flex:0 1 320px',textContent:yr(m)}),obBtn(m)))]:[]))}
 async function ofind(){if(!inOb()||!st.addons?.length)return;const n=orun,old=Date.now()-36e5,todo=ob.items.slice(0,omax).filter(o=>!o.state&&!obusy.has(o.id)&&!(osrc[o.id]?.t>old));if(!todo.length)return;todo.forEach(o=>obusy.add(o.id));otable();
@@ -4023,7 +4152,7 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
   res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',style:'height:auto;min-height:40px;white-space:normal',textContent:yr(x),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},base,q,el('button',{className:'main',textContent:'Szukaj'})),res,
   el('div',{className:'row'},...(m.id?[el('button',{type:'button',textContent:'Usuń dopasowanie',onclick:set('')})]:[]),el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}))));D.showModal();q.focus()};
  box.replaceChildren(el('div',{className:'row'},el('button',{type:'button',textContent:'Wróć',onclick:()=>location.hash='#biblioteka'}),el('h1',{style:'overflow-wrap:anywhere;flex:0 1 auto',textContent:m.name}),el('span',{className:'dim s',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(', ')}),
-  el('span',{className:'gap'}),...(ser&&m.id?[obBtn(m)]:[]),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
+  el('span',{className:'gap'}),...(ser&&m.id?obPair(m):[]),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
 //ODTWARZACZ
 //REKOMENDACJE
 //KONTROLA
@@ -4143,8 +4272,7 @@ def main():
     threading.Thread(target=watch_progress, daemon=True).start()
     threading.Thread(target=watch_watched, daemon=True).start()
     threading.Thread(target=watch_batches, daemon=True).start()
-    if powiadomienia.DOSTEPNE:
-        threading.Thread(target=watch_episodes, daemon=True).start()
+    threading.Thread(target=watch_episodes, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:

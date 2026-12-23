@@ -6,7 +6,7 @@ z odtwarzacza otwiera we własnym oknie, bo wbudowanych nie da się obsłużyć 
 """
 
 CSS = r"""
-#tvm{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;background:#0b0a11;overflow:hidden;font-size:18px}body.tv #up,body.tv #od .dom,body.tv #odtv details,body.tv #odw{display:none}body.tv #odb select{max-width:165px}body.tv.pad,body.tv.pad *{cursor:none!important}
+#tvm{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;background:#0b0a11;overflow:hidden;font-size:18px}body.tv #up,body.tv #od .dom,body.tv #odtv details,body.tv #odw{display:none}body.tv.pad,body.tv.pad *{cursor:none!important}
 #tvbg{position:absolute;inset:0 0 auto auto;width:72%;height:78%;object-fit:cover;object-position:center 20%;opacity:0;transition:opacity .35s;mask-image:linear-gradient(90deg,#0000,#000 55%),linear-gradient(#000 45%,#0000);mask-composite:intersect}#tvbg.on{opacity:.55}
 #tvm>:not(#tvbg){position:relative}#tvh{display:flex;align-items:center;gap:12px;padding:26px 60px 0}#tvh .logo{padding:0;font-size:19px}#tvh button{background:#ffffff1a}#tvh time{font-size:22px;font-weight:600;margin-left:10px;font-variant-numeric:tabular-nums}
 #tvi{padding:20px 60px 0;height:264px;flex:none;max-width:1060px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;text-shadow:0 1px 10px #000a}#tvi h1{font-size:44px;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}#tvi p{line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;flex:none}
@@ -14,7 +14,7 @@ CSS = r"""
 #tvr{flex:1;overflow:hidden auto;scrollbar-width:none;padding:14px 0 30px;scroll-padding-top:14px}.tvs{padding-top:8px}.tvs:last-child{min-height:100%}.tvs h2{padding:0 60px;font-size:22px}
 .tvl{display:flex;gap:20px;overflow:auto hidden;padding:18px 60px 14px;scrollbar-width:none}.tc{all:unset;box-sizing:border-box;cursor:pointer;flex:none;width:186px;display:grid;gap:8px;align-content:start;font-size:16px;line-height:1.3;transition:transform .14s}.tc.w{width:322px}.tc .pst,.tc .th{outline:0 solid #fff;border-radius:12px;box-shadow:0 8px 22px #0007}.tc b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tc progress{position:absolute;left:0;right:0;bottom:0;border-radius:0}.tc:disabled{opacity:.45}
 body.tv .tc:focus{outline:none;transform:scale(1.07)}.tc:focus .pst,.tc:focus .th{outline:4px solid #fff}
-body.tv :focus{outline:4px solid #fff;outline-offset:2px}body.tv #tvb_ button:focus,body.tv #tvh button:focus{background:#fff;color:#17141f;outline:none}body.tv #odi .oi:focus,body.tv #odp :focus,body.tv #odtv :focus,body.tv #pk :focus{outline-offset:-1px}
+body.tv :focus{outline:4px solid #fff;outline-offset:2px}body.tv #tvb_ button:focus,body.tv #tvh button:focus{background:#fff;color:#17141f;outline:none}body.tv #odi .oi:focus,body.tv #odp :focus,body.tv #odmn :focus,body.tv #odtv :focus,body.tv #pk :focus{outline-offset:-1px}
 #tvf{display:flex;gap:26px;padding:12px 60px 20px;font-size:16px;color:var(--dim);background:linear-gradient(#0000,#0b0a11 40%)}#tvf span{display:flex;gap:9px;align-items:center}body:not(.pad) #tvf{visibility:hidden}
 .pb{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:var(--fg);color:#17141f;font-size:13px;font-weight:700;line-height:1;white-space:nowrap}
 body.tv.pad #odc button:first-of-type::after{content:var(--px);display:inline-block;margin-left:9px;min-width:22px;padding:0 6px;border-radius:11px;background:#fff;color:#17141f;font-size:12px;font-weight:700;line-height:22px;text-align:center}
@@ -95,7 +95,7 @@ const text=e=>e.id||e.textContent.slice(0,80)+(e.dataset.k||'')+(e.closest('.tvs
 function focus(e){if(!e)return false;e.focus({preventScroll:true});const s=e.closest('.tvs');if(s){const x=e.parentNode,a=x.getBoundingClientRect(),b=e.getBoundingClientRect(),z=a.width/x.clientWidth;s.scrollIntoView({block:'start',behavior:'smooth'});if(b.left<a.left+50*z||b.right>a.right-50*z)x.scrollTo({left:e.offsetLeft-x.offsetLeft-(x.clientWidth-e.offsetWidth)/2,behavior:'smooth'})}else e.scrollIntoView({block:'nearest',inline:'nearest'});
  last={t:text(e),i:cands(scope()).indexOf(e)};mem.set(where(),last);return true}
 const same=(l,m)=>m&&l.filter(e=>text(e)===m.t).sort((a,b)=>Math.abs(l.indexOf(a)-m.i)-Math.abs(l.indexOf(b)-m.i))[0];
-const FIRST={pk:['[aria-current]','button'],odi:['.oi[aria-current]','.oi'],odtv:['#odtl button'],odp:['input'],tvm:['#tvb_ .main','.tc']};
+const FIRST={pk:['[aria-current]','button'],odi:['.oi[aria-current]','.oi'],odtv:['#odtl button'],odp:['input'],odmn:['[aria-checked=true]'],tvm:['#tvb_ .main','.tc']};
 function land(any){const s=scope(),l=cands(s);if(s.id==='od')return true;if(focus(same(l,mem.get(where()))))return true;for(const q of FIRST[s.id]||['button']){const e=l.find(e=>e.matches(q));if(e)return focus(e)}if(any)focus(l[0]);return false}
 // ekrany doczytuja sie i przerysowuja same, wiec podswietlony element potrafi zniknac albo dopiero sie pojawic
 function keep(){if(!TV())return;const k=where(),a=document.activeElement;if(k!==key){key=k;last=null;landT=performance.now();soft=true}if(scope().id==='od'){soft=false;return}

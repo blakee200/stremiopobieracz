@@ -1,6 +1,6 @@
-"""Obejrzane anime: co widziano w Jellyfinie i Stremio, zapisuje się na AniList.
+"""Obejrzane anime: co widziano w Jellyfinie, Stremio i Kinomacie, zapisuje się na AniList. Jest tu też zapis do Stremio.
 
-Zapis idzie tylko w jedną stronę i tylko w górę: postęp nigdy nie maleje, a ukończonych i oglądanych od nowa wpisów nie ruszamy.
+Zapis na AniList idzie tylko w górę: postęp nigdy nie maleje, a ukończonych i oglądanych od nowa wpisów nie ruszamy.
 """
 import base64
 import json
@@ -70,16 +70,22 @@ def zaloguj_stremio(email, haslo):
     return str(d["authKey"])
 
 
+def w_kolejnosci(lista):
+    """Odcinki tak, jak układa je Stremio w swoim zapisie."""
+    return sorted(lista, key=lambda o: (o["season"], o["episode"], o["released"]))
+
+
 def obejrzane_wideo(pole, kolejnosc):
-    """Rozpakowuje zapis Stremio „{ostatnie wideo}:{jego pozycja}:{bity}”. kolejnosc = numery wideo tak, jak układa je Stremio."""
+    """Rozpakowuje zapis Stremio „{ostatnie obejrzane wideo}:{jego pozycja}:{bity}”. kolejnosc = numery wideo tak, jak układa je Stremio.
+    -> lista numerów albo None, gdy zapisu nie da się odczytać"""
     try:
         kotwica, dlugosc, bity = str(pole).rsplit(":", 2)
         przesuniecie = int(dlugosc) - 1 - kolejnosc.index(kotwica)
         bajty = zlib.decompress(base64.b64decode(bity))
     except (ValueError, zlib.error):
-        return []
+        return None
     if przesuniecie < 0:        # lista odcinków się zmieniła i nie wiadomo, które bity są czyje
-        return []
+        return None
     return [v for i, v in enumerate(kolejnosc)
             if (i + przesuniecie) // 8 < len(bajty) and bajty[(i + przesuniecie) // 8] >> (i + przesuniecie) % 8 & 1]
 
@@ -88,9 +94,9 @@ def obejrzane_odcinki(vid, pole, odcinki):
     """-> {(sezon, odcinek)}. Gdy katalog nie zna serialu, zostaje chociaż ostatni obejrzany odcinek."""
     if not pole:
         return set()
-    lista = sorted(z_katalogu(vid, odcinki), key=lambda o: (o["season"], o["episode"], o["released"]))
+    lista = w_kolejnosci(z_katalogu(vid, odcinki))
     if lista:
-        sa = set(obejrzane_wideo(pole, [o["id"] for o in lista]))
+        sa = set(obejrzane_wideo(pole, [o["id"] for o in lista]) or [])
         return {(int(o["season"]), int(o["episode"])) for o in lista if o["id"] in sa}
     ostatni = re.match(r".+?:(\d+):(\d+):\d+:[^:]*$", str(pole))
     return {(int(ostatni[1]), int(ostatni[2]))} if ostatni else set()
@@ -110,6 +116,61 @@ def ze_stremio(klucz, odcinki):
         elif stan.get("watched"):
             wynik += [("series", vid, s, e) for s, e in obejrzane_odcinki(vid, stan["watched"], odcinki)]
     return wynik
+
+
+def spakuj_wideo(obejrzane, kolejnosc):
+    """Odwrotność obejrzane_wideo"""
+    bity, ostatni = bytearray((len(kolejnosc) + 7) // 8), 0
+    for i, v in enumerate(kolejnosc):
+        if v in obejrzane:
+            bity[i // 8] |= 1 << i % 8
+            ostatni = i
+    return f"{kolejnosc[ostatni]}:{ostatni + 1}:{base64.b64encode(zlib.compress(bytes(bity))).decode()}"
+
+
+def iso(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
+
+
+def zapisz_stremio(klucz, w, odcinki):
+    """Oznacza film albo odcinek jako obejrzany w Stremio. w = {"kind", "id", "name", "season", "episode", "at"}, odcinki(numer) -> lista
+    z katalogu Stremio. Zmieniamy tylko świeżo odczytany wpis, a resztę jego pól odsyłamy bez zmian. -> czy coś zapisano"""
+    vid, serial = w["id"], w["kind"] == "series"
+    if not re.fullmatch(r"tt\d+", vid):     # tytuły spoza Cinemeta mają w Stremio różne numery, zależnie od dodatku
+        return False
+    lista = w_kolejnosci(odcinki(vid)) if serial else []
+    teraz = next((i for i, o in enumerate(lista) if (o["season"], o["episode"]) == (w["season"], w["episode"])), None)
+    if serial and not lista:
+        raise BladAnime("Katalog Stremio nie odpowiada. Spróbuję później.")
+    if serial and teraz is None:
+        return False
+    x = next((x for x in stremio("datastoreGet", authKey=klucz, collection="libraryItem", ids=[vid], all=False) if x.get("_id") == vid), None)
+    if not x:       # tak samo zapisuje Stremio, gdy ogląda się coś spoza biblioteki: jest w historii, a do biblioteki nie trafia
+        x = {"_id": vid, "name": w["name"], "type": w["kind"], "poster": f"https://images.metahub.space/poster/small/{vid}/img", "posterShape": "poster",
+             "removed": True, "temp": True, "_ctime": iso(time.time()),
+             "state": {"lastWatched": None, "timeWatched": 0, "timeOffset": 0, "overallTimeWatched": 0, "timesWatched": 0, "flaggedWatched": 0,
+                       "duration": 0, "video_id": None, "watched": None, "noNotif": False},
+             "behaviorHints": {"defaultVideoId": None if serial else vid, "featuredVideoId": None, "hasScheduledVideos": serial}}
+    s = x["state"] = dict(x.get("state") or {})
+    if serial:
+        kolejnosc = [o["id"] for o in lista]
+        juz = obejrzane_wideo(s["watched"], kolejnosc) if s.get("watched") else []
+        if juz is None or kolejnosc[teraz] in juz:      # nieczytelnej historii nie nadpisujemy, żeby jej nie skasować
+            return False
+        s["watched"] = spakuj_wideo({*juz, kolejnosc[teraz]}, kolejnosc)
+        if s.get("video_id") == kolejnosc[teraz]:       # „Kontynuuj oglądanie” przechodzi na następny odcinek
+            nast = next((o for o in lista[teraz + 1:] if w["season"] and o["released"] and o["released"] <= time.strftime("%Y-%m-%d")), None)
+            s.update(timeOffset=1 if nast else 0, timeWatched=0, flaggedWatched=0, overallTimeWatched=(s.get("overallTimeWatched") or 0) + (s.get("timeWatched") or 0))
+            if nast:
+                s["video_id"] = nast["id"]
+    else:
+        if s.get("timesWatched") or s.get("flaggedWatched"):
+            return False
+        s.update(timesWatched=1, timeOffset=0)
+    s["lastWatched"] = max(str(s.get("lastWatched") or ""), iso(w["at"]))
+    x["_mtime"] = iso(time.time())
+    stremio("datastorePut", authKey=klucz, collection="libraryItem", changes=[x])
+    return True
 
 
 def z_katalogu(vid, odcinki):
@@ -233,14 +294,14 @@ def zapisz_anilist(token, m, odcinek, status):
         raise BladAnime("AniList nie zapisał odcinka. Spróbuję później.")
 
 
-def plan(konto, postepy, stan):
-    """Co trzeba dopisać. -> [{"id", "title", "from", "to", "status", "key"}]"""
+def plan(konto, postepy, stan, swieze=False):
+    """Co trzeba dopisać. swieze = obejrzane przed chwilą, więc liczy się nawet po ręcznym cofnięciu postępu. -> [{"id", "title", "from", "to", "status", "key"}]"""
     out = []
     for n, odcinek in postepy.items():
         m = WPISY[n][1]
         status, jest = stan.get(n, ("", 0))
         klucz = f"anilist:{konto}:{n}"
-        if status in ("COMPLETED", "REPEATING") or odcinek <= max(jest, ZAPISANE.get(klucz, 0)):
+        if status in ("COMPLETED", "REPEATING") or odcinek <= max(jest, 0 if swieze else ZAPISANE.get(klucz, 0)):
             continue
         koniec = m.get("episodes") and odcinek >= m["episodes"]
         t = m.get("title") or {}

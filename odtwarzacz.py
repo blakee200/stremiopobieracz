@@ -31,6 +31,9 @@ HDR = {"smpte2084", "arib-std-b67"}
 JAKOSCI = {1080: (1920, 5000, 160), 720: (1280, 2500, 128), 480: (854, 1200, 96), 360: (640, 600, 96)}
 
 
+po_obejrzeniu = lambda sciezka: None       # aplikacja podstawia tu zapis na połączonych kontach
+
+
 class BladOdtwarzacza(Exception):
     """Komunikat dla użytkownika."""
 
@@ -346,6 +349,8 @@ def zapisz_pozycje(sciezka, pos, dur, koniec=False):
         DANE["pozycje"][sciezka] = {"pos": 0 if koniec else round(pos, 1), "dur": round(dur, 1), "at": time.time(), "done": koniec or stara.get("done", False),
                                     "end": koniec}
         zapisz()
+    if koniec and not stara.get("end"):
+        po_obejrzeniu(sciezka)
 
 
 def przenies(stara, nowa):

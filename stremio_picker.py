@@ -40,6 +40,7 @@ import kontrola
 import kontrola_strona
 import kanon
 import napisy
+import obejrzane
 import obserwowane
 import odtwarzacz
 import odtwarzacz_strona
@@ -508,6 +509,7 @@ def cleanup(body=None):
                 cfg["jellyfin"]["konto"] = str(body["user"])
                 save_config(cfg)
         historia.zapomnij()
+        obejrzane.ponow()
     data = load_config()["jellyfin"]
     out = {"linked": bool(data.get("url")), "users": [], "user": "", "items": [], "kept": 0, "error": ""}
     if not out["linked"]:
@@ -1007,12 +1009,74 @@ def watch_progress():
         time.sleep(min(30, SYNC_EVERY))
 
 
+# ---------- obejrzane w odtwarzaczu (obejrzane.py) ----------
+obejrzane.otworz(CONFIG.with_name("obejrzane.json"))
+
+
+def watched_targets(cfg):
+    """-> {serwis: funkcja, ktora zapisuje tam jedna pozycje}. Tylko polaczone konta."""
+    acc, data, out = cfg["postep"], cfg["jellyfin"], {}
+    if not acc.get("z_kinomatu", True):
+        return out
+    if acc.get("anilist_token"):
+        out["AniList"] = lambda x: watched_anilist(acc, x)
+    if data.get("url"):
+        out["Jellyfin"] = lambda x: jellyfin.zaznacz(data, jellyfin_user(data), {**x, "title": x["name"], "miejsca": [(x["season"], x["episode"]), x["file"]]})
+    if acc.get("stremio_klucz"):
+        out["Stremio"] = lambda x: postep.zapisz_stremio(acc["stremio_klucz"], x, own_episodes)
+    return out
+
+
+def watched_anilist(acc, x):
+    if not x["id"] or not (x["id"].startswith("kitsu:") or any(v[0] == x["id"] for v in anime.mapa().values())):
+        return False
+    if x["kind"] == "series" and not postep.z_katalogu(x["id"], episodes):
+        raise AppError("Katalog odcinków nie odpowiada. Spróbuję później.")
+    with SYNC_LOCK:
+        marks = postep.na_postep([(x["kind"], x["id"], x["season"], x["episode"])], episodes)
+        todo = postep.plan(acc["anilist_nazwa"], marks, postep.stan_anilist(acc["anilist_token"]), swieze=True) if marks else []
+        for t in todo:
+            postep.zapisz_anilist(acc["anilist_token"], postep.WPISY[t["id"]][1], t["to"], t["status"])
+            postep.zapamietaj(t["key"], max(t["to"], postep.ZAPISANE.get(t["key"], 0)))
+            ANIME["time"] = 0.0
+            time.sleep(postep.PRZERWA)
+    return bool(todo)
+
+
+def watched_here(path):
+    """Odtwarzacz (takze ten na telewizorze) doszedl do konca. Sam zapis dzieje sie w tle."""
+    try:
+        name, targets = odtwarzacz.nazwa(path), watched_targets(load_config())
+        with biblioteka.LOCK:
+            w = dict(biblioteka.DANE["pliki"].get(path) or {})
+        if name and w:
+            obejrzane.dodaj({**{k: name[k] for k in ("path", "kind", "id", "name", "season", "episode")}, "year": w["year"],
+                             "file": (w["season"], w["episode"])}, list(targets))
+    except Exception as e:      # ogladania nie moze to zatrzymac
+        print("Obejrzane:", explain(e))
+
+
+odtwarzacz.po_obejrzeniu = watched_here
+
+
+def watch_watched():
+    while not UPDATE["restart"]:
+        obejrzane.RUCH.wait(30)
+        obejrzane.RUCH.clear()
+        try:
+            if obejrzane.DANE["kolejka"] and obejrzane.przetworz(watched_targets(load_config()), explain):
+                historia.STAN["czas"] = 0.0     # „Historia” ma to pokazac przy nastepnym wejsciu
+        except Exception as e:
+            print("Obejrzane:", explain(e))
+
+
 def sync_state():
     cfg = load_config()
     acc = cfg["postep"]
     return {"anilist": acc.get("anilist_nazwa", ""), "stremio": acc.get("stremio_nazwa", ""),
             "jellyfin": bool(cfg["jellyfin"].get("url")),
             "on": bool(acc.get("wlaczone")), "ready": sync_ready(cfg),
+            "here": {"on": bool(acc.get("z_kinomatu", True)), "where": list(watched_targets(cfg)), **obejrzane.stan()},
             "busy": SYNC["busy"], "last": SYNC["last"], "error": SYNC["error"],
             "wrote": [{k: x[k] for k in ("title", "from", "to")} for x in SYNC["wrote"]]}
 
@@ -1051,8 +1115,13 @@ def sync_action(body):
             sync_account({"wlaczone": do == "on"})
             if do == "on":
                 threading.Thread(target=sync_run, daemon=True).start()
+        elif do == "here":
+            sync_account({"z_kinomatu": bool(body.get("on"))})
+            if not body.get("on"):
+                obejrzane.wyczysc()
         else:
             raise AppError("Nieznana operacja")
+        obejrzane.ponow()
     except (anime.BladAnime, jellyfin.BladJellyfin) as e:
         raise AppError(str(e))
     return sync_state()
@@ -1384,6 +1453,7 @@ def save_jellyfin(body):
         save_config(cfg)
     jellyfin.zapomnij()
     historia.zapomnij()
+    obejrzane.ponow()
     if data and not notes:
         notes = ["Nie widzę folderów biblioteki na tym komputerze. Przy pobieraniu wybierz folder, który przegląda Jellyfin, np. sieciowy."]
     return {"note": " ".join(notes)}
@@ -3387,11 +3457,12 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <form class="stack" id="jf"><h2>Jellyfin</h2><p class="dim s">Pokazuje, co masz już w bibliotece, zapisuje pliki od razu w jej folderach i odświeża ją po każdym pobraniu.</p>
 <label class="fld">Adres serwera<input id="ju" placeholder="http://127.0.0.1:8096" required></label><label class="fld">Klucz API<input id="jk" type="password" autocomplete="off"></label><div class="row"><button class="main">Połącz</button><button type="button" id="jx" hidden>Odłącz</button></div>
 <p class="dim s">Klucz utworzysz w Jellyfin: Kokpit → <a id="jl" target="_blank" rel="noreferrer">Klucze API</a> → plus. Jest zapisywany w postaci zaszyfrowanej. Adres bez zmian działa, gdy Jellyfin jest na tym komputerze.</p></form>
-<div class="stack" id="sy"><h2>Obejrzane</h2><p class="dim s">Historia z Jellyfina i Stremio pokazuje się w Bibliotece. Obejrzane anime może też samo zapisywać się na AniList: aplikacja sprawdza to co kwadrans i nigdy nie cofa postępu.</p>
-<h2>1. Skąd brać obejrzane</h2><p class="s" id="syj"></p><form class="row" id="sysf"><input class="grow" id="syse" type="email" autocomplete="off" aria-label="E-mail do Stremio" placeholder="E-mail do Stremio"><input class="grow" id="sysp" type="password" autocomplete="off" aria-label="Hasło do Stremio" placeholder="Hasło do Stremio"><button class="main">Połącz Stremio</button></form><div class="row" id="sysu" hidden></div><p class="dim s">Hasło służy tylko do zalogowania i nie jest zapisywane. Logowania są przechowywane w postaci zaszyfrowanej.</p>
+<div class="stack" id="sy"><h2>Obejrzane</h2><p class="dim s">Połącz konta, a to, co obejrzysz w Kinomacie, samo oznaczy się tam jako obejrzane. Historia z Jellyfina i Stremio pokazuje się też w Bibliotece.</p>
+<h2>1. Jellyfin i Stremio</h2><p class="s" id="syj"></p><form class="row" id="sysf"><input class="grow" id="syse" type="email" autocomplete="off" aria-label="E-mail do Stremio" placeholder="E-mail do Stremio"><input class="grow" id="sysp" type="password" autocomplete="off" aria-label="Hasło do Stremio" placeholder="Hasło do Stremio"><button class="main">Połącz Stremio</button></form><div class="row" id="sysu" hidden></div><p class="dim s">Hasło służy tylko do zalogowania i nie jest zapisywane. Logowania są przechowywane w postaci zaszyfrowanej.</p>
 <h2>2. Konto AniList, tylko dla anime</h2><form class="stack" id="syaf"><label class="fld">Client ID z AniList<input id="syac" inputmode="numeric" autocomplete="off"></label><p class="dim s">Na <a href="https://anilist.co/settings/developer" target="_blank" rel="noreferrer">anilist.co/settings/developer</a> kliknij „Create New Client”, wpisz dowolną nazwę, a w „Redirect URL”: <b>https://anilist.co/api/v2/oauth/pin</b>. Skopiuj tu „ID”, kliknij „Otwórz logowanie” i wklej kod, który pokaże AniList.</p>
 <div class="row"><button type="button" id="syao">Otwórz logowanie</button><input class="grow" id="syat" type="password" autocomplete="off" aria-label="Kod z AniList" placeholder="Kod z AniList"><button class="main">Połącz AniList</button></div></form><div class="row" id="syau" hidden></div>
-<h2>3. Zapisywanie na AniList</h2><p class="s" id="sym" role="status"></p><div class="row"><button type="button" id="syp">Pokaż, co zostanie zapisane</button><button class="main" type="button" id="syon" hidden>Włącz zapisywanie</button><button type="button" id="syoff" hidden>Wyłącz zapisywanie</button></div><div class="s" id="syl"></div></div>
+<h2>3. Obejrzane w Kinomacie</h2><label class="ln"><input type="checkbox" id="syh"> Zapisuj na połączonych kontach to, co oglądam w Kinomacie</label><p class="s" id="syhm" role="status"></p><div class="s" id="syhl"></div>
+<h2>4. Obejrzane w Jellyfinie i Stremio na AniList</h2><p class="dim s">Dotyczy tylko anime. Aplikacja sprawdza to co kwadrans i nigdy nie cofa postępu.</p><p class="s" id="sym" role="status"></p><div class="row"><button type="button" id="syp">Pokaż, co zostanie zapisane</button><button class="main" type="button" id="syon" hidden>Włącz zapisywanie</button><button type="button" id="syoff" hidden>Wyłącz zapisywanie</button></div><div class="s" id="syl"></div></div>
 <form class="stack" id="of"><h2>Polskie opisy</h2><p class="dim s">Pokazuje w bibliotece opisy filmów i seriali po polsku. Gdy polskiego opisu nie ma, zostaje angielski.</p>
 <label class="fld">Klucz TMDB<input id="ok" type="password" autocomplete="off" required></label><div class="row"><button class="main">Zapisz</button><button type="button" id="ox" hidden>Usuń klucz</button></div>
 <p class="dim s">Klucz jest darmowy. Załóż konto na <a href="https://www.themoviedb.org/signup" target="_blank" rel="noreferrer">themoviedb.org</a>, otwórz <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">Ustawienia → API</a>, poproś o klucz do użytku osobistego i wklej go tutaj. Jest zapisywany w postaci zaszyfrowanej.</p>
@@ -3477,7 +3548,10 @@ const syRow=x=>el('div',{textContent:`${x.title}: ${x.from?'z odcinka '+x.from+'
 function syShow(r){sy=r;$('syst').textContent=r.on?r.error?'coś nie działa':'zapis na AniList włączony':[r.jellyfin&&'Jellyfin',r.stremio&&'Stremio'].filter(Boolean).join(' i ')||'nieustawione';
  for(const[s,f,u]of[['anilist','syaf','syau'],['stremio','sysf','sysu']]){$(f).hidden=!!r[s];$(u).hidden=!r[s];$(u).replaceChildren(el('span',{className:'grow',textContent:`✓ ${SYN[s]}: ${r[s]}`}),el('button',{type:'button',textContent:'Wyloguj',onclick:guard(async()=>syShow(await api('postep',{do:'out',service:s})))}))}
  $('syj').textContent=r.jellyfin?'✓ Jellyfin jest podłączony.':'Jellyfin podłączysz w Ustawieniach, w „Jellyfin”.';$('syp').disabled=!r.ready||r.busy;$('syp').hidden=r.on;$('syon').hidden=r.on||!syShow.seen;$('syoff').hidden=!r.on;
- $('sym').className=r.error?'err s':'s';$('sym').textContent=r.error||(r.on?r.busy?'Sprawdzam i zapisuję…':r.last?'Ostatnio sprawdzono o '+new Date(r.last*1000).toLocaleTimeString('pl',{hour:'2-digit',minute:'2-digit'})+'.':'Włączone.':r.ready?'Najpierw zobacz, co zostanie zapisane, a potem włącz.':'Połącz co najmniej jedno miejsce z każdego kroku.');
+ $('sym').className=r.error?'err s':'s';$('sym').textContent=r.error||(r.on?r.busy?'Sprawdzam i zapisuję…':r.last?'Ostatnio sprawdzono o '+new Date(r.last*1000).toLocaleTimeString('pl',{hour:'2-digit',minute:'2-digit'})+'.':'Włączone.':r.ready?'Najpierw zobacz, co zostanie zapisane, a potem włącz.':'Połącz AniList oraz Jellyfin albo Stremio.');
+ const h=r.here,and=l=>l.length>1?l.slice(0,-1).join(', ')+' i '+l.at(-1):l[0];$('syh').checked=h.on;$('syhm').className=h.error?'err s':'dim s';
+ $('syhm').textContent=!h.on?'Wyłączone. Obejrzane odcinki są oznaczone tylko w Bibliotece.':!h.where.length?'Połącz co najmniej jedno konto.':h.error?`${h.error} W kolejce: ${h.waiting}. Aplikacja sama ponowi próbę.`:`Zapisuję tutaj: ${and(h.where)}.`+(h.waiting?` W kolejce: ${h.waiting}.`:'');
+ $('syhl').replaceChildren(...(h.saved.length?[el('b',{textContent:'Ostatnio zapisane'}),...h.saved.map(x=>el('div',{textContent:`${x.name}${x.kind==='series'?`, sezon ${x.season}, odcinek ${x.episode}`:''}: ${and(x.gdzie)}`}))]:[]));
  if(r.on)$('syl').replaceChildren(...(r.wrote.length?[el('b',{textContent:'Ostatnio zapisane'}),...r.wrote.map(syRow)]:[]));
  clearTimeout(syT);if(location.hash==='#ustawienia/obejrzane')syT=setTimeout(()=>syLoad().catch(()=>{}),r.busy?2000:10000)}
 async function syLoad(){syShow(await api('postep'))}
@@ -3486,6 +3560,7 @@ $('syaf').onsubmit=guard(async e=>{e.preventDefault();syShow(await api('postep',
 $('sysf').onsubmit=guard(async e=>{e.preventDefault();msg('Loguję do Stremio…');syShow(await api('postep',{do:'stremio',email:$('syse').value,password:$('sysp').value}));$('sysp').value='';histLoad().catch(()=>{});msg('Stremio połączone.')});
 $('syp').onclick=guard(async()=>{$('syp').disabled=true;$('syl').textContent='Sprawdzam, co masz obejrzane…';let r;try{r=await api('postep',{do:'preview'})}catch(e){$('syl').textContent='';throw e}finally{$('syp').disabled=false}
  $('syl').replaceChildren(...(r.error?[el('p',{className:'err',textContent:r.error})]:[]),el('b',{textContent:r.items.length?'Po włączeniu zapiszę:':'Wszystko jest już zapisane. Po włączeniu dopiszę kolejne odcinki.'}),...r.items.map(syRow));syShow.seen=true;$('syon').hidden=false});
+$('syh').onchange=guard(async()=>{const on=$('syh').checked;syShow(await api('postep',{do:'here',on}));msg(on?'Zapisywanie obejrzanych włączone.':'Zapisywanie obejrzanych wyłączone.')});
 $('syon').onclick=guard(async()=>{syShow(await api('postep',{do:'on'}));msg('Zapisywanie włączone.')});
 $('syoff').onclick=guard(async()=>{syShow.seen=false;$('syl').replaceChildren();syShow(await api('postep',{do:'off'}));msg('Zapisywanie wyłączone.')});guard(syLoad)();
 // ---------- dostep zdalny ----------
@@ -4066,6 +4141,7 @@ def main():
     kontrola.wznow()
     threading.Thread(target=watch_updates, daemon=True).start()
     threading.Thread(target=watch_progress, daemon=True).start()
+    threading.Thread(target=watch_watched, daemon=True).start()
     threading.Thread(target=watch_batches, daemon=True).start()
     if powiadomienia.DOSTEPNE:
         threading.Thread(target=watch_episodes, daemon=True).start()

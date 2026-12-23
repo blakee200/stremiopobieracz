@@ -136,14 +136,46 @@ def pasujace(dane, typ, co, **konto):
     return wynik
 
 
+def te_same_sciezki(dane):
+    """Czy serwer widzi pliki pod tymi samymi ścieżkami co ta aplikacja, więc można sprawdzić dysk zamiast mu wierzyć."""
+    klucz = (dane["url"], dane["klucz"], "te same ścieżki")
+    with ZAMEK:
+        kiedy, wynik = WYNIKI.get(klucz, (0, None))
+    if wynik is None or time.monotonic() - kiedy > PAMIEC:
+        miejsca = sum(foldery(dane).values(), [])
+        tutaj = urllib.parse.urlsplit(dane["url"]).hostname in ("127.0.0.1", "localhost", "::1")
+        # E:\... z serwera na tym komputerze to nasza ścieżka także wtedy, gdy dysk jest odłączony
+        wynik = any(os.path.isdir(m) for m in miejsca) or tutaj and any(os.path.splitdrive(m)[0] for m in miejsca)
+        with ZAMEK:
+            WYNIKI[klucz] = (time.monotonic(), wynik)
+    return wynik
+
+
+def ma_plik(dane, x):
+    """Czy plik tej pozycji istnieje. Jellyfin trzyma wpisy po skasowanych plikach, np. nie czyści ich, gdy folder
+    biblioteki jest pusty. Gdy serwer ma inne ścieżki (inny komputer, Docker), zostaje jego słowo."""
+    if x.get("LocationType") == "Virtual":
+        return False
+    return not x.get("Path") or os.path.exists(x["Path"]) or not te_same_sciezki(dane)
+
+
+def pliki_serialu(dane, serial):
+    """Odcinki z biblioteki, które naprawdę mają plik"""
+    return [x for s in pasujace(dane, "series", serial)
+            for x in zapytaj(dane, ParentId=s["Id"], IncludeItemTypes="Episode", IsMissing="false", Fields="Path") if ma_plik(dane, x)]
+
+
+def posiadane(dane, typ, co):
+    """Czy ten film albo choć jeden odcinek serialu jest w bibliotece i na dysku"""
+    return bool(pliki_serialu(dane, co)) if typ == "series" else any(ma_plik(dane, x) for x in pasujace(dane, typ, co))
+
+
 def odcinki(dane, serial):
     """-> {(sezon, odcinek)}, które mają plik"""
     wynik = set()
-    for s in pasujace(dane, "series", serial):
-        for x in zapytaj(dane, ParentId=s["Id"], IncludeItemTypes="Episode", IsMissing="false"):
-            sezon, nr = x.get("ParentIndexNumber"), x.get("IndexNumber")
-            if sezon is None or nr is None or x.get("LocationType") == "Virtual":
-                continue
+    for x in pliki_serialu(dane, serial):
+        sezon, nr = x.get("ParentIndexNumber"), x.get("IndexNumber")
+        if sezon is not None and nr is not None:
             wynik |= {(sezon, n) for n in range(nr, max(nr, x.get("IndexNumberEnd") or nr) + 1)}
     return wynik
 

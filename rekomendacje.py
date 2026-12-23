@@ -282,7 +282,7 @@ def listy():
     with LOCK:
         baza = [t for dzial in kanon.BAZA.values() for t in dzial.values()]
         return {"base": {k: len(v) for k, v in kanon.BAZA.items()},
-                "kanon": [{"name": n, "url": u, "count": sum(k in t["lists"] for t in baza)} for k, (n, u) in kanon.LISTY.items()],
+                "kanon": [{"name": n + (" (4chan)" if k in kanon.CZAN else ""), "url": u, "count": sum(k in t["lists"] for t in baza)} for k, (n, u) in kanon.LISTY.items()],
                 "letterboxd": [{"name": n, "count": len(z)} for n, z in DANE["gust"]["listy"].items()],
                 "mine": [{"id": i, "name": x["name"], "count": len(x["films"]), "left": len(x["todo"]), "unknown": x["unknown"]}
                          for i, x in DANE["listy"].items()]}
@@ -290,6 +290,10 @@ def listy():
 
 def z_bazy(vid):
     return next((d[vid] for d in kanon.BAZA.values() if vid in d), None)
+
+
+def z_4chana(vid):
+    return bool(set((z_bazy(vid) or {"lists": {}})["lists"]) & kanon.CZAN)
 
 
 def skad(vid):
@@ -397,16 +401,16 @@ def ocen(filmy, obejrzane):
             lb = (DANE["filmy"].get(f["id"], {}).get("lb") or f.get("lb") or 0) if f["kind"] == "movie" else 0
             g = [smak.get(x, 0) for x in f["genres"]]
             gust = sum(g) / len(g) if g else 0
-            uznanie = set((z_bazy(f["id"]) or {"lists": {}})["lists"])
+            czan, uznanie = z_4chana(f["id"]), set((z_bazy(f["id"]) or {"lists": {}})["lists"]) - kanon.CZAN
             klasyka = "Klasyka" in f["tags"]
             krytycy = 1 if "ss" in uznanie else 0.6 if {"palma", "lew"} & uznanie else 0.3 if uznanie else 0
             punkty = lb * 2 if lb else liczba(f["rating"]) - 0.4 if f["rating"] else 6.5
-            punkty += krytycy + 0.7 * klasyka + 0.9 * (f["id"] in moje) + 1.2 * gust + 0.8 * bool(f.get("wanted"))
+            punkty += krytycy + 0.3 * czan + 0.7 * klasyka + 0.9 * (f["id"] in moje) + 1.2 * gust + 0.8 * bool(f.get("wanted"))
             punkty += any(x["id"] != f["id"] for r in f["director"] for x in znani.get(osoba(r), ()))
             # codziennie trochę inna kolejność, ale w ciągu dnia stała
             punkty += zlib.crc32(f"{time.strftime('%Y-%m-%d')}{f['key']}".encode()) % 1000 / 1000 * 0.8
             show = bool(WIDOWISKA & set(f["genres"])) and "Anime" not in f["genres"] and f["id"] not in kanon.BAZA["anime"]
-            wynik.append({**f, "year": str(f["year"])[:4], "lb": lb, "gust": round(gust, 3), "score": round(punkty, 3), "critics": krytycy, "show": show,
+            wynik.append({**f, "year": str(f["year"])[:4], "lb": lb, "gust": round(gust, 3), "score": round(punkty, 3), "critics": krytycy, "chan": czan, "show": show,
                           "skipped": teraz - DANE["pominiete"].get(f["key"], 0) < 7 * DZIEN})
         return przeplec(wynik)
 

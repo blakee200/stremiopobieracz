@@ -963,14 +963,14 @@ def title_pool(section, source):
     if source != "biblioteka":
         if source != "wszystko":
             out = {}
-        for f in wall if source != "odkrycia" else ():
+        for f in wall if source not in ("odkrycia", "czan") else ():
             if f["state"] != "have" and f["id"] not in seen | local:
                 out[f["id"]] = {"rating": "", **{k: f[k] for k in ("id", "kind", "name", "year", "poster", "state")}, "key": f["id"], "minutes": f["runtime"],
                                 **{k: f[k] for k in ("genres", "director", "lb", "rating", "seasons", "episodes") if k in f}}
         if source != "watchlista":
             busy = {j["info"].get("id") for j in list(JOBS.values()) if j["status"] in ACTIVE}
             for f in rekomendacje.odkrycia(section, is_anime):
-                if f["id"] not in seen | local:
+                if f["id"] not in seen | local and (source != "czan" or rekomendacje.z_4chana(f["id"])):
                     out.setdefault(f["id"], {**f, "state": "busy" if f["id"] in busy else ""})
     films = [{"local": False, "state": "", "path": "", "pos": 0, "lb": 0, **rekomendacje.uzupelnij(f), "wanted": f["id"] in wanted} for f in out.values()]
     for f in films:

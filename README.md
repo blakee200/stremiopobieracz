@@ -87,7 +87,7 @@ Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli 
 
 ## Biblioteka
 
-Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej otworzyć plik w odtwarzaczu, pokazać go w folderze (oba przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku, chyba że włączysz polskie.
+Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej obejrzeć film w przeglądarce („Oglądaj”), otworzyć plik w odtwarzaczu na komputerze, pokazać go w folderze (te przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku, chyba że włączysz polskie.
 
 **Polskie opisy:** załóż darmowe konto na [themoviedb.org](https://www.themoviedb.org/signup), w [Ustawienia → API](https://www.themoviedb.org/settings/api) poproś o klucz do użytku osobistego i wklej go w aplikacji w Ustawieniach, w „Polskie opisy”. Klucz jest zapisywany w postaci zaszyfrowanej. Tytuły i nazwy odcinków zostają bez zmian, a gdy TMDB nie ma polskiego opisu, widać angielski. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
@@ -96,6 +96,20 @@ Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które do
 Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
 
 Pliki na odłączonym dysku zostają w bibliotece.
+
+### Odtwarzacz
+
+„Oglądaj” włącza film albo odcinek w przeglądarce, prosto z pliku na dysku. Działa z MKV, MP4, AVI i innymi, także z dźwiękiem AC3 i DTS, którego przeglądarki nie znają. Obraz idzie bez zmian, a gdy przeglądarka nie zna jego formatu, aplikacja przekodowuje go na bieżąco (kartą graficzną, jeśli to możliwe). Niczego nie zapisuje na dysku i nie zmienia pliku. Potrzebuje ffmpeg: jeśli jeszcze go nie ma, zainstaluje go przy pierwszym filmie, co potrwa kilka minut.
+
+- **Ostatnio oglądane:** lista na górze Biblioteki. Film i odcinek zaczynają się tam, gdzie przerwano, a po skończonym odcinku czeka następny.
+- **Openingi i endingi:** są pomijane same, a „Cofnij” przywraca pominięty fragment. Aplikacja bierze je z rozdziałów zapisanych w pliku, a gdy ich nie ma, porównuje dźwięk z innymi odcinkami sezonu, więc potrzebne są co najmniej dwa pobrane odcinki. Wyniki pojawiają się po kilku-kilkunastu sekundach i są zapamiętywane. Jeśli po endingu jest jeszcze scena albo zapowiedź, zostanie odtworzona. Na pasku te fragmenty są fioletowe.
+- **Następny odcinek** włącza się sam po krótkim odliczaniu, jeśli jest pobrany.
+- **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
+- **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
+- **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Esc wraca.
+- **Ustawienia** w odtwarzaczu: o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka, wysokość i przesunięcie napisów w czasie, prędkość oraz wyłączniki trzech automatów powyżej.
+
+Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje. Obejrzane tutaj odcinki są oznaczone w Bibliotece, ale nie trafiają do Jellyfina, Stremio ani na AniList.
 
 ### Historia oglądania
 

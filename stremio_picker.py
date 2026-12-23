@@ -2678,7 +2678,7 @@ function soon(){thumbs.clear();const nr=e=>e.season*1e5+e.episode,last=Math.max(
  for(const e of eps)e.soon=!e.released&&!e.overview&&e.season>0&&dated&&nr(e)>last}
 // obrazki przezywaja przerysowanie listy, zeby nie migaly; bez kadru z odcinka zostaje plakat serialu, a bez plakatu numer
 const thumbs=new Map;
-function thumb(e){let d=thumbs.get(e.id);if(!d){d=el('div',{className:'th',textContent:e.episode});const l=[e.thumb,cur.poster].filter(u=>/^https?:/.test(u));
+function still(e){let d=thumbs.get(e.id);if(!d){d=el('div',{className:'th',textContent:e.episode});const l=[e.thumb,cur.poster].filter(u=>/^https?:/.test(u));
  if(l.length){const i=el('img',{alt:'',loading:'lazy',onerror:()=>{const u=l.shift();if(u)i.src=u;else i.remove()}});i.src=l.shift();d.append(i)}thumbs.set(e.id,d)}return d}
 // polskie opisy z TMDB; numeracja bywa tam inna niz w Stremio, wiec musi sie zgadzac tez data
 async function polish(){const c=cur,s=sNo,l=season();if(!st.tmdb||l.some(e=>e.pl))return;l.forEach(e=>e.pl=true);let r;try{r=await api(`opisy?season=${s}&id=`+encodeURIComponent(c.id))}catch{return}
@@ -2711,7 +2711,7 @@ function table(){if($('sn').hidden)return;const{es,best,pick}=plan(),got=es.filt
  $('et').replaceChildren(...season().map(e=>{const s=pick.get(e.id),c=el('input',{type:'checkbox',id:'c_'+e.id,checked:sel.has(e.id),onchange:()=>{c.checked?sel.add(e.id):sel.delete(e.id);table()}}),
  why=busy.has(e.id)?'szukam…':s?(own[e.id]===s.id?'Twój wybór · ':model?(same(e)===s?'to samo wydanie · ':'inne wydanie · '):'')+s.addon+(s.ready||!s.note?'':' · '+s.note):sel.has(e.id)&&found[e.id]?(found[e.id].length?'nic nie spełnia warunków':'brak źródeł'):future(e)?'jeszcze nie wyszedł':here.has(e.id)?had(e):'';
  c.setAttribute('aria-label',e.episode+'. '+e.name);const mine=here.has(e.id),off=future(e);
- return el('div',{className:'ep'+(sel.has(e.id)?' on':'')+(off?' off':'')},el('label',{},el('div',{className:'pc'},thumb(e),c,...(mine?[el('span',{className:'bdg',textContent:'✓'})]:[])),
+ return el('div',{className:'ep'+(sel.has(e.id)?' on':'')+(off?' off':'')},el('label',{},el('div',{className:'pc'},still(e),c,...(mine?[el('span',{className:'bdg',textContent:'✓'})]:[])),
   el('div',{className:'tx'},el('b',{textContent:e.episode+'. '+e.name}),el('span',{className:'dim',textContent:[day_(e.released),e.runtime&&e.runtime+' min'].filter(Boolean).join(', ')}),...(e.overview?[el('span',{className:'ds',title:e.overview,textContent:e.overview})]:[]))),
   el('div',{className:'ft'},s?el('span',{},[s.quality||'jakość nieznana',s.bytes?sz(s.bytes):'rozmiar nieznany',s.ready?'gotowy od ręki':'seedy: '+seedTxt(s),s.audio].filter(Boolean).join(', '),el('small',{textContent:why+(mine?' · '+had(e):'')})):el('span',{className:mine&&!sel.has(e.id)?'own':'dim',textContent:(mine&&!sel.has(e.id)?'✓ ':'')+why}),
    el('button',{type:'button',className:'sm',textContent:s?'Zmień':'Źródła',onclick:guard(()=>{epId=e.id;return openDr()})})))}));

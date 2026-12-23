@@ -102,8 +102,9 @@ Pliki na odłączonym dysku zostają w bibliotece.
 „Oglądaj” włącza film albo odcinek w przeglądarce, prosto z pliku na dysku. Działa z MKV, MP4, AVI i innymi, także z dźwiękiem AC3 i DTS, którego przeglądarki nie znają. Obraz idzie bez zmian, a gdy przeglądarka nie zna jego formatu, aplikacja przekodowuje go na bieżąco (kartą graficzną, jeśli to możliwe). Niczego nie zapisuje na dysku i nie zmienia pliku. Potrzebuje ffmpeg: jeśli jeszcze go nie ma, zainstaluje go przy pierwszym filmie, co potrwa kilka minut.
 
 - **Ostatnio oglądane:** lista na górze Biblioteki. Film i odcinek zaczynają się tam, gdzie przerwano, a po skończonym odcinku czeka następny.
-- **Openingi i endingi:** są pomijane same, a „Cofnij” przywraca pominięty fragment. Aplikacja bierze je z rozdziałów zapisanych w pliku, a gdy ich nie ma, porównuje dźwięk z innymi odcinkami sezonu, więc potrzebne są co najmniej dwa pobrane odcinki. Wyniki pojawiają się po kilku-kilkunastu sekundach i są zapamiętywane. Jeśli po endingu jest jeszcze scena albo zapowiedź, zostanie odtworzona.
+- **Openingi i endingi:** są pomijane same, a „Cofnij” przywraca pominięty fragment. Aplikacja bierze je z rozdziałów zapisanych w pliku, a gdy ich nie ma, porównuje dźwięk z innymi odcinkami sezonu, więc potrzebne są co najmniej dwa pobrane odcinki. Wyniki pojawiają się po kilku-kilkunastu sekundach i są zapamiętywane. Jeśli po endingu jest jeszcze scena albo zapowiedź, zostanie odtworzona. Na pasku te fragmenty są fioletowe.
 - **Następny odcinek** włącza się sam po krótkim odliczaniu, jeśli jest pobrany.
+- **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, M wycisza, N włącza następny odcinek, S pomija opening lub ending, Esc wraca.
 - **Ustawienia** w odtwarzaczu: o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka, wysokość i przesunięcie napisów w czasie, prędkość oraz wyłączniki trzech automatów powyżej.
 

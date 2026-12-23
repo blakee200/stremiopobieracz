@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ANILIST = os.environ.get("PICKER_ANILIST", "https://graphql.anilist.co")
+ANIZIP = os.environ.get("PICKER_ANIZIP", "https://api.ani.zip")
 LISTA = os.environ.get("PICKER_ANIME_LISTA", "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json")
 KITSU = re.compile(r"kitsu:\d+")
 SWIEZA = 3 * 86400          # nowe anime dochodzą do listy na bieżąco
@@ -184,6 +185,23 @@ def opis(vid):
     m = pytaj("query($id: Int) { Media(id: $id, type: ANIME) { " + POLA + " airingSchedule(perPage: 50) { nodes { episode airingAt } } } }",
               id=nr).get("Media")
     return na_opis(m) if m else None
+
+
+def szczegoly(vid):
+    """Tytuły, opisy i kadry odcinków, których nie ma AniList: {odcinek: {...}}. To dodatek, więc bez niego zwraca {}."""
+    r = urllib.request.Request(f"{ANIZIP}/mappings?kitsu_id={int(vid[6:])}", headers={"Accept": "application/json", "User-Agent": "StremioPicker"})
+    try:
+        with urllib.request.urlopen(r, timeout=8) as o:
+            lista = json.loads(o.read(10_000_000).decode("utf-8")).get("episodes") or {}
+        out = {}
+        for n, x in lista.items():
+            if n.isdigit():     # odcinki specjalne mają numery typu „S1”
+                tytul = (x.get("title") or {}).get("en")
+                out[int(n)] = {"overview": str(x.get("overview") or "").strip(), "thumb": str(x.get("image") or ""),
+                               **({"name": tytul.replace("`", "'")} if tytul else {})}
+        return out
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
 
 
 # ---------- wyszukiwanie ----------

@@ -50,3 +50,13 @@ def opis(klucz, kind, imdb):
     wyniki = pobierz(klucz, f"/find/{imdb}", external_source="imdb_id", language="pl-PL").get(
         "tv_results" if kind == "series" else "movie_results") or []
     return str(wyniki[0].get("overview") or "").strip() if wyniki else ""
+
+
+def odcinki(klucz, imdb, sezon):
+    """[[numer, data, polski opis]] odcinków sezonu, tylko tych, które mają polski opis."""
+    wyniki = pobierz(klucz, f"/find/{imdb}", external_source="imdb_id").get("tv_results") or []
+    if not wyniki:
+        return []
+    dane = pobierz(klucz, f"/tv/{int(wyniki[0]['id'])}/season/{int(sezon)}", language="pl-PL")
+    return [[o["episode_number"], o["air_date"], o["overview"].strip()] for o in dane.get("episodes") or []
+            if o.get("episode_number") is not None and o.get("air_date") and (o.get("overview") or "").strip()]

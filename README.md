@@ -24,7 +24,7 @@ Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku 
 
 ## Cały sezon albo kilka odcinków naraz
 
-1. Wybierz sezon i zaznacz odcinki albo kliknij „Zaznacz cały sezon” (pomija odcinki, które już są na dysku lub jeszcze nie wyszły).
+1. Wybierz sezon i zaznacz odcinki albo cały sezon jednym polem „Zaznacz cały sezon” nad listą (pomija odcinki, które już są na dysku lub jeszcze nie wyszły). Każdy odcinek ma kadr, datę i krótki opis. Opisy są po angielsku, a z kluczem TMDB z Ustawień po polsku, jeśli TMDB je ma.
 2. Kliknij „Znajdź źródła”. Aplikacja pokaże, jakie jakości są w sezonie, dla ilu odcinków i ile zajmą, a do każdego odcinka dobierze źródło.
 3. Kliknij „Pobierz zaznaczone”. Odcinki pobierają się po kolei, domyślnie 2 naraz.
 
@@ -68,7 +68,7 @@ Na Windowsie dostaniesz też powiadomienie, nawet przy zamkniętej karcie. Przyc
 
 W Ustawieniach, w „Jellyfin”, wpisz adres serwera i klucz API (w Jellyfin: Kokpit → Klucze API → plus). Klucz jest zapisywany w postaci zaszyfrowanej. Potem aplikacja:
 
-- **pokazuje, co już masz:** filmy i seriale w wyszukiwarce, odcinki w tabeli sezonu i filmy z watchlisty. „Zaznacz cały sezon” pomija odcinki z biblioteki, a posiadane filmy są oznaczone na watchliście. Tytuły są porównywane po numerze IMDb, a gdy Jellyfin go nie zna, po tytule i roku.
+- **pokazuje, co już masz:** filmy i seriale w wyszukiwarce, odcinki na liście sezonu i filmy z watchlisty. „Zaznacz cały sezon” pomija odcinki z biblioteki, a posiadane filmy są oznaczone na watchliście. Tytuły są porównywane po numerze IMDb, a gdy Jellyfin go nie zna, po tytule i roku.
 - **zapisuje pliki w folderach biblioteki:** jeśli są widoczne na tym komputerze, ustawiają się same. Nowe odcinki trafiają do folderu, w którym serial już jest.
 - **odświeża bibliotekę po pobraniu:** nowy plik pojawia się po około minucie.
 

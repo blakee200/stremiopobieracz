@@ -34,6 +34,7 @@ import napisy
 import obserwowane
 import powiadomienia
 import skrot
+import tmdb
 
 MAC = sys.platform == "darwin"
 if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
@@ -127,13 +128,15 @@ def keychain_set(name, data):
 
 KEYCHAIN = os.environ.get("PICKER_KEYCHAIN", "stremiopobieracz")
 ENCRYPT = os.name == "nt"
-SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github", "watchlista": "-watchlista", "jellyfin": "-jellyfin"}
+SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github", "watchlista": "-watchlista", "jellyfin": "-jellyfin",
+           "tmdb": "-tmdb"}
 CHAIN = {**SECRETS, "kolejka": "-kolejka"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
 LOST = {"addons": "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie.",
         "napisy": "Nie udało się odszyfrować kluczy do baz napisów. Wpisz je ponownie.",
         "github": "Nie udało się odszyfrować tokenu GitHub. Wpisz go ponownie.",
         "watchlista": "Nie udało się odszyfrować linku do watchlisty. Wklej go ponownie.",
-        "jellyfin": "Nie udało się odszyfrować klucza do Jellyfina. Połącz go ponownie."}
+        "jellyfin": "Nie udało się odszyfrować klucza do Jellyfina. Połącz go ponownie.",
+        "tmdb": "Nie udało się odszyfrować klucza TMDB. Wklej go ponownie."}
 
 
 def read_config(path):
@@ -176,6 +179,7 @@ def load_config():
     cfg.setdefault("napisy", {})        # klucze i loginy do baz napisow
     cfg.setdefault("github", {})        # token do aktualizacji z prywatnego repo
     cfg.setdefault("jellyfin", {})      # adres serwera i klucz API
+    cfg.setdefault("tmdb", {})          # klucz do polskich opisow
     cfg.setdefault("watchlista", {})    # link do dodatku z watchlista Letterboxd
     cfg.setdefault("auto_update", True)
     cfg.setdefault("autostart", True)   # tylko Windows
@@ -215,6 +219,7 @@ def save_config(cfg):
 
 # ---------- biblioteka ----------
 biblioteka.otworz(CONFIG.with_name("biblioteka.json"))
+biblioteka.klucz_tmdb = lambda: load_config()["tmdb"].get("klucz", "")
 
 
 def library_dirs():
@@ -248,6 +253,22 @@ def library_fix(body):
     if not key:
         raise AppError("Tej pozycji nie ma już w bibliotece.")
     return {"key": key}
+
+
+def save_tmdb(body):
+    """Pusty klucz = odlacz. Po zapisaniu polskie opisy pobieraja sie w tle."""
+    key = str(body.get("key") or "").strip()
+    if key:
+        try:
+            tmdb.sprawdz(key)
+        except tmdb.BladTMDB as e:
+            raise AppError(str(e))
+    with LOCK:
+        cfg = load_config()
+        cfg["tmdb"] = {"klucz": key} if key else {}
+        save_config(cfg)
+    biblioteka.odswiez(library_dirs, wymus=True)
+    return {}
 
 
 def show_file(body):
@@ -1853,7 +1874,7 @@ class Handler(BaseHTTPRequestHandler):
                     "sub_mode": cfg["sub_mode"], "sub_src": cfg["sub_src"], "tv_dir": cfg["tv_dir"], "tv_auto": cfg["tv_auto"],
                     "parallel": cfg["parallel"], "info": info, "notify": cfg["notify"] if powiadomienia.DOSTEPNE else None, "background": skrot.W_TLE,
                     "sub_have": [k for k in SUB_FIELDS if cfg["napisy"].get(k)], "sub_ready": subs_ready(cfg),
-                    "jellyfin": cfg["jellyfin"].get("url", "")}
+                    "jellyfin": cfg["jellyfin"].get("url", ""), "tmdb": bool(cfg["tmdb"].get("klucz"))}
         if key == ("POST", "/api/quit"):
             quit_app()
             return {}
@@ -1896,6 +1917,8 @@ class Handler(BaseHTTPRequestHandler):
             return show_file(body)
         if key == ("POST", "/api/library"):
             return in_library(body.get("items") or [])
+        if key == ("POST", "/api/tmdb"):
+            return save_tmdb(body)
         if key == ("POST", "/api/jellyfin"):
             return save_jellyfin(body)
         if key == ("GET", "/api/jobs"):
@@ -2083,7 +2106,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <div class="cols fill"><div><h2>Trwa</h2><div id="jobs"></div></div><div><h2>Zakończone</h2><div id="jobsf"></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
-<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
+<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
 <div class="pan"><div class="stack" id="p_dodatki"><h2>Dodatki</h2><div class="stack" id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
@@ -2097,6 +2120,10 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <form class="stack" id="jf"><h2>Jellyfin</h2><p class="dim s">Pokazuje, co masz już w bibliotece, zapisuje pliki od razu w jej folderach i odświeża ją po każdym pobraniu.</p>
 <label class="fld">Adres serwera<input id="ju" placeholder="http://127.0.0.1:8096" required></label><label class="fld">Klucz API<input id="jk" type="password" autocomplete="off"></label><div class="row"><button class="main">Połącz</button><button type="button" id="jx" hidden>Odłącz</button></div>
 <p class="dim s">Klucz utworzysz w Jellyfin: Kokpit → <a id="jl" target="_blank" rel="noreferrer">Klucze API</a> → plus. Jest zapisywany w postaci zaszyfrowanej. Adres bez zmian działa, gdy Jellyfin jest na tym komputerze.</p></form>
+<form class="stack" id="of"><h2>Polskie opisy</h2><p class="dim s">Pokazuje w bibliotece opisy filmów i seriali po polsku. Gdy polskiego opisu nie ma, zostaje angielski.</p>
+<label class="fld">Klucz TMDB<input id="ok" type="password" autocomplete="off" required></label><div class="row"><button class="main">Zapisz</button><button type="button" id="ox" hidden>Usuń klucz</button></div>
+<p class="dim s">Klucz jest darmowy. Załóż konto na <a href="https://www.themoviedb.org/signup" target="_blank" rel="noreferrer">themoviedb.org</a>, otwórz <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">Ustawienia → API</a>, poproś o klucz do użytku osobistego i wklej go tutaj. Jest zapisywany w postaci zaszyfrowanej.</p>
+<p class="dim s">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></form>
 <form class="stack" id="uf"><h2>Aplikacja i aktualizacje</h2><div class="row"><p class="grow" id="ui"></p><button type="button" id="uc">Sprawdź teraz</button></div>
 <label class="ln"><input type="checkbox" id="ua"> Aktualizuj automatycznie</label><label class="ln" id="asl" hidden><input type="checkbox" id="as"> Uruchamiaj razem z Windowsem</label>
 <label class="ln" id="nol" hidden><input type="checkbox" id="no"> Powiadomienia Windows, gdy film lub sezon jest gotowy albo pobieranie się nie uda</label>
@@ -2123,6 +2150,7 @@ $('msg').onclick=()=>msg();
 const guard=f=>async(...a)=>{try{await f(...a)}catch(e){msg(e.message,1)}};
 async function state(){st=await api('state');if(st.warn)msg(st.warn,1);else if(st.info)msg(st.info);for(const i of['bg','asl','quit'])$(i).hidden=!st.background;$('nol').hidden=st.notify===null;$('no').checked=!!st.notify;$('ac').textContent=st.addons.join(', ')||'brak';$('wp').value=st.parallel;prefs();
  $('nst').textContent=st.sub_ready?'język: '+st.sub_lang+', źródła: '+st.sub_src.length:'nieustawione';$('nl').value=st.sub_lang;sources();$('tst').textContent=st.tv_dir?st.tv_dir+(st.tv_auto?', automatycznie':''):'nieustawiony';$('td').value=st.tv_dir;$('ta').checked=st.tv_auto;$('jst').textContent=st.jellyfin?'połączony':'niepołączony';$('ju').value=st.jellyfin||'http://127.0.0.1:8096';$('jk').placeholder='Klucz API'+(st.jellyfin?': zapisany':'');$('jx').hidden=!st.jellyfin;jlink();
+ $('ost').textContent=st.tmdb?'włączone':'nieustawione';$('ok').placeholder='Klucz API albo token odczytu'+(st.tmdb?': zapisany':'');$('ox').hidden=!st.tmdb;
  $('addons').replaceChildren(...st.addons.map((n,i)=>el('div',{className:'row'},el('span',{className:'grow',textContent:n}),
  el('button',{textContent:'Usuń',onclick:guard(async()=>{await api('addon/remove',{index:i});await state()})}))))}
 const SRC=[['animesub','AnimeSub.info','anime, polskie'],['napiprojekt','NapiProjekt','filmy i seriale, polskie'],
@@ -2154,6 +2182,9 @@ const jlink=()=>{const u=$('ju').value.trim().replace(/\/(web(\/.*)?)?$/,'');$('
 async function jset(b,t){const r=await api('jellyfin',b);$('jk').value='';await state();target($('go'),'series_dir',goSeason,have);if($('wgo').go)target($('wgo'),'movie_dir',wgo,()=>{});if(!$('sn').hidden)await have();if($('ogo').go)target($('ogo'),'series_dir',ogo);await oload();await wload();msg((t+' '+r.note).trim())}
 $('jf').onsubmit=guard(async e=>{e.preventDefault();msg('Łączę z Jellyfinem…');await jset({url:$('ju').value,key:$('jk').value},'Jellyfin połączony.')});
 $('jx').onclick=guard(()=>jset({url:''},'Jellyfin odłączony.'));
+async function tmdbSet(key,t){await api('tmdb',{key});$('ok').value='';await state();msg(t)}
+$('of').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam klucz…');await tmdbSet($('ok').value,'Klucz zapisany. Polskie opisy pobierają się w tle.')});
+$('ox').onclick=guard(()=>tmdbSet('','Klucz usunięty. Opisy będą po angielsku.'));
 // dopisuje „w Jellyfin” przy tym, co jest w bibliotece
 async function owned(k,l){if(!st.jellyfin||!l.length)return new Set;try{return new Set((await api('library',{items:l.map(m=>({key:m.id,kind:k,id:m.id,title:m.name,year:m.year}))})).have)}catch{return new Set}}
 const mark=t=>el('span',{className:'own',textContent:t||'✓ w Jellyfin'});
@@ -2480,7 +2511,7 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
  box.replaceChildren(el('div',{className:'row'},el('button',{type:'button',textContent:'Wróć',onclick:()=>location.hash='#biblioteka'}),el('h1',{style:'overflow-wrap:anywhere;flex:0 1 auto',textContent:m.name}),el('span',{className:'dim s',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(', ')}),
   el('span',{className:'gap'}),...(ser&&m.id?[obBtn(m)]:[]),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
 $('fix').onclose=()=>document.body.append($('msg'));
-const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',aplikacja:'uf'};
+const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',opisy:'of',aplikacja:'uf'};
 function view(){let[v,s]=location.hash.slice(1).split('/');if(!['watchlista','seriale','biblioteka','obejrzane','pobieranie','ustawienia'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v;
  for(const[i,x]of[['vs',!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(v==='obejrzane'?'biblioteka':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');

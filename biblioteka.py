@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import napisy
+import tmdb
 
 CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
 DZIEN = 86400
@@ -35,13 +36,15 @@ STAN = {"plik": None, "czas": 0.0, "trwa": False, "krok": "", "blad": "", "jeszc
 # pobrane: ścieżka -> dokładne dane z pobierania (pewniejsze niż nazwa pliku)
 # numery:  tytuł z nazwy -> numer IMDb albo "" (szukano, brak); reczne = wybór użytkownika
 # opisy:   numer IMDb -> plakat, opis, odcinki
+# polskie: numer IMDb -> polski opis z TMDB albo "" (szukano, brak)
 # zostaw:  ścieżki obejrzanych plików, których użytkownik nie chce usuwać
 DANE = {}
+klucz_tmdb = lambda: ""      # aplikacja podstawia tu odczyt klucza z ustawień; bez klucza opisy są angielskie
 MAM = {}         # spis dla ma(): (numer, sezon, odcinek) -> ścieżki; pusty = trzeba zbudować
 
 
 def puste():
-    return {"pliki": {}, "pobrane": {}, "numery": {}, "opisy": {}, "foldery": [], "zostaw": []}
+    return {"pliki": {}, "pobrane": {}, "numery": {}, "opisy": {}, "polskie": {}, "foldery": [], "zostaw": []}
 
 
 def otworz(plik):
@@ -224,6 +227,40 @@ def pobierz_opis(kind, vid):
             "rating": str(m.get("imdbRating") or ""), "episodes": sorted(odc), "czas": time.time()}
 
 
+def pobierz_polski(tmdb_klucz, kind, vid):
+    tekst = tmdb.opis(tmdb_klucz, kind, vid)
+    with LOCK:
+        DANE["polskie"][vid] = {"tekst": tekst, "czas": time.time()}
+
+
+def uzupelnij_polskie():
+    """Polskie opisy, jeśli jest klucz. -> komunikat o błędzie albo "" """
+    k, bledy = klucz_tmdb(), []
+    if not k:
+        return ""
+
+    def pobierz_jeden(x):
+        if bledy:
+            return
+        try:
+            pobierz_polski(k, *x)
+        except tmdb.BladTMDB as e:
+            bledy.append(str(e))
+
+    with LOCK:
+        teraz, brak = time.time(), {}
+        for w in DANE["pliki"].values():
+            vid = numer(w)
+            p = DANE["polskie"].get(vid)
+            # brakujący opis ktoś może dopisać, więc o niego pytamy częściej
+            if vid and (not p or teraz - p["czas"] > (60 if p["tekst"] else 7) * DZIEN):
+                brak[vid] = (w["kind"], vid)
+    STAN["krok"] = "pobieram polskie opisy"
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(pobierz_jeden, brak.values()))
+    return "Polskie opisy: " + bledy[0] if bledy else ""
+
+
 def uzupelnij_opisy():
     """Szuka brakujących numerów i opisów. Bez internetu biblioteka działa dalej na tym, co ma."""
     bledy = []
@@ -272,7 +309,8 @@ def uzupelnij_opisy():
                     opisy[vid] = (w["kind"], vid)
         STAN["krok"] = "pobieram plakaty i opisy"
         list(ex.map(bezpiecznie(opisz), opisy.values()))
-    STAN["blad"] = "Nie udało się pobrać części plakatów i opisów. Spróbuję ponownie później." if bledy else ""
+    blad = "Nie udało się pobrać części plakatów i opisów. Spróbuję ponownie później." if bledy else ""
+    STAN["blad"] = " ".join(x for x in (blad, uzupelnij_polskie()) if x)
 
 
 # ---------- ścieżki dźwięku i napisów ----------
@@ -433,6 +471,7 @@ def spis():
 
 
 def pozycja(k):
+    polskie = bool(klucz_tmdb())
     with LOCK:
         pliki = grupy().get(k)
         if not pliki:
@@ -444,6 +483,8 @@ def pozycja(k):
                **{x: o.get(x, []) for x in ("genres", "cast", "director")},
                "key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
                "guess": w["title"], "files": [], "missing": []}
+        if polskie:
+            out["description"] = (DANE["polskie"].get(vid) or {}).get("tekst") or out["description"]
         dzis, sa, tytuly = time.strftime("%Y-%m-%d"), set(), {(s, e): n for s, e, n, _ in o.get("episodes", [])}
         for s, x in sorted(pliki, key=lambda p: (p[1]["season"] == 0, p[1]["season"] or 0, p[1]["episode"] or 0, p[0])):
             sa.add((x["season"], x["episode"]))
@@ -473,6 +514,11 @@ def popraw(k, vid):
         if o:
             with LOCK:
                 DANE["opisy"][vid] = o
+    if vid and vid not in DANE["polskie"] and klucz_tmdb():
+        try:
+            pobierz_polski(klucz_tmdb(), kind, vid)
+        except tmdb.BladTMDB:       # zostaje opis angielski, a następny przegląd spróbuje ponownie
+            pass
     zapisz()
     return f"{kind}|{vid}" if vid else klucz(kind, pliki[0][1]["title"], pliki[0][1]["year"])
 

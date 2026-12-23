@@ -132,8 +132,9 @@ def mierz(krok, baza=None):
                 for k in ("znalezione", "pobrane", "bledy"):
                     if m.get(k):
                         b[k] = b.get(k, 0) + m[k]
-            if m.get("drugi"):
-                r["drugi"] = round(r.get("drugi", 0) + s, 2)
+            for k in ("drugi", "trzeci"):
+                if m.get(k):
+                    r[k] = round(r.get(k, 0) + s, 2)
             if m.get("mb"):         # przeczytane z dysku albo zapisane; z tego liczymy szybkość dysku
                 r.setdefault("dysk", {})[krok] = [round(m["mb"]), round(s, 2)]
             if m.get("zawczasu") and "dzwiek" not in r.get("dysk", {}):
@@ -295,12 +296,12 @@ def _napisy(lista, przedtem):
     for r in pelne:
         po_dniach.setdefault(date.fromtimestamp(r["t"]).isoformat(), []).append(r["s"])
     stare, kontrola = [r["s"] for r in przedtem if szukane(r)], [r["s"] for r in lista if r["co"] == "kontrola" and r["wynik"] == "ok"]
-    drugi = [r["drugi"] for r in pelne if r.get("drugi")]
+    drugi, trzeci = ([r[k] for r in pelne if r.get(k)] for k in ("drugi", "trzeci"))
     return {"ile": n, "typowo": _mediana([r["s"] for r in pelne]), "najdluzej": max((r["s"] for r in pelne), default=None),
             "przedtem": _mediana(stare) if min(len(stare), n) >= MALO else None,
             "wyniki": {k: ile for k in WYNIKI if (ile := sum(r["wynik"] == k for r in lista if r["co"] == "pobranie" or r["co"] == "naprawa" and "bazy" in r["kroki"]))}, "etapy": etapy,
             "czekal": _mediana([r["czekal"] for r in pelne if r["co"] == "pobranie"]), "odczyt": _dysk(lista, "dzwiek"), "zapis": _dysk(lista, "wbudowanie"),
-            "zawczasu": sum(bool(r.get("zawczasu")) for r in pelne), "drugi": {"ile": len(drugi), "s": _srednia(drugi)},
+            "zawczasu": sum(bool(r.get("zawczasu")) for r in pelne), "drugi": {"ile": len(drugi), "s": _srednia(drugi)}, "trzeci": {"ile": len(trzeci), "s": _srednia(trzeci)},
             "bazy": sorted(bazy.values(), key=lambda x: (-x["wybrana"], -x["pliki"])), "kontrola": {"ile": len(kontrola), "typowo": _mediana(kontrola)},
             "dni": [{"dzien": d, "s": _mediana(s), "ile": len(s)} for d, s in sorted(po_dniach.items())],
             "ostatnie": [{**{k: r[k] for k in ("t", "co", "nazwa", "s", "wynik", "kroki")}, "bazy": [b for b, x in r["bazy"].items() if x.get("wybrana")]}
@@ -402,6 +403,7 @@ def raport(dni=7):
          f"Pliki: {n['ile']}, typowo {j(n['typowo'], ' s')}, najdłużej {j(n['najdluzej'], ' s')}, poprzednio {j(n['przedtem'], ' s')}, czekanie w kolejce {j(n['czekal'], ' s')}",
          f"Odczyt z dysku {j(n['odczyt'], ' MB/s')}, wbudowanie {j(n['zapis'], ' MB/s')}, dźwięk gotowy zawczasu: {n['zawczasu']}, "
          f"drugi silnik: {n['drugi']['ile']} razy, średnio {j(n['drugi']['s'], ' s')}",
+         f"trzeci silnik (angielskie napisy z pliku): {n['trzeci']['ile']} razy, średnio {j(n['trzeci']['s'], ' s')}",
          "Wyniki: " + (", ".join(f"{WYNIKI[k]} {v}" for k, v in n["wyniki"].items()) or "brak danych"),
          f"Kontrola biblioteki: {n['kontrola']['ile']} plików, typowo {j(n['kontrola']['typowo'], ' s')}"]
     w += [f"- {e['nazwa']}: {e['s']} s ({e['proc']}%)" for e in n["etapy"]] if n["ile"] else []

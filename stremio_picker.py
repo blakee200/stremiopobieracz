@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import aktualizacja
+import anime
 import biblioteka
 import czcionka
 import jellyfin
@@ -214,6 +215,7 @@ def save_config(cfg):
 
 # ---------- biblioteka ----------
 biblioteka.otworz(CONFIG.with_name("biblioteka.json"))
+anime.otworz(CONFIG.with_name("anime.json"))
 
 
 def library_dirs():
@@ -239,7 +241,7 @@ def library_item(key):
 
 def library_fix(body):
     vid = str(body.get("id") or "")
-    if vid and not re.fullmatch(r"tt\d+", vid):
+    if vid and not biblioteka.NUMER.fullmatch(vid):
         raise AppError("Nieprawidłowy identyfikator.")
     key = biblioteka.popraw(str(body.get("key")), vid)
     if not key:
@@ -429,7 +431,26 @@ def search(kind, text):
              "poster": m.get("poster", "")} for m in (data.get("metas") or []) if m.get("id")]
 
 
+def search_anime(text):
+    """Tytul po angielsku, japonsku albo w romaji. Kazdy wynik sam mowi, czy to film, czy serial."""
+    try:
+        return anime.szukaj(text, biblioteka.z_cinemeta)
+    except anime.BladAnime as e:
+        raise AppError(str(e))
+
+
+def anime_episodes(sid):
+    try:
+        d = anime.opis(sid)
+    except anime.BladAnime as e:
+        raise AppError(str(e))
+    return [{"id": f"{sid}:{ep}", "season": s, "episode": ep, "runtime": minutes(d["runtime"]), "released": day, "name": name}
+            for s, ep, name, day in (d or {}).get("episodes", [])]
+
+
 def episodes(sid):
+    if anime.KITSU.fullmatch(sid):
+        return anime_episodes(sid)
     meta = get_json(f"{CINEMETA}/meta/series/{q(sid)}.json").get("meta") or {}
     m = re.search(r"\d+", str(meta.get("runtime") or ""))
     runtime = int(m.group(0)) if m else 0
@@ -1779,7 +1800,7 @@ class Handler(BaseHTTPRequestHandler):
             quit_app()
             return {}
         if key == ("GET", "/api/search"):
-            return search(kind, a["q"])
+            return search_anime(a["q"]) if a.get("kind") == "anime" else search(kind, a["q"])
         if key == ("GET", "/api/episodes"):
             return episodes(a["id"])
         if key == ("GET", "/api/streams"):
@@ -1956,7 +1977,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <div class="gap"></div><div id="sp"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
 <button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
 <main>
-<section class="view" id="vs" aria-label="Szukaj"><form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
+<section class="view" id="vs" aria-label="Szukaj"><form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option><option value="anime">Anime</option></select>
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł filmu lub serialu" required autofocus><button class="main">Szukaj</button></form>
 <p class="dim" id="rs" role="status">Wpisz tytuł, żeby znaleźć film albo serial.</p><div class="grid fill" id="results"></div></section>
 
@@ -2062,19 +2083,20 @@ async function owned(k,l){if(!st.jellyfin||!l.length)return new Set;try{return n
 const mark=t=>el('span',{className:'own',textContent:t||'✓ w Jellyfin'});
 const pic=m=>{const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:m.poster,alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d};
 const yr=m=>m.name+(m.year?` (${m.year})`:'');
+const sph=()=>$('q').placeholder=$('kind').value==='anime'?'Tytuł po angielsku lub japońsku, np. Frieren albo 葬送のフリーレン':'Tytuł filmu lub serialu';$('kind').onchange=sph;sph();
 $('sf').onsubmit=guard(async e=>{e.preventDefault();const n=++req,k=$('kind').value;$('results').replaceChildren();$('rs').textContent='Szukam…';let r;
  try{r=await api(`search?kind=${k}&q=`+encodeURIComponent($('q').value.trim()))}catch(x){if(n===req)$('rs').textContent='';throw x}
- if(n!==req)return;$('rs').textContent=r.length?'':'Brak wyników. Spróbuj tytułu angielskiego.';
- const tiles=r.map(m=>el('button',{className:'tile',type:'button',onclick:guard(()=>pick(k,m))},pic(m),el('b',{textContent:m.name}),el('span',{className:'dim',textContent:m.year})));$('results').replaceChildren(...tiles);
+ if(n!==req)return;$('rs').textContent=r.length?'':'Brak wyników. Spróbuj tytułu angielskiego'+(k==='anime'?' albo japońskiego.':'.');for(const m of r)m.kind??=k;
+ const tiles=r.map(m=>el('button',{className:'tile',type:'button',onclick:guard(()=>pick(m.kind,m))},pic(m),el('b',{textContent:m.name}),...(m.native&&m.native!==m.name?[el('span',{className:'dim',lang:'ja',textContent:m.native})]:[]),el('span',{className:'dim',textContent:[m.year,k==='anime'&&(m.kind==='movie'?'film':'serial')].filter(Boolean).join(', ')})));$('results').replaceChildren(...tiles);
  const have=(i,t)=>{tiles[i].firstChild.append(el('span',{className:'bdg',textContent:'✓'}));tiles[i].append(mark(t))};
- const o=await owned(k,r);r.forEach((m,i)=>{if(o.has(m.id))have(i);else if(k==='movie'&&J.some(j=>j.tid===m.id&&!fin.includes(j.status)))tiles[i].append(el('span',{className:'dim',textContent:'pobiera się'}));else if(onShelf(k,m.id))have(i,'✓ pobrane')})});
+ const o=new Set((await Promise.all(['movie','series'].map(t=>owned(t,r.filter(m=>m.kind===t))))).flatMap(s=>[...s]));r.forEach((m,i)=>{if(o.has(m.id))have(i);else if(m.kind==='movie'&&J.some(j=>j.tid===m.id&&!fin.includes(j.status)))tiles[i].append(el('span',{className:'dim',textContent:'pobiera się'}));else if(onShelf(m.kind,m.id))have(i,'✓ pobrane')})});
 // serial ma wlasny ekran, a film otwiera panel ze zrodlami nad tym, co widac
 let serial=false,from='',back=null,epId='',sNo=null;
 async function pick(k,m){if(k!=='series'){back=cur?.kind==='series'?cur:back;cur={kind:k,...m};return openDr()}
  const n=++req;cur={kind:k,...m};back=null;eps=[];reset();if(location.hash.length>1){from=location.hash;location.hash=''}else if(!serial)from='';serial=true;view();$('tn').textContent=yr(m);
  owned(k,[m]).then(o=>{if(o.has(m.id)&&cur.id===m.id&&!$('tn').querySelector('.own'))$('tn').append(' ',mark())});
  $('es').textContent='Wczytuję odcinki…';let r;try{r=await api('episodes?id='+encodeURIComponent(m.id))}catch(e){if(n===req)$('es').textContent='';throw e}if(n!==req)return;eps=r;
- $('es').textContent=eps.length?'':'Brak listy odcinków dla tego serialu.';if(!eps.length)return;sNo=eps[0].season;fillEps()}
+ $('es').textContent=eps.length?'':'Brak listy odcinków dla tego serialu.';if(!eps.length)return;sNo=eps.some(e=>e.season===m.season)?m.season:eps[0].season;fillEps()}
 function fillEps(){$('season').replaceChildren(...[...new Set(eps.map(e=>e.season))].map(s=>{const b=el('button',{className:'chip',type:'button',textContent:s?'Sezon '+s:'Specjalne',onclick:()=>{if(s===sNo)return;sNo=s;fillEps()}});b.setAttribute('aria-pressed',s===sNo);return b}));
  reset();$('sn').hidden=false;target($('go'),'series_dir',goSeason,have);table();have()}
 $('back').onclick=()=>{req++;serial=false;if(from)location.hash=from;else view()};
@@ -2313,10 +2335,10 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
     el('td',{className:'hide',textContent:langs(f.audio,'brak')}),el('td',{className:'m2',textContent:langs(f.subs,'brak')}),el('td',{},...btns(f)))))))};show(all.includes(sea)?sea:all[0]);parts.push(body)}
  else for(const f of m.files)parts.push(el('div',{className:'row'},...btns(f,true)),dl([['Plik',f.path+gone(f)],['Jakość',f.quality||'nieznana'],['Rozmiar',sz(f.size)],['Dźwięk',langs(f.audio,'brak')],['Napisy',langs(f.subs,'brak')]]));
  if(m.other?.length)parts.push(el('p',{className:'row'},el('span',{className:'dim s',textContent:'Niepobrane sezony: '+m.other.join(', ')}),el('button',{type:'button',textContent:'Wybierz odcinki',onclick:guard(()=>libGet(m,m.other[0],[]))})));
- const D=$('fix'),q=el('input',{className:'grow',value:m.guess,required:true}),res=el('div',{className:'row'});q.setAttribute('aria-label','Tytuł do dopasowania');
+ const D=$('fix'),q=el('input',{className:'grow',value:m.guess,required:true}),res=el('div',{className:'row'}),base=el('select',{},el('option',{value:m.kind,textContent:ser?'Serial':'Film'}),el('option',{value:'anime',textContent:'Anime'}));base.setAttribute('aria-label','Gdzie szukać');q.setAttribute('aria-label','Tytuł do dopasowania');
  const set=id=>guard(async()=>{const r=await api('biblioteka/popraw',{key,id});D.close();history.replaceState(null,'','#biblioteka/'+encodeURIComponent(r.key));await libItem(r.key);msg(id?'Tytuł poprawiony.':'Dopasowanie usunięte.')});
- const fix=()=>{res.replaceChildren();D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Wskaż właściwy tytuł'}),el('form',{className:'row',onsubmit:guard(async e=>{e.preventDefault();res.replaceChildren('Szukam…');const r=await api(`search?kind=${m.kind}&q=`+encodeURIComponent(q.value.trim())).catch(e=>{res.replaceChildren();throw e});
-  res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',style:'height:auto;min-height:40px;white-space:normal',textContent:yr(x),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},q,el('button',{className:'main',textContent:'Szukaj'})),res,
+ const fix=()=>{res.replaceChildren();D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Wskaż właściwy tytuł'}),el('form',{className:'row',onsubmit:guard(async e=>{e.preventDefault();res.replaceChildren('Szukam…');const r=(await api(`search?kind=${base.value}&q=`+encodeURIComponent(q.value.trim())).catch(e=>{res.replaceChildren();throw e})).filter(x=>(x.kind||m.kind)===m.kind);
+  res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',style:'height:auto;min-height:40px;white-space:normal',textContent:yr(x),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},base,q,el('button',{className:'main',textContent:'Szukaj'})),res,
   el('div',{className:'row'},...(m.id?[el('button',{type:'button',textContent:'Usuń dopasowanie',onclick:set('')})]:[]),el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}))));D.showModal();q.focus()};
  box.replaceChildren(el('div',{className:'row'},el('button',{type:'button',textContent:'Wróć',onclick:()=>location.hash='#biblioteka'}),el('h1',{style:'overflow-wrap:anywhere;flex:0 1 auto',textContent:m.name}),el('span',{className:'dim s',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(', ')}),
   el('span',{className:'gap'}),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}

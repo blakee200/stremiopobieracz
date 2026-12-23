@@ -14,12 +14,16 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import anime
 import napisy
 
 CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
 DZIEN = 86400
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".nfo"}      # napisy i opis, które znikają razem z filmem
 IMDB = re.compile(r"tt\d{5,10}")
+NUMER = re.compile(r"tt\d{5,10}|kitsu:\d+")       # kitsu: tylko anime, którego nie ma w IMDb
+# „[Grupa] One Piece - 1100”: długie anime mają numery ponad 999, których zwykłe rozpoznawanie nie łapie
+DLUGIE = re.compile(r"^\[[^\]]+\]\s*(.+?)\s+-\s+(1[0-8]\d\d)(?:v\d)?(?=\s|\[|\(|$)")
 WERSJA_PLIKU = re.compile(r" - wersja \d+$")        # tak aplikacja nazywa drugą kopię tego samego
 JAKOSC = re.compile(r"(?i)\b(2160p|4k|1440p|1080p|720p|576p|480p)\b")
 JEZYKI = {"pl": "polski", "en": "angielski", "de": "niemiecki", "fr": "francuski", "es": "hiszpański", "it": "włoski",
@@ -33,7 +37,8 @@ SKAN = threading.Lock()         # jeden przegląd folderów naraz
 STAN = {"plik": None, "czas": 0.0, "trwa": False, "krok": "", "blad": "", "jeszcze_raz": False}
 # pliki:   ścieżka -> co to jest i jakie ma ścieżki
 # pobrane: ścieżka -> dokładne dane z pobierania (pewniejsze niż nazwa pliku)
-# numery:  tytuł z nazwy -> numer IMDb albo "" (szukano, brak); reczne = wybór użytkownika
+# numery:  tytuł z nazwy -> numer IMDb (anime też kitsu:…) albo "" (szukano, brak); reczne = wybór użytkownika;
+#          sezon i od = miejsce wpisu anime w całym serialu; v = szukane już także w bazie anime
 # opisy:   numer IMDb -> plakat, opis, odcinki
 DANE = {}
 MAM = {}         # spis dla ma(): (numer, sezon, odcinek) -> ścieżki; pusty = trzeba zbudować
@@ -79,7 +84,11 @@ def klucz(kind, tytul, rok):
 
 def z_nazwy(p):
     """Rozpoznaje plik po nazwie i folderze."""
-    i = napisy.rozpoznaj(p.with_name(WERSJA_PLIKU.sub("", p.stem) + p.suffix))
+    stem = WERSJA_PLIKU.sub("", p.stem)
+    m = DLUGIE.match(stem.replace("_", " "))
+    if m and not napisy.ODC.search(stem):
+        return {"kind": "series", "title": m[1], "year": "", "season": 1, "episode": int(m[2])}
+    i = napisy.rozpoznaj(p.with_name(stem + p.suffix))
     serial = i["typ"] == "episode"
     tytul, rok = i["tytul"] or p.stem, i["rok"]
     if serial and not rok:
@@ -116,7 +125,7 @@ def dodaj(sciezka, info, dodatkowe=None):
     m = re.match(r"\d{4}", str(info.get("year") or ""))
     wpis = {"kind": "series" if serial else "movie", "title": str(info.get("title") or ""), "year": m[0] if m else "",
             "season": int(info["season"]) if serial else None, "episode": int(info["episode"]) if serial else None,
-            "id": info["id"] if IMDB.fullmatch(str(info.get("id") or "")) else "", **(dodatkowe or {})}
+            "id": info["id"] if NUMER.fullmatch(str(info.get("id") or "")) else "", **(dodatkowe or {})}
     with LOCK:
         DANE["pobrane"][str(sciezka)] = wpis
         try:
@@ -131,7 +140,8 @@ def opis_pliku(p):
     s, st = str(p), p.stat()
     with LOCK:
         stary, znane = DANE["pliki"].get(s), DANE["pobrane"].get(s)
-    if stary and stary["size"] == st.st_size and stary["mtime"] == st.st_mtime and bool(znane) == stary["pewne"]:
+    if stary and stary["size"] == st.st_size and stary["mtime"] == st.st_mtime and bool(znane) == stary["pewne"] \
+            and not (stary["kind"] == "movie" and not znane and DLUGIE.match(p.stem.replace("_", " "))):
         return stary
     if znane:
         co = {k: znane[k] for k in ("kind", "title", "year", "season", "episode", "id")}
@@ -156,15 +166,47 @@ def numer(wpis):
     return n["id"] if n.get("reczne") else wpis["id"] or n.get("id", "")
 
 
+def fansub(sciezka):
+    """Nazwa w stylu „[Grupa] Tytuł - 05”, czyli prawie na pewno anime."""
+    stem = Path(sciezka).stem.replace("_", " ")
+    return not napisy.ODC.search(stem) and bool(DLUGIE.match(stem) or stem.startswith("[") and napisy.ANIME.match(stem))
+
+
+def miejsce(w):
+    """Sezon i odcinek w numeracji katalogu. Anime bywa podpisane tytułem sezonu albo numerem liczonym od początku serialu."""
+    s, e = w["season"], w["episode"]
+    if w["kind"] != "series" or w["pewne"] or s != 1:
+        return s, e
+    n = DANE["numery"].get(klucz(w["kind"], w["title"], w["year"])) or {}
+    if not n.get("reczne") and n.get("id") == numer(w) and (n.get("sezon", 1), n.get("od", 0)) != (1, 0):
+        return n["sezon"], e + n["od"]
+    o = DANE["opisy"].get(numer(w)) or {}
+    # przy seriach bez osobnych wpisów na sezony katalogi dzielą odcinki różnie i łatwo pomylić się o jeden
+    if len(o.get("sezony") or []) > 1:
+        ile = {}
+        for sezon, nr, *_ in o["episodes"]:
+            if sezon > 0:
+                ile[sezon] = max(ile.get(sezon, 0), nr)
+        if e > ile.get(1, e):
+            reszta = e
+            for sezon in sorted(ile):
+                if sezon not in o["sezony"]:
+                    break
+                if reszta <= ile[sezon]:
+                    return sezon, reszta
+                reszta -= ile[sezon]
+    return s, e
+
+
 def ma(info):
     """Czy ten film albo odcinek jest pobrany? Bez sieci, ale sprawdza, czy plik nadal istnieje."""
     serial, vid = info.get("kind") == "series", str(info.get("id") or "")
-    if not IMDB.fullmatch(vid):
+    if not NUMER.fullmatch(vid):
         return False
     with LOCK:
         if not MAM:
             for s, w in DANE["pliki"].items():
-                MAM.setdefault((w["kind"], numer(w), w["season"], w["episode"]), []).append(s)
+                MAM.setdefault((w["kind"], numer(w), *miejsce(w)), []).append(s)
         pliki = MAM.get(("series", vid, int(info["season"]), int(info["episode"])) if serial else ("movie", vid, None, None), [])
     return any(os.path.exists(s) for s in pliki)
 
@@ -187,7 +229,8 @@ def adres(x):
 def szukaj_numeru(kind, tytul, rok, wydanie=True):
     """Ten sam tytuł i rok (±1). Wyszukiwarka zna też tytuły polskie i oryginalne („Diuna” -> „Dune”), więc
     inny tytuł jest dobry, gdy zgadza się rok i to jedno z dwóch pierwszych trafień. Zły plakat jest gorszy niż żaden,
-    dlatego przy filmie nazwa musi wyglądać na film (wydanie), a nie na prywatne nagranie."""
+    dlatego przy filmie nazwa musi wyglądać na film (wydanie), a nie na prywatne nagranie.
+    -> (numer albo "", czy tytuł zgadza się dokładnie)"""
     metas = pobierz(f"/catalog/{kind}/top/search={urllib.parse.quote(tytul, safe='')}.json").get("metas") or []
     dobre = []
     for m in metas:
@@ -197,16 +240,66 @@ def szukaj_numeru(kind, tytul, rok, wydanie=True):
     if rok:
         dobre = sorted((d for d in dobre if d[0] <= 1), key=lambda d: d[0])
     elif kind == "movie" and len(dobre) > 1:
-        return ""
+        return "", True
     if dobre:
-        return dobre[0][1]
+        return dobre[0][1], True
     for m in metas[:2 if rok else 1] if kind == "series" or rok and wydanie else ():
         if IMDB.fullmatch(str(m.get("id"))) and (not rok or str(m.get("releaseInfo") or m.get("year") or "")[:4] == str(rok)):
-            return m["id"]
-    return ""
+            return m["id"], False
+    return "", False
+
+
+def rozpoznaj_tytul(kind, tytul, rok, wydanie, z_grupa):
+    """-> wpis do DANE["numery"] albo None, gdy baza anime milczy i warto spróbować później"""
+    def z_anime():
+        a = anime.rozpoznaj(tytul, rok, kind == "movie", z_cinemeta)
+        return a and {"id": a["id"], "sezon": a["season"], "od": a["offset"]}
+
+    blad = False
+    try:
+        if z_grupa:         # sam tytuł „One Piece” w Cinemeta to najpierw serial aktorski
+            a = z_anime()
+            if a:
+                return a
+    except anime.BladAnime:
+        blad = True
+    vid, dokladny = szukaj_numeru(kind, tytul, rok, wydanie)
+    if not dokladny and not z_grupa and (kind == "series" or wydanie):
+        try:
+            a = z_anime()
+            if a:
+                return a
+        except anime.BladAnime:
+            blad = True
+    return None if blad and (z_grupa or not vid) else {"id": vid}
 
 
 def pobierz_opis(kind, vid):
+    """Opis z Cinemeta. Braki przy anime uzupełnia AniList."""
+    if anime.KITSU.fullmatch(vid):
+        try:
+            return anime.opis(vid)
+        except anime.BladAnime as e:
+            raise OSError(str(e))
+    o = z_cinemeta(kind, vid)
+    if not o or not (o["description"] and o["poster"]) and (not o["genres"] or "Animation" in o["genres"]):
+        try:
+            a = anime.opis(vid)
+        except anime.BladAnime:
+            a = None
+        if a and not o:
+            o = {**a, "kind": kind, "episodes": []}
+        elif a:
+            o.update({k: o[k] or a[k] for k in ("poster", "background", "description", "genres", "runtime")})
+    if o and kind == "series" and "Animation" in o["genres"]:
+        try:
+            o["sezony"] = anime.sezony(vid)
+        except anime.BladAnime:
+            pass
+    return o
+
+
+def z_cinemeta(kind, vid):
     m = pobierz(f"/meta/{kind}/{vid}.json").get("meta") or {}
     if not m.get("name"):
         return None
@@ -239,9 +332,10 @@ def uzupelnij_opisy():
         return g
 
     def szukaj(x):
-        vid = szukaj_numeru(*x)
-        with LOCK:
-            DANE["numery"][klucz(*x[:3])] = {"id": vid, "czas": time.time()}
+        n = rozpoznaj_tytul(*x)
+        if n:
+            with LOCK:
+                DANE["numery"][klucz(*x[:3])] = {**n, "czas": time.time(), "v": 2}
 
     def opisz(x):
         o = pobierz_opis(*x)
@@ -256,9 +350,13 @@ def uzupelnij_opisy():
             n = DANE["numery"].get(k)
             # prywatnych nagrań („IMG_1234”) nie wysyłamy do wyszukiwarki: film musi mieć rok albo jakość w nazwie
             film = w["year"] or w["quality"] or napisy.SMIECI.search(Path(s).stem) or w["pewne"]
-            if w["title"] and not numer(w) and (w["kind"] == "series" or film) and (not n or not n.get("reczne") and teraz - n["czas"] > 7 * DZIEN):
+            z_grupa = fansub(s)
+            # wpisy sprzed bazy anime sprawdzamy jeszcze raz: nierozpoznane i te, które wyglądają na anime
+            od_nowa = n and "v" not in n and not n.get("reczne") and not w["id"] and (z_grupa or not n["id"])
+            if w["title"] and (w["kind"] == "series" or film) and (od_nowa or not numer(w) and (
+                    not n or not n.get("reczne") and teraz - n["czas"] > 7 * DZIEN)):
                 wydanie = bool(napisy.SMIECI.search(Path(s).stem) or w["year"] and f"({w['year']})" in s)
-                szukane[k] = (w["kind"], w["title"], w["year"], wydanie)
+                szukane[k] = (w["kind"], w["title"], w["year"], wydanie, z_grupa)
     with ThreadPoolExecutor(4) as ex:
         STAN["krok"] = "rozpoznaję tytuły"
         list(ex.map(bezpiecznie(szukaj), szukane.values()))
@@ -422,7 +520,7 @@ def spis():
             w = pliki[0][1]
             vid = numer(w)
             o = DANE["opisy"].get(vid) or {}
-            odc = {(x["season"], x["episode"]) for _, x in pliki}
+            odc = {miejsce(x) for _, x in pliki}
             out.append({"key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
                         "poster": o.get("poster", ""), "rating": o.get("rating", ""), "genres": o.get("genres", []),
                         "size": sum(x["size"] for _, x in pliki), "added": max(x["added"] for _, x in pliki),
@@ -443,10 +541,12 @@ def pozycja(k):
                "key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
                "guess": w["title"], "files": [], "missing": []}
         dzis, sa, tytuly = time.strftime("%Y-%m-%d"), set(), {(s, e): n for s, e, n, _ in o.get("episodes", [])}
-        for s, x in sorted(pliki, key=lambda p: (p[1]["season"] == 0, p[1]["season"] or 0, p[1]["episode"] or 0, p[0])):
-            sa.add((x["season"], x["episode"]))
-            out["files"].append({"path": s, "name": Path(s).name, "size": x["size"], "quality": x["quality"], "season": x["season"],
-                                 "episode": x["episode"], "title": tytuly.get((x["season"], x["episode"]), ""),
+        gdzie = {s: miejsce(x) for s, x in pliki}
+        for s, x in sorted(pliki, key=lambda p: (gdzie[p[0]][0] == 0, gdzie[p[0]][0] or 0, gdzie[p[0]][1] or 0, p[0])):
+            sezon, nr = gdzie[s]
+            sa.add((sezon, nr))
+            out["files"].append({"path": s, "name": Path(s).name, "size": x["size"], "quality": x["quality"], "season": sezon,
+                                 "episode": nr, "title": tytuly.get((sezon, nr), ""),
                                  "audio": x.get("audio"), "subs": x.get("subs"), "minutes": x.get("minutes") or 0,
                                  "there": os.path.exists(s)})
         # brakujące liczymy tylko w sezonach, z których coś już jest; reszta to po prostu niepobrane sezony

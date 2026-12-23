@@ -34,6 +34,16 @@ Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, apli
 
 Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, aplikacja nie wybiera sama, bo mogłaby pobrać zły odcinek.
 
+## Anime
+
+Na ekranie „Szukaj” wybierz „Anime” i wpisz tytuł po angielsku, po japońsku (`葬送のフリーレン`) albo w romaji (`Sousou no Frieren`). Wyniki pochodzą z bazy [AniList](https://anilist.co), bez konta i klucza. Wszystkie sezony serialu są pod jednym kafelkiem, a po wpisaniu tytułu konkretnego sezonu otwiera się od razu ten sezon.
+
+Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego mają jednak tylko dodatki, które znają numery Kitsu, np. Torrentio, a odcinki nie mają tytułów.
+
+Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
+
+Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
+
 ## Watchlista z Letterboxd
 
 W Ustawieniach, w „Watchlista”, wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.

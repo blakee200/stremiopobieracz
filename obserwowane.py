@@ -1,0 +1,155 @@
+"""Obserwowane seriale: które odcinki już wyszły, a nie ma ich jeszcze na dysku. Niczego nie pobiera samo."""
+import json
+import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+CO_ILE = 6 * 3600       # listy odcinków zmieniają się rzadko, a daty premier są w nich z góry
+PO_BLEDZIE = 300
+ZALEGLE = 26            # tyle brakujących odcinków pokazujemy od razu po dodaniu serialu
+
+LOCK = threading.RLock()
+STAN = {"plik": None, "trwa": False, "blad": "", "proba": 0.0}
+# numer IMDb -> {"name", "year", "poster", "od": [sezon, odcinek], "zalatwione": [[sezon, odcinek]], "odcinki": [...], "czas"}
+# od = ostatni odcinek sprzed obserwowania; zalatwione = pobrane albo pominięte, więc nie wracają po usunięciu pliku
+SERIALE = {}
+
+
+def otworz(plik):
+    with LOCK:
+        STAN["plik"] = Path(plik)
+        SERIALE.clear()
+        try:
+            d = json.loads(STAN["plik"].read_text("utf-8"))
+            SERIALE.update({k: v for k, v in d.items() if {"name", "od", "zalatwione", "odcinki", "czas"} <= set(v)})
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, AttributeError, TypeError):
+            try:        # tej listy nie da się odtworzyć z dysku, więc zostaje kopia
+                os.replace(STAN["plik"], STAN["plik"].with_suffix(".uszkodzone"))
+            except OSError:
+                pass
+
+
+def zapisz():
+    with LOCK:
+        STAN["plik"].parent.mkdir(parents=True, exist_ok=True)
+        tmp = STAN["plik"].with_suffix(".tmp")
+        tmp.write_text(json.dumps(SERIALE, ensure_ascii=False), "utf-8")
+        os.replace(tmp, STAN["plik"])
+
+
+def chwila(tekst):
+    """„2026-09-27T14:15:00.000Z” albo sama data -> sekundy; brak daty -> None"""
+    try:
+        d = datetime.fromisoformat(str(tekst or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def nr(o):
+    return [o["season"], o["episode"]]
+
+
+def wyszly(odcinki):
+    teraz = time.time()
+    return [o for o in odcinki if o["at"] and o["at"] <= teraz]
+
+
+def zwykle(odcinki):
+    """Bez odcinków specjalnych: mają przypadkowe daty i rzadko są tym, na co się czeka."""
+    return sorted(({"id": o["id"], "season": int(o["season"]), "episode": int(o["episode"]), "title": o["name"],
+                    "runtime": o["runtime"], "at": chwila(o["at"])} for o in odcinki if int(o["season"]) > 0), key=nr)
+
+
+def dodaj(serial, odcinki, mam):
+    """Zaczyna od ostatniego odcinka, który już jest. Bez pobranych (albo przy dużych zaległościach) liczą się tylko nowe premiery."""
+    odcinki = zwykle(odcinki)
+    znane = [nr(o) for o in wyszly(odcinki)]
+    ostatnie = znane[-ZALEGLE - 1:]
+    sa = mam(serial, [{"season": s, "episode": e} for s, e in ostatnie])
+    ostatni = max((n for n in ostatnie if tuple(n) in sa), default=znane[-1] if znane else [0, 0])
+    with LOCK:
+        SERIALE[serial["id"]] = {**{k: serial[k] for k in ("name", "year", "poster")}, "od": ostatni, "zalatwione": [],
+                                 "odcinki": [o for o in odcinki if nr(o) > ostatni], "czas": time.time()}
+        zapisz()
+
+
+def usun(vid):
+    with LOCK:
+        if SERIALE.pop(vid, None):
+            zapisz()
+
+
+def zalatw(vid, numery):
+    """Pobrane albo pominięte odcinki przestają być nowe."""
+    with LOCK:
+        s = SERIALE.get(vid)
+        nowe = [list(n) for n in numery if s and list(n) > s["od"] and list(n) not in s["zalatwione"]]
+        if nowe:
+            s["zalatwione"] += nowe
+            zapisz()
+
+
+def odswiez(pobierz, wymus=False):
+    """Pobiera w tle listy odcinków starsze niż kilka godzin. Bez internetu zostają poprzednie."""
+    with LOCK:
+        teraz = time.time()
+        if STAN["trwa"] or not wymus and STAN["blad"] and teraz - STAN["proba"] < PO_BLEDZIE:
+            return
+        stare = [k for k, s in SERIALE.items() if wymus or not 0 <= teraz - s["czas"] < CO_ILE]
+        if not stare:
+            return
+        STAN.update(trwa=True, proba=teraz)
+    bledy = []
+
+    def jeden(vid):
+        try:
+            odcinki = zwykle(pobierz(vid))
+        except Exception as e:
+            bledy.append(e)
+            return
+        with LOCK:
+            s = SERIALE.get(vid)
+            if s and odcinki:       # pusta odpowiedź to chwilowy kłopot katalogu, a nie koniec serialu
+                s["odcinki"] = [o for o in odcinki if nr(o) > s["od"]]
+            if s:
+                s["czas"] = time.time()
+
+    def praca():
+        try:
+            with ThreadPoolExecutor(4) as ex:
+                list(ex.map(jeden, stare))
+            zapisz()
+        except Exception as e:
+            bledy.append(e)
+        finally:
+            STAN.update(trwa=False, blad="Nie udało się sprawdzić wszystkich seriali. Spróbuję ponownie później." if bledy else "")
+    threading.Thread(target=praca, daemon=True).start()
+
+
+def spis(mam, w_toku):
+    """-> seriale z datą następnego odcinka i odcinki do pobrania. w_toku = {(numer, sezon, odcinek)}"""
+    with LOCK:
+        seriale = json.loads(json.dumps(SERIALE))
+    out, nowe, teraz = [], [], time.time()
+    for vid, s in seriale.items():
+        serial = {"id": vid, **{k: s.get(k, "") for k in ("name", "year", "poster")}}
+        czeka = [o for o in wyszly(s["odcinki"]) if nr(o) not in s["zalatwione"]]
+        sa = mam(serial, czeka) if czeka else set()
+        zalatw(vid, [nr(o) for o in czeka if tuple(nr(o)) in sa])
+        czeka = [o for o in czeka if tuple(nr(o)) not in sa]
+        nowe += [{**serial, **o, "sid": vid, "state": "busy" if (vid, *nr(o)) in w_toku else ""} for o in czeka]
+        dalej = min((o for o in s["odcinki"] if o["at"] and o["at"] > teraz), key=lambda o: o["at"], default=None)
+        out.append({**serial, "new": len(czeka), "next": dalej and {k: dalej[k] for k in ("season", "episode", "at")}})
+    # najpierw seriale z najświeższą premierą, a w serialu odcinki po kolei
+    swieze = {}
+    for o in nowe:
+        swieze[o["sid"]] = max(swieze.get(o["sid"], 0), o["at"])
+    nowe.sort(key=lambda o: (-swieze[o["sid"]], o["sid"], nr(o)))
+    out.sort(key=lambda s: (s["next"]["at"] if s["next"] else float("inf"), s["name"].casefold()))
+    return {"shows": out, "items": nowe, "busy": STAN["trwa"], "error": STAN["blad"]}

@@ -112,7 +112,7 @@ Gdy źródło zwraca błąd, stoi w miejscu przez 3 minuty albo przez 10 minut n
 
 ## Aktualizacje
 
-Aplikacja przy uruchomieniu i potem co godzinę sprawdza GitHuba. Na Windowsie sama instaluje nową wersję, gdy nic się nie pobiera i od pół godziny nikt z niej nie korzysta. Możesz też nie czekać i kliknąć przycisk na stronie. Na macOS nowa wersja instaluje się przy uruchomieniu albo po kliknięciu przycisku. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.
+Aplikacja przy uruchomieniu i potem co 5 minut sprawdza GitHuba. Gdy jest nowa wersja, na stronie pojawia się okienko z przyciskiem „Zainstaluj”, a na Windowsie także powiadomienie, nawet przy zamkniętej karcie. Bez Twojego kliknięcia nic się nie instaluje. „Później” chowa okienko do następnej wersji, a przycisk „Zaktualizuj” zostaje w menu. Podczas pobierania instalacja jest zablokowana. Jeśli wolisz, żeby nowe wersje instalowały się same, włącz „Instaluj nowe wersje bez pytania” w Ustawieniach. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.
 
 Dopóki repo jest prywatne, potrzebny jest token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w Ustawieniach, w „Aplikacja i aktualizacje”.
 

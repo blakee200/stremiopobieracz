@@ -191,7 +191,7 @@ def load_config():
     cfg["anime"] = {k: v for k, v in cfg["anime"].items() if k == "anilist"}        # starsza wersja obslugiwala tez MyAnimeList
     cfg["postep"] = {k: v for k, v in cfg["postep"].items() if not k.startswith("mal_")}
     cfg.setdefault("watchlista", {})    # link do dodatku z watchlista Letterboxd
-    cfg.setdefault("auto_update", True)
+    cfg.setdefault("auto_install", False)   # domyslnie tylko pokazujemy nowa wersje, a instaluje ja uzytkownik
     cfg.setdefault("autostart", True)   # tylko Windows
     cfg.setdefault("notify", True)      # powiadomienia, tylko Windows
     cfg.setdefault("sub_lang", "pl")
@@ -1816,7 +1816,7 @@ UPDATE = {"latest": "", "note": "", "error": "", "need_token": False, "restart":
 LIFE = {"boot": True, "info": "", "used": 0.0}   # used = kiedy ostatnio ktos cos kliknal
 
 
-CHECK = int(os.environ.get("PICKER_CHECK", "3600"))
+CHECK = int(os.environ.get("PICKER_CHECK", "300"))
 IDLE = int(os.environ.get("PICKER_IDLE", "1800"))
 
 
@@ -1849,17 +1849,32 @@ def nobody_uses():
     return not busy() and time.monotonic() - LIFE["used"] > IDLE
 
 
+def announce_update():
+    """Powiadomienie Windows, jedno na wersje, takze po ponownym uruchomieniu aplikacji."""
+    with LOCK:
+        cfg, nr = load_config(), UPDATE["latest"]
+        if not powiadomienia.DOSTEPNE or not cfg["notify"] or cfg.get("update_seen") == nr:
+            return
+        cfg["update_seen"] = nr
+        save_config(cfg)
+    try:
+        send_note("Jest nowa wersja Stremio Picker", f"{UPDATE['note']}. Kliknij, żeby ją zainstalować.", "ustawienia/aplikacja")
+    except Exception as e:      # okienko na stronie i tak sie pokaze
+        print("Powiadomienie się nie udało:", explain(e))
+
+
 def watch_updates():
-    """Sprawdza co godzine (bez internetu co 5 minut). W tle sam instaluje nowa wersje, gdy nikt nie korzysta."""
+    """Co 5 minut sprawdza GitHuba i daje znac o nowej wersji. Sam ja instaluje tylko wtedy, gdy ktos wlaczyl to w ustawieniach."""
     last = time.time()      # zegar scienny, zeby po uspieniu komputera sprawdzic od razu
     while not UPDATE["restart"]:
         time.sleep(min(60, CHECK))
         try:
-            fresh = time.time() - last < (300 if UPDATE["error"] else CHECK)
-            if not fresh:
+            if time.time() - last >= CHECK:
                 last = time.time()
                 check_update()
             state = update_state()
+            if state["available"] and not state["auto"]:
+                announce_update()
             if skrot.W_TLE and state["auto"] and state["available"] and not UPDATE["error"] and nobody_uses():
                 print("Instaluję w tle nową wersję:", UPDATE["note"])
                 install_update()
@@ -1871,9 +1886,9 @@ def watch_updates():
 def update_state():
     current, cfg = aktualizacja.wersja(), load_config()
     new = bool(current and UPDATE["latest"] and UPDATE["latest"] != current)
-    return {"version": (current or "")[:7], "available": new and not aktualizacja.odrzucona(UPDATE["latest"]),
+    return {"version": (current or "")[:7], "latest": UPDATE["latest"][:7], "available": new and not aktualizacja.odrzucona(UPDATE["latest"]),
             "rejected": new and aktualizacja.odrzucona(UPDATE["latest"]), "note": UPDATE["note"], "error": UPDATE["error"],
-            "need_token": UPDATE["need_token"], "has_token": bool(cfg["github"].get("token")), "auto": cfg["auto_update"], "autostart": cfg["autostart"]}
+            "need_token": UPDATE["need_token"], "has_token": bool(cfg["github"].get("token")), "auto": cfg["auto_install"], "autostart": cfg["autostart"]}
 
 
 def save_update(body):
@@ -1889,7 +1904,7 @@ def save_update(body):
         cfg = load_config()
         if token:
             cfg["github"] = {"token": token}
-        cfg["auto_update"] = bool(body.get("auto"))
+        cfg["auto_install"] = bool(body.get("auto"))
         cfg["autostart"] = bool(body.get("autostart"))
         if skrot.W_TLE:
             skrot.autostart(cfg["autostart"])
@@ -2370,6 +2385,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 #li .two{grid-template-columns:220px minmax(0,1fr);overflow:auto;padding-bottom:18px;align-items:start}#li p{max-width:72ch}#li dl{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;margin:0;font-size:14px}#li dt{color:var(--dim)}#li dd{margin:0;overflow-wrap:anywhere}
 #fix{border-radius:16px;background:var(--card);width:min(520px,calc(100% - 32px));padding:22px}
 #msg{position:fixed;z-index:20;top:16px;left:50%;transform:translateX(-50%);max-width:min(720px,92vw);padding:11px 18px;border-radius:12px;background:#f4f2fa;color:#17141f;box-shadow:0 12px 34px #000b;font-size:14px;cursor:pointer}#msg.err{background:#ffd9d9;color:#4a0d12}#msg:empty{display:none}
+#up{position:fixed;z-index:15;top:16px;right:16px;width:min(340px,calc(100vw - 32px));padding:18px;background:var(--up);border:1px solid var(--acc);border-radius:14px;box-shadow:0 16px 40px #000a}#up p{margin:8px 0 0;overflow-wrap:anywhere}#up .row{margin-top:14px}
 @media(max-width:1050px){.cols{grid-template-columns:1fr}.hide{display:none}}
 @media(max-width:760px){body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
@@ -2452,8 +2468,8 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <p class="dim s">Klucz jest darmowy. Załóż konto na <a href="https://www.themoviedb.org/signup" target="_blank" rel="noreferrer">themoviedb.org</a>, otwórz <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">Ustawienia → API</a>, poproś o klucz do użytku osobistego i wklej go tutaj. Jest zapisywany w postaci zaszyfrowanej.</p>
 <p class="dim s">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></form>
 <form class="stack" id="uf"><h2>Aplikacja i aktualizacje</h2><div class="row"><p class="grow" id="ui"></p><button type="button" id="uc">Sprawdź teraz</button></div>
-<label class="ln"><input type="checkbox" id="ua"> Aktualizuj automatycznie</label><label class="ln" id="asl" hidden><input type="checkbox" id="as"> Uruchamiaj razem z Windowsem</label>
-<label class="ln" id="nol" hidden><input type="checkbox" id="no"> Powiadomienia Windows, gdy film lub sezon jest gotowy, pobieranie się nie uda albo wyjdzie nowy odcinek</label>
+<label class="ln"><input type="checkbox" id="ua"> Instaluj nowe wersje bez pytania</label><label class="ln" id="asl" hidden><input type="checkbox" id="as"> Uruchamiaj razem z Windowsem</label>
+<label class="ln" id="nol" hidden><input type="checkbox" id="no"> Powiadomienia Windows, gdy film lub sezon jest gotowy, pobieranie się nie uda albo wyjdzie nowy odcinek lub nowa wersja aplikacji</label>
 <label class="fld">Token GitHub<input id="ut" type="password" autocomplete="off"></label><p class="dim s">Token jest potrzebny tylko wtedy, gdy repo jest prywatne. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Utwórz token</a>, wybierz „Only select repositories” → stremiopobieracz oraz uprawnienie Contents: Read-only. Jest zapisywany w postaci zaszyfrowanej.</p>
 <div class="row"><button class="main">Zapisz</button><button type="button" id="quit" hidden>Wyłącz aplikację</button></div></form></div></div></section>
 </main>
@@ -2464,6 +2480,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <div class="fill"><p class="err s" id="de"></p><div id="streams"></div><div class="row"><span class="dim s gap" id="cnt" role="status"></span><button class="bare sm" type="button" id="csv">Eksportuj listę (CSV)</button><button class="bare sm" type="button" id="ds">Otwórz w Stremio</button></div></div>
 <div class="act" id="dgo" hidden></div></div></dialog>
 <dialog id="fix"></dialog>
+<div id="up" role="dialog" aria-labelledby="uph" aria-describedby="upn" hidden><h2 id="uph">Jest nowa wersja</h2><p id="upn"></p><p class="dim s" id="upj" hidden>Trwa pobieranie. Zainstalujesz ją, gdy się skończy.</p><div class="row"><button class="main" type="button" id="upi">Zainstaluj</button><button type="button" id="upl">Później</button></div></div>
 <div id="msg" role="status"></div>
 <script>
 const $=i=>document.getElementById(i);let off=0,st={},cur=null,eps=[],list=[],req=0,openId=null;
@@ -2494,14 +2511,20 @@ $('nf').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam i zapisuję�
  $('srcs').querySelectorAll('input[name]').forEach(i=>b[i.name]=i.value);const r=await api('subs',b);await state();if(wany()){target($('wgo'),'movie_dir',wgo);wtable()}if($('ogo').go){target($('ogo'),'series_dir',ogo);otable()}msg('Napisy ustawione. '+r.note);if(!$('sn').hidden){target($('go'),'series_dir',goSeason,have);table()}});
 function upd(u){$('ust').textContent=!u.version?'wersja robocza':u.need_token?'potrzebny token':u.available?'jest nowa wersja':u.error?'nie sprawdzono':'aktualna';
  $('ui').textContent=!u.version?'Ta kopia nie pochodzi z ZIP-a z GitHuba, więc nie aktualizuje się sama.':'Wersja '+u.version+'. '+(u.error||(u.rejected?'Najnowsza wersja nie uruchomiła się poprawnie, więc została poprzednia.':u.available?'Dostępna nowa: '+u.note:'To najnowsza wersja.'));
- $('ut').placeholder='Token GitHub'+(u.has_token?': zapisany':'');$('ua').checked=u.auto;$('as').checked=u.autostart;$('ub').hidden=!u.available;$('un').textContent=u.note}
+ $('ut').placeholder='Token GitHub'+(u.has_token?': zapisany':'');$('ua').checked=u.auto;$('as').checked=u.autostart;notice(u)}
+// okienko o nowej wersji; „Później” chowa je do następnej wersji, a przycisk w menu zostaje
+function notice(u){$('ub').hidden=!u.available;$('un').textContent=$('upn').textContent=u.note;up.nr=u.latest;$('up').hidden=!u.available||localStorage.upLater===u.latest;busyUp()}
+const up={nr:''},busyUp=()=>{const b=J.some(j=>!fin.includes(j.status));$('upj').hidden=!b;if(!up.on)$('upi').disabled=b};
+$('upl').onclick=()=>{localStorage.upLater=up.nr;$('up').hidden=true};
+const peek=()=>{if(!document.hidden&&!up.on)api('update').then(notice).catch(()=>{})};
+setInterval(peek,3e4);document.addEventListener('visibilitychange',peek);
 const update=async()=>upd(await api('update'));
 $('uc').onclick=guard(async()=>{$('ust').textContent='sprawdzam…';upd(await api('update/check',{}))});
 $('uf').onsubmit=guard(async e=>{e.preventDefault();upd(await api('update/config',{token:$('ut').value,auto:$('ua').checked,autostart:$('as').checked}));$('ut').value='';msg('Ustawienia aktualizacji zapisane.')});
 $('no').onchange=guard(async()=>{const on=$('no').checked;await api('notify',{on});msg(on?'Powiadomienia włączone. Przykładowe powinno się właśnie pokazać.':'Powiadomienia wyłączone.')});
 $('quit').onclick=guard(async()=>{await api('quit',{});msg('Aplikacja jest wyłączona. Włączysz ją ikoną na pulpicie.');off=-1e9});
-$('ug').onclick=guard(async()=>{$('ug').disabled=true;const old=(await api('update')).version;let down=false;msg('Instaluję nową wersję…');try{await api('update/install',{})}catch(e){$('ug').disabled=false;throw e}
- for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,1000));try{const v=(await(await fetch('/api/update',{headers:{'X-Picker':'1'}})).json()).version;if(v&&(v!==old||down||i>20)){location.reload();return}}catch{down=true}}msg('Uruchom aplikację ponownie.',1)});
+$('ug').onclick=$('upi').onclick=guard(async()=>{const lock=v=>{up.on=v;$('ug').disabled=$('upi').disabled=v};lock(true);try{const old=(await api('update')).version;let down=false;msg('Instaluję nową wersję…');await api('update/install',{});
+ for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,1000));try{const v=(await(await fetch('/api/update',{headers:{'X-Picker':'1'}})).json()).version;if(v&&(v!==old||down||i>20)){location.reload();return}}catch{down=true}}msg('Uruchom aplikację ponownie.',1)}catch(e){lock(false);throw e}});
 setInterval(()=>update().catch(()=>{}),6e5);setTimeout(()=>update().catch(()=>{}),4e3);guard(update)();
 $('tb').onclick=guard(async()=>{const r=await api('folder',{initial:$('td').value});if(r.folder)$('td').value=r.folder});
 $('tf').onsubmit=guard(async e=>{e.preventDefault();await api('tv',{dir:$('td').value,auto:$('ta').checked});await state();last='';jobs();msg('Ustawienia telewizora zapisane.')});
@@ -2796,7 +2819,7 @@ function bar(r){if(r.some(j=>was[j.id]&&was[j.id]!==j.status&&fin.includes(j.sta
 $('bar').onclick=()=>location.hash='#pobieranie';
 // lista odswieza sie co sekunde, wiec nie podmieniamy przycisku, ktory ktos wlasnie naciska
 $('dl').onpointerdown=()=>held=true;for(const x of['pointerup','pointercancel'])addEventListener(x,()=>setTimeout(()=>held=false));
-async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify(r);if(h===last||held)return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);
+async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify(r);if(h===last||held)return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);busyUp();
  const act=r.filter(j=>!fin.includes(j.status)).reverse().sort((a,b)=>(a.status==='w kolejce')-(b.status==='w kolejce')),end=r.filter(j=>fin.includes(j.status)),stop=act.filter(j=>j.status!=='napisy'&&j.status!=='telewizor');
  $('jn').textContent=act.length||'';$('stopall').hidden=stop.length<2;$('stopall').textContent=`Anuluj wszystkie pobierania (${stop.length})`;$('stopall').onclick=guard(()=>Promise.all(stop.map(j=>api('cancel',{id:j.id}))));
  const focus=document.activeElement?.id,b=(j,t,f,c)=>el('button',{type:'button',id:'j_'+j.id+t,className:'sm '+(c||''),textContent:t,onclick:guard(f)});
@@ -2951,7 +2974,7 @@ def main():
     open_page(url)
     if not updated:
         try:
-            if check_update(timeout=5) and load_config()["auto_update"]:
+            if check_update(timeout=5) and load_config()["auto_install"]:
                 print("Instaluję nową wersję:", UPDATE["note"])
                 aktualizacja.zainstaluj(UPDATE["latest"], load_config()["github"].get("token"))
                 srv.shutdown()
@@ -2966,7 +2989,7 @@ def main():
         try:
             skrot.autostart(load_config()["autostart"])
             if skrot.zrob_ikone(DATA_DIR):
-                LIFE["info"] = "Na pulpicie jest teraz ikona „Stremio Picker”. Aplikacja włącza się też sama razem z Windowsem i sama się aktualizuje."
+                LIFE["info"] = "Na pulpicie jest teraz ikona „Stremio Picker”. Aplikacja włącza się też sama razem z Windowsem i daje znać o nowych wersjach."
         except Exception as e:      # bez ikony zostaje start.bat
             print(e)
     try:

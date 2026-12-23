@@ -32,6 +32,7 @@ import biblioteka
 import czcionka
 import historia
 import jellyfin
+import kanon
 import napisy
 import obserwowane
 import odtwarzacz
@@ -41,6 +42,8 @@ import postep
 import powiadomienia
 import przegladanie
 import przesylanie
+import rekomendacje
+import rekomendacje_strona
 import skrot
 import tmdb
 import tryb_tv
@@ -658,7 +661,8 @@ def fetch_watchlist(link):
             if re.fullmatch(r"tt\d+", str(m.get("id"))) and m["id"] not in films:
                 new[m["id"]] = {"id": m["id"], "kind": "series" if m.get("type") == "series" else "movie",
                                 "name": str(m.get("name") or "?"), "year": str(m.get("year") or m.get("releaseInfo") or ""),
-                                "poster": str(m.get("poster") or ""), "runtime": minutes(m.get("runtime"))}
+                                "poster": str(m.get("poster") or ""), "runtime": minutes(m.get("runtime")), "lb": rekomendacje.srednia(m.get("poster")),
+                                "genres": [str(g) for g in m.get("genres") or []], "director": [str(d) for d in m.get("director") or []]}
         if metas and not new and not films:     # Stremboxd zamiast bledu zwraca jedna pozycje z prosba o nowy link
             raise AppError("Link do watchlisty wygasł. Utwórz nowy na stremboxd.com/configure i wklej go tutaj.")
         if not new:
@@ -926,6 +930,123 @@ def watch_history(refresh=False):
     return {**historia.spis(), "linked": list(sources)}
 
 
+# ---------- rekomendacje (rekomendacje.py) ----------
+rekomendacje.otworz(CONFIG.with_name("rekomendacje.json"))
+
+
+def is_anime(x):
+    return "Anime" in x["genres"] or x["id"].startswith("kitsu:") or x["id"] in kanon.BAZA["anime"]
+
+
+def title_pool(section, source):
+    """-> (tytuly do zaproponowania, obejrzane tytuly z biblioteki). section: film, serial albo anime.
+
+    Ten sam tytul z biblioteki, watchlisty i bazy to jedna pozycja. Rozpoczety serial tez liczy sie jako obejrzany."""
+    ours = lambda x: is_anime(x) if section == "anime" else x["kind"] == "movie" if section == "film" else x["kind"] == "series" and not is_anime(x)
+    wall = [f for f in watchlist()["films"] if ours({"genres": [], **f}) or section == "anime" and "anilist" in f["lists"]]
+    if section == "serial":
+        wall = [f for f in wall if "anilist" not in f["lists"]]
+    wanted = {f["id"] for f in wall}
+    seen = {x["id"] for x in watch_history()["items"] if x["id"]} | set(rekomendacje.DANE["gust"]["obejrzane"]) | {f["id"] for f in wall if f.get("watching")}
+    out, watched = {}, []
+    for f in biblioteka.do_rekomendacji():
+        if not ours(f):
+            continue
+        spots = [(p, odtwarzacz.pozycja(p)) for p, *_ in f.pop("files") if os.path.exists(p)]
+        f["region"] = rekomendacje.region(f.pop("country"))
+        if f["id"] in seen or any(w["done"] for _, w in spots):
+            watched.append(rekomendacje.uzupelnij(f))
+            seen.add(f["id"])
+        elif spots:
+            out[f["id"] or f["key"]] = {**f, "local": True, "path": spots[0][0], "pos": spots[0][1]["pos"]}
+    local = set(out)
+    if source != "biblioteka":
+        if source != "wszystko":
+            out = {}
+        for f in wall if source != "odkrycia" else ():
+            if f["state"] != "have" and f["id"] not in seen | local:
+                out[f["id"]] = {"rating": "", **{k: f[k] for k in ("id", "kind", "name", "year", "poster", "state")}, "key": f["id"], "minutes": f["runtime"],
+                                **{k: f[k] for k in ("genres", "director", "lb", "rating", "seasons", "episodes") if k in f}}
+        if source != "watchlista":
+            busy = {j["info"].get("id") for j in list(JOBS.values()) if j["status"] in ACTIVE}
+            for f in rekomendacje.odkrycia(section, is_anime):
+                if f["id"] not in seen | local:
+                    out.setdefault(f["id"], {**f, "state": "busy" if f["id"] in busy else ""})
+    films = [{"local": False, "state": "", "path": "", "pos": 0, "lb": 0, **rekomendacje.uzupelnij(f), "wanted": f["id"] in wanted} for f in out.values()]
+    for f in films:
+        f["by"] = "AniList" if f["id"] in kanon.BAZA["anime"] and not f["local"] or "Anime" in f["genres"] else "IMDb"
+    return films, watched
+
+
+def ask_letterboxd(ids):
+    url = load_config()["watchlista"].get("url") or ""
+    rekomendacje.odswiez(url[:-len("/manifest.json")], ids, lambda u: get_json(u, 12))
+
+
+def match_titles(films=()):
+    rekomendacje.rozpoznaj(biblioteka.szukaj_numeru, biblioteka.z_cinemeta,
+                           {f["id"]: f["kind"] for f in films if not f["region"] and biblioteka.IMDB.fullmatch(f["id"])})
+
+
+SECTIONS = ("film", "serial", "anime")
+
+
+def recommend(section, source, ids=()):
+    """Lista od najlepszego. ids = o tych filmach dowiedz sie wiecej (wynik quizu), inaczej o pierwszych z listy."""
+    if section not in SECTIONS:
+        raise AppError("Nieznany dział rekomendacji.")
+    ask_letterboxd([])      # najpierw gust i dziennik, bo od nich zalezy, kto jest pierwszy
+    films, watched = title_pool(section, source)
+    match_titles(films)
+    ranked = rekomendacje.ocen(films, watched)
+    # Jellyfina pytamy tylko o to, co moze zaraz trafic na ekran
+    near = [f for f in ranked if (f["id"] in ids if ids else True) and not f["local"]][:60]
+    have = set(in_library([{"key": f["key"], "kind": f["kind"], "id": f["id"], "title": f["name"], "year": f["year"]} for f in near])["have"])
+    ranked = [f for f in ranked if f["key"] not in have]
+    if section == "film":
+        ask_letterboxd(ids or [f["id"] for f in ranked if not f["skipped"]][:rekomendacje.NARAZ])
+        ranked = rekomendacje.ocen([f for f in films if f["key"] not in have], watched)
+    return {"items": [{k: v for k, v in f.items() if k not in ("director", "path", "added")} for f in ranked],
+            "linked": bool(load_config()["watchlista"].get("url") or load_config()["anime"]), "error": rekomendacje.STAN["blad"], "watched": len(watched)}
+
+
+def persuade(section, key):
+    films, watched = title_pool(section, "wszystko")
+    film = next((f for f in films if key in (f["key"], f["id"])), None)
+    if not film:
+        raise AppError("Tego tytułu nie ma już na liście.")
+    if film["kind"] == "movie":
+        ask_letterboxd([film["id"]])
+    more = biblioteka.pozycja(film["key"]) if film["local"] else None
+    if not more and film["id"]:
+        try:
+            more = biblioteka.pobierz_opis(film["kind"], film["id"])
+            tmdb_key = load_config()["tmdb"].get("klucz")
+            if more and tmdb_key and biblioteka.IMDB.fullmatch(film["id"]):
+                more["description"] = tmdb.opis(tmdb_key, film["kind"], film["id"]) or more["description"]
+        except (OSError, ValueError, tmdb.BladTMDB):     # zostaje to, co juz wiadomo
+            pass
+    more = more or {}
+    for k in ("genres", "director", "poster", "rating"):
+        film[k] = film[k] or more.get(k) or film[k]
+    if film["kind"] == "series":        # swiezsze niz w bazie, bo serial mogl dostac nowy sezon
+        seasons, episodes = more.get("count") or biblioteka.policz(more.get("episodes"))
+        film.update({k: v for k, v in (("seasons", seasons), ("episodes", episodes)) if v})
+    return {**film, **rekomendacje.powody(film, watched), **{k: more.get(k, "") for k in ("description", "background")}, "cast": more.get("cast", [])[:3]}
+
+
+def title_lists(body=None):
+    """Listy, z ktorych biora sie propozycje. body = dodaj wklejona albo usun."""
+    if body and body.get("remove"):
+        rekomendacje.usun_liste(str(body["remove"]))
+    elif body:
+        error = rekomendacje.dodaj_liste(str(body.get("name") or ""), str(body.get("text") or ""))
+        if error:
+            raise AppError(error)
+    match_titles()
+    return {**rekomendacje.listy(), "linked": bool(load_config()["watchlista"].get("url"))}
+
+
 # ---------- obserwowane seriale (obserwowane.py) ----------
 obserwowane.otworz(CONFIG.with_name("obserwowane.json"))
 
@@ -1106,6 +1227,7 @@ def save_watchlist(url):
         cfg = load_config()
         cfg["watchlista"] = link
         save_config(cfg)
+    rekomendacje.zapomnij()
     with WATCH_LOCK:
         WATCH.update(films=films, time=time.time(), error="")
 
@@ -2612,6 +2734,17 @@ class Handler(BaseHTTPRequestHandler):
             return library_fix(body)
         if key == ("GET", "/api/historia"):
             return watch_history(a.get("refresh") == "1")
+        if key == ("GET", "/api/rekomendacje"):
+            return recommend(a.get("section", "film"), a.get("source"), [i for i in a.get("ids", "").split(",") if i])
+        if key == ("GET", "/api/rekomendacje/film"):
+            return persuade(a.get("section", "film"), a["key"])
+        if key == ("GET", "/api/rekomendacje/listy"):
+            return title_lists()
+        if key == ("POST", "/api/rekomendacje/listy"):
+            return title_lists(body)
+        if key == ("POST", "/api/rekomendacje/pomin"):
+            rekomendacje.pomin(str(body["key"]) if body.get("key") else None)
+            return {}
         if key == ("GET", "/api/biblioteka/foldery"):
             return library_folders()
         if key == ("POST", "/api/biblioteka/foldery"):
@@ -2803,12 +2936,13 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
-/*PRZEGLADANIE*//*ODTWARZACZ*//*TRYB_TV*/</style></head><body>
+/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
 <button type="button" data-v="seriale"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="6" width="15" height="11" rx="2"/><path d="M6.5 2.5L10 6l3.5-3.5"/></svg>Seriale<i id="on"></i></button>
 <button type="button" data-v="biblioteka"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v14M7.5 3v14M12 3.5l4.5 13"/></svg>Biblioteka</button>
+<!--REK_MENU-->
 <button type="button" data-v="pobieranie"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5l4.5 4.5 4.5-4.5M3 17h14"/></svg>Pobieranie<i id="jn"></i></button>
 <div class="gap"></div><div id="sp"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
 <!--TV_MENU--><button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
@@ -2848,6 +2982,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <section class="view" id="hi" hidden aria-label="Historia oglądania"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="true" data-h="historia">Historia</button></span><input class="grow" id="hq" type="search" aria-label="Szukaj w historii" placeholder="Szukaj w historii"><select id="hk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option></select><button type="button" id="hr">Odśwież</button></div>
 <p class="dim s" id="hm" role="status"></p><div class="fill"><div id="ht"></div><p style="padding-top:12px"><button type="button" id="hmore" hidden></button></p></div></section>
 
+<!--REKOMENDACJE-->
 <section class="view" id="cl" hidden aria-label="Obejrzane"><div class="row"><button type="button" id="clx">Wróć</button><h1>Obejrzane</h1><span class="gap"></span><label class="ln s" id="clul" hidden>Konto w Jellyfin <select id="clu"></select></label></div>
 <p class="dim s" id="clm" role="status"></p><div class="fill" id="clt"></div><div class="act" id="clgo" hidden></div></section>
 
@@ -3406,6 +3541,7 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
  box.replaceChildren(el('div',{className:'row'},el('button',{type:'button',textContent:'Wróć',onclick:()=>location.hash='#biblioteka'}),el('h1',{style:'overflow-wrap:anywhere;flex:0 1 auto',textContent:m.name}),el('span',{className:'dim s',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(', ')}),
   el('span',{className:'gap'}),...(ser&&m.id?[obBtn(m)]:[]),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
 //ODTWARZACZ
+//REKOMENDACJE
 $('fix').onclose=()=>document.body.append($('msg'));
 const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
@@ -3416,12 +3552,12 @@ function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!
  else if(v==='seriale')oload(old).catch(ERR);
  else{histLoad(old).catch(v==='historia'?ERR:()=>{});if(old&&v==='biblioteka')api('biblioteka/odswiez',{}).then(libLoad).catch(ERR)}}
 document.addEventListener('visibilitychange',()=>{const[v,k]=location.hash.slice(1).split('/');if(!document.hidden)enter(v,k)});
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','obejrzane','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
- for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['hi',v==='historia'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','rekomendacje','obejrzane','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
+ for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['hi',v==='historia'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','historia','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='rekomendacje')REK.enter(s);if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -3437,7 +3573,8 @@ setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()
 </script></body></html>"""
 for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
-                    ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("/*REKOMENDACJE*/", rekomendacje_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", rekomendacje_strona.JS),
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 

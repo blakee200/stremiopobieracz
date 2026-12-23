@@ -321,5 +321,6 @@ def lista(nazwa, katalog, token=""):
                 o = p["opis"]
                 czas = re.match(r"\d+", str(m.get("duration") or ""))
                 out[p["id"]] = {"id": p["id"], "kind": p["kind"], "name": o["name"], "year": o["year"], "poster": o["poster"] or na_opis(m)["poster"],
-                                "runtime": int(czas[0]) if czas else 0, "season": p["season"], "watching": oglada}
+                                "runtime": int(czas[0]) if czas else 0, "season": p["season"], "watching": oglada,
+                                **{k: na_opis(m)[k] for k in ("genres", "rating")}, "episodes": 0 if film(m) else m.get("episodes") or 0}
     return list(out.values()), teraz

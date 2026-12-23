@@ -300,7 +300,7 @@ def pobierz_opis(kind, vid):
             o["sezony"] = anime.sezony(vid)
         except anime.BladAnime:
             pass
-    return o
+    return o and {"country": "", **o}
 
 
 def z_cinemeta(kind, vid):
@@ -317,7 +317,7 @@ def z_cinemeta(kind, vid):
             "poster": adres(m.get("poster")), "background": adres(m.get("background")),
             "description": str(m.get("description") or ""), "genres": lista(m.get("genres") or m.get("genre")),
             "cast": lista(m.get("cast")), "director": lista(m.get("director")), "runtime": str(m.get("runtime") or ""),
-            "rating": str(m.get("imdbRating") or ""), "episodes": sorted(odc), "czas": time.time()}
+            "rating": str(m.get("imdbRating") or ""), "country": str(m.get("country") or ""), "episodes": sorted(odc), "czas": time.time()}
 
 
 def pobierz_polski(tmdb_klucz, kind, vid):
@@ -403,7 +403,7 @@ def uzupelnij_opisy():
             for w in DANE["pliki"].values():
                 vid = numer(w)
                 o = DANE["opisy"].get(vid)
-                if vid and (not o or teraz - o["czas"] > (3 if w["kind"] == "series" else 60) * DZIEN):
+                if vid and (not o or "country" not in o and IMDB.fullmatch(vid) or teraz - o["czas"] > (3 if w["kind"] == "series" else 60) * DZIEN):
                     opisy[vid] = (w["kind"], vid)
         STAN["krok"] = "pobieram plakaty i opisy"
         list(ex.map(bezpiecznie(opisz), opisy.values()))
@@ -569,6 +569,29 @@ def spis():
         return {"items": out, "busy": STAN["trwa"], "step": STAN["krok"], "error": STAN["blad"]}
 
 
+def policz(odcinki):
+    """Ile sezonów i odcinków już wyszło, bez odcinków specjalnych -> (sezony, odcinki)"""
+    wyszly = [s for s, _, _, kiedy in odcinki or [] if s > 0 and kiedy and kiedy <= time.strftime("%Y-%m-%d")]
+    return len(set(wyszly)), len(wyszly)
+
+
+def do_rekomendacji():
+    """Pobrane tytuły z tym, co potrzebne do rekomendacji. files: (ścieżka, sezon, odcinek), przy filmach od największego."""
+    with LOCK:
+        out = []
+        for k, pliki in grupy().items():
+            w, serial = pliki[0][1], pliki[0][1]["kind"] == "series"
+            o = DANE["opisy"].get(numer(w)) or {}
+            m = re.search(r"\d+", o.get("runtime", ""))
+            files = [(s, *miejsce(x)) for s, x in sorted(pliki, key=lambda p: (miejsce(p[1])[0] or 999, miejsce(p[1])[1] or 0) if serial else -p[1]["size"])]
+            out.append({"key": k, "id": numer(w), "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
+                        "poster": o.get("poster", ""), "rating": o.get("rating", ""), "genres": o.get("genres", []), "director": o.get("director", []),
+                        "country": o.get("country", ""), **dict(zip(("seasons", "episodes"), policz(o.get("episodes")))),
+                        "minutes": (0 if serial else max((x.get("minutes") or 0 for _, x in pliki), default=0)) or (int(m[0]) if m else 0),
+                        "added": max(x["added"] for _, x in pliki), "files": files})
+        return out
+
+
 def pozycja(k):
     polskie = bool(klucz_tmdb())
     with LOCK:
@@ -581,7 +604,7 @@ def pozycja(k):
         out = {**{x: o.get(x, "") for x in ("poster", "background", "description", "runtime", "rating")},
                **{x: o.get(x, []) for x in ("genres", "cast", "director")},
                "key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
-               "guess": w["title"], "files": [], "missing": []}
+               "guess": w["title"], "files": [], "missing": [], "count": policz(o.get("episodes"))}
         if polskie:
             out["description"] = (DANE["polskie"].get(vid) or {}).get("tekst") or out["description"]
         dzis, sa, tytuly = time.strftime("%Y-%m-%d"), set(), {(s, e): n for s, e, n, _ in o.get("episodes", [])}

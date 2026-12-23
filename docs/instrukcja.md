@@ -168,6 +168,20 @@ Gdy Jellyfin jest połączony, biblioteka pokazuje, ile miejsca zajmują obejrza
 
 Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki pobrane ponownie po obejrzeniu. „Zostaw” ukrywa pozycję na stałe, a „Pokaż je znowu” to cofa. Jeśli w Jellyfin jest kilka kont, najpierw wybierz to, na którym oglądasz. Aplikacja nie sprawdza, czy ktoś na innym koncie jest jeszcze w trakcie.
 
+## Rekomendacje
+
+W „Rekomendacjach” są trzy zakładki. Dwie pierwsze mają działy Filmy, Seriale i Anime.
+
+- **Propozycja:** jeden tytuł z powodami, dla których warto go obejrzeć. „Zaproponuj coś innego” odkłada go na tydzień. Tytuły pochodzą z odkryć, z biblioteki albo z watchlisty.
+- **Quiz:** prosty (4 pytania) albo rozbudowany (8-9 pytań). Przy odpowiedziach, które zawężają wybór, widać, ile tytułów zostanie.
+- **Listy:** tu wkleisz własną listę tytułów, każdy w osobnym wierszu, albo treść pliku CSV z eksportu Letterboxd. Sam link nie wystarczy, bo Letterboxd nie pozwala aplikacjom pobierać swoich stron.
+
+„Pobierz” otwiera wybór źródła, a przy serialu listę odcinków, gdzie zaznaczysz cały sezon. Gdy plik jest już na dysku, zamiast tego jest „Oglądaj” albo „Wybierz odcinek”.
+
+Odkrycia to baza 1000 filmów (w tym 130 polskich), 412 seriali i 321 anime oraz Twoje listy. Są w niej klasyka, nagrodzone filmy i hity, ale w kolejce propozycji filmy akcji i fantasy są rozdzielane innymi. Obejrzane tytuły odpadają.
+
+Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co watchlista. Włącz w nim „Top 500”, „Popular” i swoje listy, a trafią do odkryć. Gdy dodatek nie poda oceny, widać ocenę z IMDb. Seriale mają oceny z IMDb, a anime z AniList.
+
 ## Dostęp zdalny z laptopa
 
 W Ustawieniach, w „Dostęp zdalny”, włączysz otwieranie aplikacji z innego urządzenia, np. z laptopa w bibliotece. Filmy zostają na komputerze w domu.

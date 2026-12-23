@@ -19,7 +19,7 @@ import napisy
 import wydajnosc
 
 LOCK = threading.RLock()
-SZUKANIE = 3        # podnieś, gdy AnimeSub.info daje napisy, których dawniej aplikacja nie widziała albo źle czytała: pliki bez napisów spróbują jeszcze raz
+SZUKANIE = 4        # podnieś, gdy aplikacja znajdzie napisy, których dawniej nie widziała albo źle czytała (3: AnimeSub.info, 4: angielskie z obrazków): pliki bez napisów spróbują jeszcze raz
 DANE = {"pliki": {}, "powody": {}, "w_toku": False, "szukanie": SZUKANIE}       # ścieżka -> wynik; powody: czemu nie ma napisów; w_toku: sprawdzanie przerwane zamknięciem aplikacji
 STAN = {"plik": None, "trwa": "", "nr": 0, "ile": 0, "sciezka": "", "blad": "", "wersja": 1, "praca": None, "czas": 0.0, "zrobione": 0}
 NAPRAWY, STOP = [], [False]
@@ -72,7 +72,8 @@ def otworz(plik):
                 DANE.update(pliki=d["pliki"], powody=d.get("powody") or {}, w_toku=bool(d.get("w_toku")))
                 for w in DANE["powody"].values():
                     ze_starej_wersji(w)
-                    if d.get("szukanie", 1) < SZUKANIE and re.search(r"nie ma [^.:]* w: [^.]*AnimeSub\.info|AnimeSub\.info: (?:są napisy|pobrany plik|w paczce|uszkodzona)", w["tekst"]) and not w.get("czeka"):
+                    if (d.get("szukanie", 1) < 3 and re.search(r"nie ma [^.:]* w: [^.]*AnimeSub\.info|AnimeSub\.info: (?:są napisy|pobrany plik|w paczce|uszkodzona)", w["tekst"])
+                            or d.get("szukanie", 1) < 4 and "Nie ma też angielskich napisów" in w["tekst"]) and not w.get("czeka"):
                         w.update(czeka=time.time(), od=time.time(), proby=0, bazy=[])
         except (OSError, ValueError, AttributeError):
             pass

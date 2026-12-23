@@ -19,7 +19,7 @@ import napisy
 import wydajnosc
 
 LOCK = threading.RLock()
-DANE = {"pliki": {}, "w_toku": False}       # ścieżka -> wynik; w_toku: sprawdzanie przerwane zamknięciem aplikacji
+DANE = {"pliki": {}, "powody": {}, "w_toku": False}       # ścieżka -> wynik; powody: czemu nie ma napisów; w_toku: sprawdzanie przerwane zamknięciem aplikacji
 STAN = {"plik": None, "trwa": "", "nr": 0, "ile": 0, "sciezka": "", "blad": "", "wersja": 1, "praca": None, "czas": 0.0, "zrobione": 0}
 NAPRAWY, STOP = [], [False]
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
@@ -33,6 +33,7 @@ NAZWY = {"polski": "pl", "polskie": "pl", "polish": "pl", "english": "en", "angi
 # podstawia aplikacja
 jezyk = lambda: "pl"
 zrodla = lambda: []
+bez_klucza = lambda: []                             # zaznaczone źródła, których nie można sprawdzić
 zmieniono = lambda stara, nowa: None                # plik ma nową zawartość albo nazwę
 zajety = lambda sciezka: False                      # czy plik jest właśnie pobierany albo przerabiany
 po_pracy = lambda: None                             # biblioteka powinna odczytać pliki na nowo
@@ -48,15 +49,19 @@ class Blad(Exception):
     """Błąd z komunikatem dla użytkownika."""
 
 
+class BrakNapisow(Blad):
+    """Źródła sprawdzone, ale nie ma w nich dobrych napisów. Treść mówi dlaczego."""
+
+
 # ---------- zapamiętane wyniki ----------
 def otworz(plik):
     with LOCK:
         STAN["plik"] = Path(plik)
-        DANE.update(pliki={}, w_toku=False)
+        DANE.update(pliki={}, powody={}, w_toku=False)
         try:
             d = json.loads(STAN["plik"].read_text("utf-8"))
             if isinstance(d.get("pliki"), dict):
-                DANE.update(pliki=d["pliki"], w_toku=bool(d.get("w_toku")))
+                DANE.update(pliki=d["pliki"], powody=d.get("powody") or {}, w_toku=bool(d.get("w_toku")))
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -71,6 +76,28 @@ def zapisz(teraz=True):
         tmp = STAN["plik"].with_suffix(".tmp")
         tmp.write_text(json.dumps(DANE, ensure_ascii=False), "utf-8")
         os.replace(tmp, STAN["plik"])
+
+
+def zapamietaj_powod(sciezka, tekst=""):
+    """Czemu ten plik nie ma napisów. Bez tekstu: napisy już są albo powód przestał być aktualny."""
+    with LOCK:
+        stary = DANE["powody"].pop(str(sciezka), None)
+        if tekst:
+            DANE["powody"][str(sciezka)] = {"tekst": tekst, "kiedy": time.strftime("%Y-%m-%d")}
+        if tekst or stary:
+            zapisz()
+
+
+def powod(sciezka):
+    with LOCK:
+        return dict(DANE["powody"].get(str(sciezka)) or {})
+
+
+def przenies_powod(stara, nowa):
+    with LOCK:
+        if stara in DANE["powody"]:
+            DANE["powody"][nowa] = DANE["powody"].pop(stara)
+            zapisz()
 
 
 def poprawione(sciezka, rozszerzenie):
@@ -313,7 +340,7 @@ def szukaj(p, t):
           "imdb": vid, "wydanie": p.stem}
     if o.get("genres"):
         co["gatunki"] = o["genres"]
-    cel, k = napisy.cel(p, jezyk()), {"jezyk": jezyk()}
+    cel, k = napisy.cel(p, jezyk()), {"jezyk": jezyk(), "pominiete": bez_klucza()}
     zapas = cel.read_bytes() if cel.exists() else None
     czas = (cel.stat().st_atime, cel.stat().st_mtime) if zapas is not None else None
     try:
@@ -328,7 +355,7 @@ def szukaj(p, t):
         else:
             cel.unlink(missing_ok=True)
     wydajnosc.wynik(wynik)
-    raise Blad("nie ma pewnych napisów w Twoich źródłach" if wynik == "niepewne" else "nie znalazłem napisów w Twoich źródłach")
+    raise BrakNapisow(k["powod"])
 
 
 # ---------- praca w tle ----------
@@ -390,6 +417,9 @@ def szybki_przeglad():
     with LOCK:
         for s in set(DANE["pliki"]) - {s for s, _ in spis}:       # usunięte z biblioteki
             wyrzuc_poprawione(DANE["pliki"].pop(s))
+        for s in set(DANE["powody"]) - {s for s, _ in spis}:
+            if not zajety(s):
+                del DANE["powody"][s]
     zapisz()
     return dalej
 
@@ -453,8 +483,10 @@ def napraw_jeden(s):
             with LOCK:
                 DANE["pliki"].pop(s, None)
                 DANE["pliki"][str(out)] = nowy
-        except napisy.Limit:
-            e["nieudane"] = "dzienny limit pobrań w bazie napisów wyczerpany, spróbuj jutro"
+            zapamietaj_powod(out)
+        except (napisy.Limit, napisy.Niedostepne, BrakNapisow) as x:
+            e["nieudane"] = str(x)
+            zapamietaj_powod(s, str(x))
         except (Blad, napisy.BladApi, OSError, ValueError) as x:
             e["nieudane"] = "plik jest otwarty w innym programie" if isinstance(x, PermissionError) else str(x)
         zapisz()
@@ -585,7 +617,7 @@ def spis(wersja=0):
                     continue
                 items.append({"path": s, "key": klucz, "name": o.get("name") or w["title"], "season": sezon_odc[0], "episode": sezon_odc[1], "poster": o.get("poster", ""),
                               "kinds": kto, "shift": e["o_ile"], "langs": sorted({biblioteka.JEZYKI.get(n["jezyk"], n["jezyk"]) for n in zbedne(e)}), "extra": len(zbedne(e)),
-                              "side": osobne(e), "failed": e.get("nieudane", ""), "error": e["blad"], "mkv": s.lower().endswith(".mkv"), "waiting": s in czekaja,
+                              "side": osobne(e), "failed": e.get("nieudane") or ("brak" in kto and powod(s).get("tekst")) or "", "error": e["blad"], "mkv": s.lower().endswith(".mkv"), "waiting": s in czekaja,
                               "checked": bool(e["ocena"])})
         items.sort(key=lambda x: (napisy.norm(x["name"]), x["season"] or 0, x["episode"] or 0))
         return {**out, "items": items, "good": dobre, "unchecked": czeka, "fixed": sum(bool(e.get("naprawione")) for e in DANE["pliki"].values()), "ever": bool(DANE["pliki"])}

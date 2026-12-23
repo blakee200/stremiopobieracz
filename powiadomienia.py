@@ -93,6 +93,11 @@ def podsumuj(wyniki):
             uwagi.append("Nie udały się: " + ", ".join(str(n) for n in sorted({int(w["info"]["episode"]) for w in zle})) + ".")
     if any(w["subs"] == "niepewne" for w in dobre):
         uwagi.append("Napisy mogą nie pasować, sprawdź je w aplikacji.")
+    bez = [w for w in dobre if w["subs"] == "brak" and w.get("why")]
+    if bez and len(wyniki) == 1:
+        uwagi.append("Bez napisów, powód jest w aplikacji.")
+    elif bez:
+        uwagi.append("Bez napisów: " + ", ".join(str(n) for n in sorted({int(w["info"]["episode"]) for w in bez})) + ". Powód jest w aplikacji.")
     if any(w["tv"].startswith("nie skopiowano") for w in dobre):
         uwagi.append("Kopiowanie na TV się nie udało.")
     return tytul, " ".join([tresc, *uwagi])

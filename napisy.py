@@ -17,6 +17,7 @@ Oryginał zostaje nietknięty. --bez-eksportu tworzy sam plik .srt.
 """
 import argparse
 import contextlib
+import datetime
 import getpass
 import hashlib
 import html
@@ -71,7 +72,12 @@ LIMIT_S = float(os.environ.get("NAPISYNC_LIMIT", "600"))       # dla programów,
 
 
 class Limit(Exception):
-    """Wyczerpany dzienny limit pobrań."""
+    """Wyczerpany dzienny limit pobrań. kiedy: czas odnowienia albo 0, gdy baza go nie podała."""
+    ponow = None
+
+    def __init__(self, tekst="", kiedy=0):
+        super().__init__(tekst)
+        self.kiedy = kiedy
 
 
 class BladApi(Exception):
@@ -84,6 +90,7 @@ class Zawieszone(BladApi):
 
 class Niedostepne(BladApi):
     """Żadna baza nie odpowiedziała poprawnie, więc nie wiadomo, czy napisy istnieją."""
+    ponow = None
 
 
 class Przerwane(Exception):
@@ -342,6 +349,18 @@ def moviehash(p):
     return f"{h & 0xFFFFFFFFFFFFFFFF:016x}"
 
 
+def odnowienie(tresc="", po=None):
+    """Kiedy baza odnowi limit: z jej odpowiedzi albo z nagłówka Retry-After. 0 = nie podała."""
+    m = re.search(r'"reset_time_utc"\s*:\s*"([^"]+)"', tresc)
+    try:
+        if m:
+            czas = datetime.datetime.fromisoformat(m[1].replace("Z", "+00:00"))
+            return (czas if czas.tzinfo else czas.replace(tzinfo=datetime.timezone.utc)).timestamp()
+        return time.time() + int(po) if po else 0
+    except ValueError:
+        return 0
+
+
 class OpenSubtitles:
     def __init__(self, k):
         self.k, self.token, self.baza = k, None, API
@@ -362,9 +381,10 @@ class OpenSubtitles:
                 with urllib.request.urlopen(r, timeout=30) as o:
                     return json.load(o)
             except urllib.error.HTTPError as e:
-                tresc = e.read().decode("utf-8", "replace")[:300]
+                tresc = e.read().decode("utf-8", "replace")
                 if e.code == 406:
-                    raise Limit(tresc)
+                    raise Limit(tresc[:300], odnowienie(tresc))
+                tresc = tresc[:300]
                 if e.code in (429, 500, 502, 503, 504) and proba < 3:
                     time.sleep(2 * (proba + 1))
                     continue
@@ -592,7 +612,7 @@ class Baza:
                 if e.code in (401, 403) and self.klucze:
                     raise BladApi(f"{self.nazwa}: klucz lub login odrzucony ({e.code})")
                 if e.code == 429 and proba == 2:
-                    raise Limit(self.nazwa)
+                    raise Limit(self.nazwa, odnowienie(po=e.headers.get("Retry-After")))
                 if e.code < 500 and e.code != 429:
                     raise BladApi(f"{self.nazwa}: błąd {e.code}")
             except (OSError, http.client.HTTPException):
@@ -919,8 +939,8 @@ def powod(raport, i, jezyk, pominiete=()):
         opis = {"niepewne": f"są napisy ({ile}), ale nie ma pewności, że pasują do tego pliku",
                 "niepasuja": f"są napisy ({ile}), ale {zadne} do tego pliku",
                 "zle": f"są napisy ({r['ile']}), ale nie da się ich użyć" + (f": {r['opis']}" if r["opis"] else ""),
-                "limit": (f"są napisy ({r['ile']}), ale " if r["ile"] else "") + "dzienny limit jest wyczerpany, spróbuj jutro",
-                "blad": f"{r['opis']}, spróbuj później"}.get(r["stan"])
+                "limit": (f"są napisy ({r['ile']}), ale " if r["ile"] else "") + "dzienny limit jest wyczerpany",
+                "blad": r["opis"]}.get(r["stan"])
         if opis:
             zdania.append(f"{r['baza']}: {opis}")
     if pominiete:
@@ -932,6 +952,19 @@ def powod(raport, i, jezyk, pominiete=()):
     elif "niepasuja" in (stany := {r["stan"] for r in raport}) and stany <= {"brak", "niepasuja"}:
         zdania.append(f"Pomóc może inne wydanie tego {co}")
     return ". ".join(zdania) + "."
+
+
+def przejsciowy(opis):
+    """Czy to kłopot, który sam mija. Zły klucz albo uszkodzony plik nie mija."""
+    return bool(re.search(r"(?i)nie odpowiada|brak połączenia|niezrozumiała odpowiedź|błąd (429|5\d\d)|nie udało się (pobrać|zainstalować)|przestał się posuwać", str(opis)))
+
+
+def do_ponowienia(raport):
+    """Co przeszkodziło tylko na jakiś czas -> {"limit": [bazy], "kiedy": odnowienie limitu albo 0} albo None."""
+    limit = [r for r in raport if r["stan"] == "limit"]
+    if limit or any(r["stan"] in ("blad", "zle") and przejsciowy(r["opis"]) for r in raport):
+        return {"limit": [r["baza"] for r in limit], "kiedy": min((r["kiedy"] for r in limit if r["kiedy"]), default=0)}
+    return None
 
 
 def uzupelnij(i):
@@ -1659,6 +1692,7 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None, wbudowane=Tr
     wbudowane=False: napisy z filmu są złe, więc ich nie używa.
     Przy 'niepewne' k["ocena"] mówi, jak bardzo: 'unsure' (mogą pasować) albo 'nothing' (raczej nie pasują).
     Przy 'brak' i 'niepewne' k["powod"] wyjaśnia, co było w każdej bazie. Limit i BladApi niosą to samo w treści.
+    k["ponow"] mówi wtedy, czy warto spróbować jeszcze raz (patrz do_ponowienia); wyjątki mają to samo w polu ponow.
     k["pominiete"]: nazwy źródeł bez klucza, tylko do tego wyjaśnienia."""
     WOLNY_DYSK.clear()
     try:
@@ -1740,8 +1774,8 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                     klucz = (ocena == "unsure", pewnosc)
                     if wynik and (najlepszy is None or klucz > najlepszy[1]):
                         najlepszy = (wynik, klucz)
-            except Limit:
-                r["stan"] = "limit"
+            except Limit as e:
+                r.update(stan="limit", kiedy=e.kiedy)
                 mow(f"  ! {baza.nazwa}: dzienny limit wyczerpany")
             except Zawieszone:
                 raise       # kłopot jest z plikiem albo dyskiem, więc następna baza by nie pomogła
@@ -1749,17 +1783,17 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                 r.update(stan="blad", opis=krotki_blad(baza.nazwa if baza else "", e))
                 mow(f"  ! {e}")
         if not wlasne:
-            k["powod"] = powod(raport, i, jezyk, k.get("pominiete") or ())
+            k.update(powod=powod(raport, i, jezyk, k.get("pominiete") or ()), ponow=do_ponowienia(raport))
         if najlepszy:
             shutil.copyfile(najlepszy[0], out)
             k["ocena"] = "unsure" if najlepszy[1][0] else "nothing"
             mow(f"  ? Zapisane, ale sprawdź: {out.name} " + ("może nie trafiać w dialogi" if najlepszy[1][0] else "raczej nie pasuje do tego filmu"))
             return "niepewne"
     stany = {r["stan"] for r in raport}
-    if "limit" in stany:
-        raise Limit(k["powod"])
-    if stany == {"blad"} and not wlasne:
-        raise Niedostepne(k["powod"])
+    if "limit" in stany or stany == {"blad"} and not wlasne:
+        e = (Limit if "limit" in stany else Niedostepne)(k["powod"])
+        e.ponow = k["ponow"]
+        raise e
     mow("  Nie znalazłem pasujących napisów" + ("" if wlasne else ": " + k["powod"]))
     return "brak"
 

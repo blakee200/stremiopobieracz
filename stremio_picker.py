@@ -2418,30 +2418,34 @@ def add_subs(job, force=False):
     """Po pobraniu: napisy -> synchronizacja -> jeden plik albo .srt obok. Blad nie psuje pobranego filmu."""
     job.update(status="napisy", step="", note="", subs="", why="")
     stage(job, "Napisy")
-    asked = time.monotonic()
+    asked, again = time.monotonic(), None
     if not subs_turn(job):
         job.update(note="bez nowych napisów (anulowano)", subs="brak")
         return
     try:
         SUBS_JOB["job"] = job
         with wydajnosc.plik("naprawa" if force else "pobranie", job["label"], time.monotonic() - asked) as measured:
-            match_subs(job, force, measured)
+            again = match_subs(job, force, measured)
     except napisy.Przerwane:
         job.update(note="bez nowych napisów (anulowano)", subs="brak")
     except (napisy.Limit, napisy.Niedostepne) as e:
         job.update(note="bez napisów", subs="brak", why=str(e))
+        again = e.ponow
     except Exception as e:
         job.update(note=f"napisy się nie udały: {explain(e)}", subs="brak")
+        if isinstance(e, napisy.BladApi) and napisy.przejsciowy(e):
+            job.update(note="bez napisów", why=explain(e))
+            again = {"limit": [], "kiedy": 0}
     finally:
         SUBS_JOB["job"] = None
         SUBS_LOCK.release()
         job.update(step="", speed=0)
         if job["why"] or not job["subs"]:       # po anulowaniu nic nowego nie wiemy
-            kontrola.zapamietaj_powod(job["path"], job["why"])
+            kontrola.zapamietaj_powod(job["path"], job["why"], again, job["sub"] == "srt", job["subs"] == "niepewne")
 
 
 def match_subs(job, force, measured):
-    """Wlasciwa praca nad napisami jednego pliku; measured zbiera pomiar czasu."""
+    """Wlasciwa praca nad napisami jednego pliku; measured zbiera pomiar czasu. -> czy i kiedy warto ponowic"""
     cfg, path, info = load_config(), Path(job["path"]), job["info"]
     lang = cfg["sub_lang"]
     srt = napisy.cel(path, lang)
@@ -2471,6 +2475,7 @@ def match_subs(job, force, measured):
         job["note"] = "napisy wbudowane"
     else:
         job["note"] = f"napisy obok: {srt.name}"
+    return opts.get("ponow")
 
 
 # ---------- sprawdzanie napisow w bibliotece (kontrola.py) ----------
@@ -2500,6 +2505,31 @@ def subs_fixed(old, new):
             print("Jellyfin:", explain(e))
 
 
+def subs_added(path):
+    """Napisy dodane po czasie: znika powod przy zakonczonym pobraniu."""
+    with LOCK:
+        for j in JOBS.values():
+            if j["path"] == path and j["status"] == "gotowe" and j["subs"]:
+                j.update(subs="", why="", note="napisy dodane później")
+
+
+def job_why(job):
+    """Powod braku napisow bywa nowszy niz samo pobranie, bo aplikacja probuje jeszcze raz."""
+    now = kontrola.powod(job["path"]) if job["status"] == "gotowe" and job.get("why") else {}
+    return {"why": now.get("tekst") or job.get("why"), "again": now.get("czeka")}
+
+
+def watch_subs():
+    """Po odnowieniu limitow baz szuka napisow filmom i odcinkom, ktore ich nie dostaly."""
+    while not UPDATE["restart"]:
+        time.sleep(SUBS_EVERY)
+        try:
+            if not przesylanie.trwa():
+                kontrola.ponow_czekajace()
+        except Exception as e:
+            print("Ponawianie napisów:", explain(e))
+
+
 def subs_sources():
     cfg = load_config()
     return napisy.zrodla(cfg["napisy"], cfg["sub_src"], cfg["sub_lang"])
@@ -2517,6 +2547,7 @@ kontrola.zrodla = subs_sources
 kontrola.bez_klucza = subs_no_key
 kontrola.kolej = subs_shift
 kontrola.zmieniono = subs_fixed
+kontrola.dodano = subs_added
 kontrola.zajety = lambda path: any(j["path"] == path and j["status"] in ACTIVE for j in list(JOBS.values()))
 kontrola.po_pracy = lambda: biblioteka.odswiez(library_dirs, wymus=True)
 
@@ -2571,6 +2602,7 @@ LIFE = {"boot": True, "info": "", "used": 0.0}   # used = kiedy ostatnio ktos co
 
 CHECK = int(os.environ.get("PICKER_CHECK", "300"))
 IDLE = int(os.environ.get("PICKER_IDLE", "1800"))
+SUBS_EVERY = float(os.environ.get("PICKER_SUBS", "60"))
 
 
 def busy():
@@ -3322,7 +3354,7 @@ class Handler(BaseHTTPRequestHandler):
             return follow(body)
         if key == ("GET", "/api/biblioteka"):
             biblioteka.odswiez(library_dirs)
-            return biblioteka.spis()
+            return {**biblioteka.spis(), "no_subs": len(kontrola.czekajace())}
         if key == ("POST", "/api/biblioteka/odswiez"):
             biblioteka.odswiez(library_dirs, wymus=True)
             return {}
@@ -3402,7 +3434,7 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("GET", "/api/jobs"):
             keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "check", "note", "why", "src", "subs", "tv", "jf", "plan", "at",
                     "p_done", "p_total")
-            return [{k: j.get(k) for k in keys} | {"tid": (j.get("info") or {}).get("id", "")} for j in reversed(list(JOBS.values()))]
+            return [{k: j.get(k) for k in keys} | job_why(j) | {"tid": (j.get("info") or {}).get("id", "")} for j in reversed(list(JOBS.values()))]
         if key == ("POST", "/api/addon"):
             add_addon(body["url"])
             return {}
@@ -4040,7 +4072,9 @@ $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\
  const e=curEp(),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:(cur.name+(cur.kind==='series'&&e?` S${e.season}E${e.episode}`:'')).replace(/[^\p{L}\d ._-]/gu,'')+' - streamy.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
 const sz=n=>n>=2**30?(n/2**30).toFixed(2)+' GB':(n/2**20).toFixed(1)+' MB';
 const fin=['gotowe','błąd','anulowane'];let J=[],held=false,last='',was={},ended=null,endT=0;
-const noSubs=(l,h)=>whyBox(l[0].no_subs.tekst+` Szukane ${l[0].no_subs.kiedy.split('-').reverse().join('.')}.`,h);
+const again=t=>{const d=new Date(t*1000),n=new Date,h=d.toLocaleTimeString('pl',{hour:'2-digit',minute:'2-digit'}),j=new Date(n);j.setDate(n.getDate()+1);
+ return d<=n?'za chwilę':(d.toDateString()===n.toDateString()?'dziś':d.toDateString()===j.toDateString()?'jutro':d.toLocaleDateString('pl',{day:'numeric',month:'long'}))+' ok. '+h};
+const noSubs=(l,h)=>whyBox(l[0].no_subs.tekst+` Szukane ${l[0].no_subs.kiedy.split('-').reverse().join('.')}.`+(l[0].no_subs.czeka?` Spróbuję sam ${again(l[0].no_subs.czeka)}.`:''),h);
 // odcinki z tym samym powodem razem
 const noSubsAll=l=>{const g=new Map;for(const f of l)if(f.no_subs?.tekst){const k=f.no_subs.tekst+f.no_subs.kiedy;g.set(k,[...g.get(k)||[],f])}return[...g.values()].map(x=>noSubs(x,`Bez napisów, ${x.length>1?'odcinki':'odcinek'} ${spans(x.map(f=>f.episode))}`))};
 const whyBox=(t,h)=>el('p',{className:'s',style:'margin:0;overflow-wrap:anywhere'},el('b',{textContent:h+': '}),t);
@@ -4085,7 +4119,7 @@ async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie
  const focus=document.activeElement?.id,b=(j,t,f,c)=>el('button',{type:'button',id:'j_'+j.id+t,className:'sm '+(c||''),textContent:t,onclick:guard(f)});
  $('jobs').replaceChildren(...act.map(j=>{const wait=j.status==='w kolejce';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'n'+(wait?' dim s':''),textContent:wait?'w kolejce'+(j.total?', '+sz(j.total):''):pct(j)!==null?pc(j):''}),
   b(j,j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',()=>api('cancel',{id:j.id}))),...(wait?[]:[prog(j),...stages(j),el('span',{className:'dim s',textContent:info(j)})]))}),...(act.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Nic się teraz nie pobiera.'})]));
- $('jobsf').replaceChildren(...end.map(j=>{const ok=j.status==='gotowe';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'s '+(ok?'own':j.error?'err':'dim'),textContent:ok?'Gotowe':j.error?'Błąd':'Anulowane'})),el('span',{className:'s dim',style:'overflow-wrap:anywhere',textContent:info(j).replace(/^(Gotowe|Błąd): /,'')}),...(ok&&j.why?[whyBox(j.why,j.subs==='niepewne'?'Czemu niepewne':'Czemu bez napisów')]:[]),
+ $('jobsf').replaceChildren(...end.map(j=>{const ok=j.status==='gotowe';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'s '+(ok?'own':j.error?'err':'dim'),textContent:ok?'Gotowe':j.error?'Błąd':'Anulowane'})),el('span',{className:'s dim',style:'overflow-wrap:anywhere',textContent:info(j).replace(/^(Gotowe|Błąd): /,'')}),...(ok&&j.why?[whyBox(j.why+(j.again?` Spróbuję sam ${again(j.again)}.`:''),j.subs==='niepewne'?'Czemu niepewne':'Czemu bez napisów')]:[]),
   el('div',{className:'row'},...(ok&&j.path?[b(j,'Oglądaj',()=>watch(j.path),'main'),b(j,'Otwórz plik',()=>api('biblioteka/pokaz',{job:j.id,folder:false}),'dom'),b(j,'Pokaż w folderze',()=>api('biblioteka/pokaz',{job:j.id,folder:true}),'dom')]:[]),
   ...(ok&&j.subs?[...(j.subs==='niepewne'?[b(j,'Wbuduj mimo to',()=>api('subs/again',{id:j.id,force:true}))]:[]),b(j,'Szukaj napisów ponownie',()=>api('subs/again',{id:j.id}))]:[]),...(ok&&st.tv_dir?[b(j,'Kopiuj na TV',()=>api('tv/copy',{id:j.id}))]:[]),
   ...(j.status==='błąd'?[b(j,'Ponów',()=>api('retry',{id:j.id}),'main')]:[]),...(ok?[]:[b(j,'Usuń z listy',async()=>{await api('forget',{id:j.id});jobs()})])))}),...(end.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Tu pojawią się gotowe pliki.'})]));
@@ -4126,7 +4160,7 @@ function libShow(top){const w=$('lq').value.toLowerCase().split(/\s+/).filter(Bo
  // spis odswieza sie sam, wiec przewiniecie rzedow musi to przetrwac
  G.replaceChildren(...(rows?libRows(l,by).map(x=>{const r=rowBox(`${x.name} (${x.l.length})`,x.f&&(()=>{x.f();libShow(true)}));r.dataset.id=x.id;r.box.replaceChildren(...x.l.slice(0,30).map(libTile));return r}):l.map(libTile)),...(shelf.length&&!l.length?[el('p',{className:'dim',style:'grid-column:1/-1',textContent:'Nic nie pasuje do tych filtrów i wyszukiwania.'})]:[]));
  if(rows)for(const r of G.children){r.box.scrollLeft=was.get(r.dataset.id)||0;r.box.onscroll()}$('lc').scrollTop=y}
-async function libLoad(){clearTimeout(libT);const r=await api('biblioteka'),h=JSON.stringify(r.items);if(h!==libLoad.h||!r.items.length){libLoad.h=h;shelf=r.items}
+async function libLoad(){clearTimeout(libT);const r=await api('biblioteka'),h=JSON.stringify(r.items);$('knb').textContent='Napisy'+(r.no_subs?` (czeka: ${r.no_subs})`:'');if(h!==libLoad.h||!r.items.length){libLoad.h=h;shelf=r.items}
  libShow();const a=shelf.filter(m=>m.anime).length,f=shelf.filter(m=>!m.anime&&m.kind==='movie').length,s=shelf.length-f-a;$('lm').className=r.error?'err s':'dim s';
  $('lm').textContent=[shelf.length?many(f,'film','filmy','filmów')+', '+many(s,'serial','seriale','seriali')+(a?`, ${a} anime`:'')+', razem '+sz(shelf.reduce((a,m)=>a+m.size,0))+'.':r.busy?'':'Nie ma tu jeszcze żadnych filmów. Pobierz coś albo dodaj w „Foldery” folder, w którym je trzymasz.',r.busy?'Trwa odświeżanie: '+(r.step||'zaczynam')+'…':r.error].filter(Boolean).join(' ');
  $('lr').disabled=r.busy;if(r.busy&&inLib())libT=setTimeout(()=>libLoad().catch(()=>{}),1500)}
@@ -4326,6 +4360,7 @@ def main():
     threading.Thread(target=watch_watched, daemon=True).start()
     threading.Thread(target=watch_batches, daemon=True).start()
     threading.Thread(target=watch_episodes, daemon=True).start()
+    threading.Thread(target=watch_subs, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:

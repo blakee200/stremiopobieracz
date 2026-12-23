@@ -162,6 +162,13 @@ def na_postep(widziane, odcinki):
             if n in lista and sezon in (None, 1):
                 dodaj(n, nr or 1)
             continue
+        # sezon spoza IMDb, dołączony do głównego tytułu przez anime.seria
+        dolaczone = [(w[2], int(k[6:])) for k, w in list(anime.SERIE.items()) if w[0] == vid and w[1] == sezon and nr and w[2] < nr]
+        if dolaczone:
+            od, kitsu = max(dolaczone)
+            if po_kitsu.get(kitsu) in lista:
+                dodaj(po_kitsu[kitsu], nr - od)
+            continue
         moje = po_imdb.get(vid, [])
         if rodzaj == "movie":
             filmy = [n for n, v in moje if v[4] == "MOVIE"]

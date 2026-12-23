@@ -45,6 +45,7 @@ STAN = {"plik": None, "czas": 0.0, "trwa": False, "krok": "", "blad": "", "jeszc
 # zostaw:  ścieżki obejrzanych plików, których użytkownik nie chce usuwać
 DANE = {}
 klucz_tmdb = lambda: ""      # aplikacja podstawia tu odczyt klucza z ustawień; bez klucza opisy są angielskie
+WERSJA_MAM = [0]
 MAM = {}         # spis dla ma(): (numer, sezon, odcinek) -> ścieżki; pusty = trzeba zbudować
 
 
@@ -165,6 +166,12 @@ def opis_pliku(p):
 
 
 def numer(wpis):
+    """Numer całego serialu albo filmu: sezon anime z własnym numerem należy do głównego tytułu."""
+    vid = numer_wlasny(wpis)
+    return anime.glowny(vid) if wpis["kind"] == "series" else vid
+
+
+def numer_wlasny(wpis):
     """Numer IMDb pliku: wybór użytkownika, potem dane z pobierania, na końcu wyszukiwanie po nazwie."""
     n = DANE["numery"].get(klucz(wpis["kind"], wpis["title"], wpis["year"])) or {}
     return n["id"] if n.get("reczne") else wpis["id"] or n.get("id", "")
@@ -179,6 +186,9 @@ def fansub(sciezka):
 def miejsce(w):
     """Sezon i odcinek w numeracji katalogu. Anime bywa podpisane tytułem sezonu albo numerem liczonym od początku serialu."""
     s, e = w["season"], w["episode"]
+    vid = numer_wlasny(w)
+    if w["kind"] == "series" and anime.glowny(vid) != vid:
+        return anime.w_serialu(vid, s, e)[1:]
     if w["kind"] != "series" or w["pewne"] or s != 1:
         return s, e
     n = DANE["numery"].get(klucz(w["kind"], w["title"], w["year"])) or {}
@@ -208,11 +218,42 @@ def ma(info):
     if not NUMER.fullmatch(vid):
         return False
     with LOCK:
+        if WERSJA_MAM[0] != anime.WERSJA[0]:        # doszło przypisanie sezonu do serialu
+            MAM.clear()
+            WERSJA_MAM[0] = anime.WERSJA[0]
         if not MAM:
             for s, w in DANE["pliki"].items():
                 MAM.setdefault((w["kind"], numer(w), *miejsce(w)), []).append(s)
-        pliki = MAM.get(("series", vid, int(info["season"]), int(info["episode"])) if serial else ("movie", vid, None, None), [])
+        pliki = MAM.get(("series", *anime.w_serialu(vid, int(info["season"]), int(info["episode"]))) if serial else ("movie", vid, None, None), [])
     return any(os.path.exists(s) for s in pliki)
+
+
+def nazwa(vid):
+    """(nazwa, rok) znanego serialu albo None"""
+    o = DANE["opisy"].get(vid)
+    return (o["name"], o["year"]) if o and o.get("name") else None
+
+
+def folder_serialu(folder, vid):
+    """Nazwa folderu z tym serialem bezpośrednio w wybranym folderze, żeby nowy sezon nie założył drugiego obok. "" = brak."""
+    folder, znalezione = os.path.normcase(os.path.normpath(folder)), {}
+    with LOCK:
+        tytul = norm((DANE["opisy"].get(vid) or {}).get("name") or "")
+        for s, w in DANE["pliki"].items():
+            if w["kind"] != "series" or numer(w) != vid:
+                continue
+            p = Path(s).parent
+            p = p.parent if napisy.SEZON_DIR.match(p.name) else p
+            if os.path.normcase(os.path.normpath(p.parent)) == folder:
+                znalezione.setdefault(p, []).append((miejsce(w)[0], norm(w["title"])))
+    dobre = []
+    for p, pliki in znalezione.items():
+        nazwa, sezony = norm(napisy.tytul_rok(p.name)[0]), {s for s, _ in pliki}
+        # folder nazwany tytułem jednego sezonu nie nadaje się na folder całego serialu
+        if nazwa == tytul or nazwa in {t for _, t in pliki} and (1 in sezony or len(sezony) > 1):
+            dobre.append((nazwa == tytul, len(pliki), p.name))
+    dobre = [d for d in sorted(dobre, reverse=True) if os.path.isdir(os.path.join(folder, d[2]))]
+    return dobre[0][2] if dobre else ""
 
 
 # ---------- plakaty i opisy ----------
@@ -279,6 +320,18 @@ def rozpoznaj_tytul(kind, tytul, rok, wydanie, z_grupa):
 
 
 def pobierz_opis(kind, vid):
+    """Opis z odcinkami także tych sezonów, których nie ma jeszcze Cinemeta."""
+    o = opis_z_sieci(kind, vid)
+    for k, sezon, od in anime.dodatkowe(vid) if o and kind == "series" else ():
+        try:
+            a = anime.opis(k)
+        except anime.BladAnime:
+            continue
+        o["episodes"] = sorted(o["episodes"] + [[sezon, e + od, n, kiedy] for _, e, n, kiedy in (a or {}).get("episodes", [])])
+    return o
+
+
+def opis_z_sieci(kind, vid):
     """Opis z Cinemeta. Braki przy anime uzupełnia AniList."""
     if anime.KITSU.fullmatch(vid):
         try:
@@ -318,6 +371,9 @@ def z_cinemeta(kind, vid):
             "description": str(m.get("description") or ""), "genres": lista(m.get("genres") or m.get("genre")),
             "cast": lista(m.get("cast")), "director": lista(m.get("director")), "runtime": str(m.get("runtime") or ""),
             "rating": str(m.get("imdbRating") or ""), "country": str(m.get("country") or ""), "episodes": sorted(odc), "czas": time.time()}
+
+
+anime.katalog_seriali = z_cinemeta
 
 
 def pobierz_polski(tmdb_klucz, kind, vid):
@@ -399,11 +455,19 @@ def uzupelnij_opisy():
         STAN["krok"] = "rozpoznaję tytuły"
         list(ex.map(bezpiecznie(szukaj), szukane.values()))
         with LOCK:
+            kitsu = {v for v in map(numer_wlasny, DANE["pliki"].values()) if anime.KITSU.fullmatch(v)}
+        for vid in kitsu:       # po kolei, bo AniList ogranicza liczbę zapytań
+            try:
+                anime.sprawdz_serie(vid)
+            except anime.BladAnime:
+                break
+        with LOCK:
             teraz, opisy = time.time(), {}
             for w in DANE["pliki"].values():
                 vid = numer(w)
                 o = DANE["opisy"].get(vid)
-                if vid and (not o or "country" not in o and IMDB.fullmatch(vid) or teraz - o["czas"] > (3 if w["kind"] == "series" else 60) * DZIEN):
+                if vid and (not o or "country" not in o and IMDB.fullmatch(vid) or teraz - o["czas"] > (3 if w["kind"] == "series" else 60) * DZIEN
+                            or teraz - o["czas"] > 3600 and {s for _, s, _ in anime.dodatkowe(vid)} - {e[0] for e in o["episodes"]}):
                     opisy[vid] = (w["kind"], vid)
         STAN["krok"] = "pobieram plakaty i opisy"
         list(ex.map(bezpiecznie(opisz), opisy.values()))
@@ -648,6 +712,7 @@ def popraw(k, vid):
         except tmdb.BladTMDB:       # zostaje opis angielski, a następny przegląd spróbuje ponownie
             pass
     zapisz()
+    vid = anime.glowny(vid) if kind == "series" else vid
     return f"{kind}|{vid}" if vid else klucz(kind, pliki[0][1]["title"], pliki[0][1]["year"])
 
 

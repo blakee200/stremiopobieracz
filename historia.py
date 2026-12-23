@@ -17,6 +17,11 @@ ZRODLA = {}         # „Jellyfin” / „Stremio” -> ostatnio odczytane pozyc
 STAN = {"czas": 0.0, "trwa": False, "blad": "", "wersja": 0}
 
 
+def w_calosci(vid, odcinki):
+    """Sezon anime z własnym numerem to część głównego tytułu."""
+    return {"id": anime.glowny(vid), "episodes": {anime.w_serialu(vid, s, e)[1:] for s, e in odcinki}}
+
+
 def z_jellyfin(dane, konto):
     wynik = []
     for x in jellyfin.historia(dane, konto):
@@ -27,7 +32,7 @@ def z_jellyfin(dane, konto):
                 vid, odcinki = imdb, {(sezon if s == 1 else s, n + od if s == 1 else n) for s, n in odcinki}
             else:
                 vid = f"kitsu:{kitsu}" if kitsu else ""
-        wynik.append({**x, "id": vid, "episodes": odcinki})
+        wynik.append({**x, **w_calosci(vid, odcinki)})
     return wynik
 
 
@@ -45,8 +50,8 @@ def ze_stremio(klucz, katalog):
             odcinki = postep.obejrzane_odcinki(vid, stan.get("watched"), katalog if NUMER.fullmatch(vid) else lambda _: [])
             if not odcinki:
                 return None
-        return {"id": vid, "kind": x["type"], "name": str(x.get("name") or "?"), "year": "", "poster": adres(x.get("poster")),
-                "last": str(stan.get("lastWatched") or "")[:19], "episodes": odcinki}
+        return {**w_calosci(vid, odcinki), "kind": x["type"], "name": str(x.get("name") or "?"), "year": "", "poster": adres(x.get("poster")),
+                "last": str(stan.get("lastWatched") or "")[:19]}
 
     with ThreadPoolExecutor(8) as ex:
         return [p for p in ex.map(pozycja, lista) if p]

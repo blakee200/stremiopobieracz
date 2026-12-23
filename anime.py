@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ANILIST = os.environ.get("PICKER_ANILIST", "https://graphql.anilist.co")
@@ -28,7 +28,14 @@ MAPA = {}       # numer AniList -> [imdb, kitsu, sezon, przesunięcie odcinków,
 ZNANE = {"czas": 0.0, "imdb": set()}        # numery IMDb z tej listy
 POLA = """id format episodes duration averageScore description(asHtml: false) genres synonyms bannerImage
  title { romaji english native } coverImage { extraLarge } startDate { year month day }
- nextAiringEpisode { episode airingAt }"""
+ nextAiringEpisode { episode airingAt }
+ relations { edges { relationType node { id format title { romaji english native } } } }"""
+CIAGLE = ("TV", "TV_SHORT", "ONA")      # sezonem serialu może być tylko to, a nie film albo dodatek
+# „kitsu:…” -> [numer całego serialu albo "", sezon, przesunięcie odcinków, czy Cinemeta ma ten sezon, czas]
+SERIE = {}
+WERSJA = [0]    # rośnie po każdej zmianie w SERIE
+WPISY = {}      # numer AniList -> wpis poprzedniego sezonu
+katalog_seriali = lambda kind, imdb: None       # biblioteka podstawia tu opisy z Cinemeta
 
 
 class BladAnime(Exception):
@@ -39,6 +46,17 @@ def otworz(plik):
     with LOCK:
         STAN.update(plik=Path(plik), czas=0.0, proba=0.0, przerwa=0.0)
         MAPA.clear()
+        SERIE.clear()
+        WPISY.clear()
+        try:
+            d = json.loads(plik_serii().read_text("utf-8"))
+            SERIE.update({k: v for k, v in d.items() if KITSU.fullmatch(k) and isinstance(v, list) and len(v) == 5})
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+def plik_serii():
+    return STAN["plik"].with_name("anime-sezony.json")
 
 
 # ---------- źródła ----------
@@ -198,6 +216,11 @@ def opis(vid):
     return na_opis(m) if m else None
 
 
+def opis_glowny(vid):
+    m = wpis(next(k for k, v in mapa().items() if v[1] == int(vid[6:])))
+    return na_opis(m) if m else None
+
+
 def szczegoly(vid):
     """Tytuły, opisy i kadry odcinków, których nie ma AniList: {odcinek: {...}}. To dodatek, więc bez niego zwraca {}."""
     r = urllib.request.Request(f"{ANIZIP}/mappings?kitsu_id={int(vid[6:])}", headers={"Accept": "application/json", "User-Agent": "StremioPicker"})
@@ -213,6 +236,174 @@ def szczegoly(vid):
         return out
     except (OSError, ValueError, AttributeError, TypeError):
         return {}
+
+
+# ---------- kolejne sezony ----------
+# Nowe sezony często nie mają jeszcze numeru IMDb, tylko własny numer Kitsu. Bez tego każdy byłby osobnym serialem.
+def rdzen(t):
+    """Tytuł bez oznaczenia sezonu i części"""
+    t = re.sub(r"(?i)[\s:,-]*\b(?:(?:part|cour)\s*\d+|\d+(?:st|nd|rd|th)\s+(?:cour|part)|(?:the\s+)?final season)\b.*$", "", t)
+    t = re.sub(r"(?i)[\s:,-]*(?:\b\d+(?:st|nd|rd|th)\s+season\b|\bseason\s*\d+\b|\bS\d{1,2}\b|第\s*\d+\s*期).*$", "", t)
+    return re.sub(r"\s+(?:\d{1,2}|II|III|IV|V|VI)$", "", t).strip() or t
+
+
+def podobne(a, b):
+    """Czy to ten sam serial. Kontynuacja pod zupełnie innym tytułem zostaje osobno."""
+    for x in {uprosc(rdzen(t)) for t in tytuly(a)}:
+        for y in {uprosc(rdzen(t)) for t in tytuly(b)}:
+            n = len(os.path.commonprefix([x, y]))
+            if n >= max(4 if x.isascii() else 2, .6 * min(len(x), len(y))):
+                return True
+    return False
+
+
+def numer_w_tytule(m):
+    """-> (sezon z tytułu albo None, czy to dalsza część tego samego sezonu)"""
+    glowne = [t for t in (m.get("title") or {}).values() if t]
+    czesc = any(re.search(r"(?i)\b(?:part|cour)\s*[2-9]|\b[2-9](?:nd|rd|th)\s+(?:cour|part)\b", t) for t in glowne)
+    for wzor in (r"(?i)\b(\d{1,2})(?:st|nd|rd|th)\s+season\b", r"(?i)\bseason\s*(\d{1,2})\b", r"第\s*(\d{1,2})\s*期", r"\bS(\d{1,2})\b",
+                 r"\s([2-9])$"):
+        for t in glowne:
+            x = re.search(wzor, re.sub(r"(?i)[\s:,-]+(?:part|cour)\s*\d.*$", "", t))
+            if x and int(x[1]) > 0:
+                return int(x[1]), czesc
+    return None, czesc
+
+
+def wpis(nr):
+    if nr not in WPISY:
+        WPISY[nr] = pytaj("query($id: Int) { Media(id: $id, type: ANIME) { " + POLA + " } }", id=nr).get("Media") or {}
+    return WPISY[nr]
+
+
+def poprzedni(m):
+    """Poprzedni sezon. Film między sezonami tylko przeskakujemy."""
+    x, byly = m, {m["id"]}
+    for _ in range(4):
+        wczesniej = [e["node"] for e in (x.get("relations") or {}).get("edges") or [] if e["relationType"] == "PREQUEL" and e["node"]["id"] not in byly]
+        ciagle = [n for n in wczesniej if n.get("format") in CIAGLE]
+        if ciagle:
+            return next((n for n in ciagle if podobne(m, n)), None)
+        if not wczesniej:
+            return None
+        byly.add(wczesniej[0]["id"])
+        x = wpis(wczesniej[0]["id"])
+    return None
+
+
+def dni(a, b):
+    try:
+        return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
+    except ValueError:
+        return 9999
+
+
+def ustal_sezon(m):
+    """-> (numer serialu, sezon, przesunięcie, czy Cinemeta go ma) albo None, gdy to pierwszy sezon"""
+    lista, dalsze, x, korzen, znane = mapa(), [m], m, None, []
+    while len(dalsze) < 15:
+        n = poprzedni(x)
+        if not n or n["id"] in {d["id"] for d in dalsze}:
+            break
+        z, x = lista.get(n["id"]), wpis(n["id"])
+        if not x:
+            break
+        if z and z[0]:
+            o = katalog_seriali("series", z[0])
+            if o and o["episodes"]:
+                korzen, znane, sezon, ile = z[0], o["episodes"], z[2] or 1, z[3] + (x.get("episodes") or 0)
+                break
+        dalsze.append(x)
+    if not korzen:
+        pierwszy = dalsze.pop()
+        z = lista.get(pierwszy["id"])
+        if not dalsze or not z or not z[1]:
+            return None
+        korzen, sezon, ile = f"kitsu:{z[1]}", 1, pierwszy.get("episodes") or 0
+    od = 0
+    for x in reversed(dalsze):
+        nr, czesc = numer_w_tytule(x)
+        if czesc and ile and nr in (None, sezon):
+            od = ile
+        else:
+            sezon, od, ile = nr if nr and nr > sezon else sezon + 1, 0, 0
+        ile += x.get("episodes") or 0
+    d = m.get("startDate") or {}
+    start = f"{d['year']}-{d['month']:02d}-{d['day']:02d}" if d.get("year") and d.get("month") and d.get("day") else ""
+    # data premiery wskazuje miejsce w Cinemeta pewniej niż liczenie sezonów
+    pasuje = min(((dni(kiedy, start), s, e) for s, e, _, kiedy in znane if s > 0 and dni(kiedy, start) <= 2), default=None)
+    if pasuje:
+        return korzen, pasuje[1], pasuje[2] - 1, True
+    moj = [(e, kiedy) for s, e, _, kiedy in znane if s == sezon]
+    if moj and od:
+        od = max(od, max(e for e, _ in moj))
+    elif moj:
+        if all(not kiedy or dni(kiedy, start) <= 60 for _, kiedy in moj):
+            return korzen, sezon, 0, True
+        sezon = max(s for s, *_ in znane) + 1
+    # krótkie dodatki internetowe też mają „poprzednika”, a nie są kolejnym sezonem
+    if m.get("episodes") == 1 or m.get("format") == "ONA" and numer_w_tytule(m) == (None, False):
+        return None
+    return korzen, sezon, od, False
+
+
+def seria(m):
+    """Miejsce anime z numerem Kitsu w całym serialu: wpis z SERIE albo None. Bez odpowiedzi AniList zostaje to, co już wiadomo."""
+    z = mapa().get(m["id"])
+    if not z or not z[1] or m.get("format") not in CIAGLE:
+        return None
+    vid = f"kitsu:{z[1]}"
+    stare = SERIE.get(vid)
+    if not stare or not stare[3] and not 0 <= time.time() - stare[4] < SWIEZA:
+        try:
+            nowe = ustal_sezon(m)
+        except (BladAnime, OSError, ValueError, TypeError, KeyError, AttributeError):
+            return stare if stare and stare[0] else None
+        # numer sezonu jest już w nazwach pobranych plików, więc zmienia go tylko Cinemeta
+        w = [*nowe, time.time()] if nowe and (nowe[3] or not stare or not stare[0]) else [*(stare or ["", 0, 0, False])[:4], time.time()]
+        with LOCK:
+            SERIE[vid] = w
+            WERSJA[0] += 1
+            try:
+                plik_serii().parent.mkdir(parents=True, exist_ok=True)
+                tmp = plik_serii().with_suffix(".tmp")
+                tmp.write_text(json.dumps(SERIE), "utf-8")
+                os.replace(tmp, plik_serii())
+            except OSError:
+                pass
+        stare = w
+    return stare if stare[0] else None
+
+
+def sprawdz_serie(vid):
+    """To samo dla samego numeru kitsu:…, np. pobranego dawniej jako osobny serial."""
+    w = SERIE.get(vid)
+    if w and (w[3] or 0 <= time.time() - w[4] < SWIEZA):
+        return
+    nr = next((k for k, v in mapa().items() if v[1] == int(vid[6:])), None)
+    m = nr and wpis(nr)
+    if m:
+        seria(m)
+
+
+def glowny(vid):
+    """Numer całego serialu. Bez sieci."""
+    w = SERIE.get(vid)
+    return w[0] if w and w[0] else vid
+
+
+def w_serialu(vid, sezon, odcinek):
+    """(numer, sezon, odcinek) w numeracji całego serialu. Bez sieci."""
+    w = SERIE.get(vid)
+    if not w or not w[0]:
+        return vid, sezon, odcinek
+    return (w[0], w[1], odcinek + w[2]) if sezon == 1 and odcinek is not None else (w[0], sezon, odcinek)
+
+
+def dodatkowe(vid):
+    """Sezony tego serialu, których nie ma Cinemeta. -> [(numer Kitsu, sezon, przesunięcie)]"""
+    with LOCK:
+        return sorted(((k, w[1], w[2]) for k, w in SERIE.items() if w[0] == vid and not w[3]), key=lambda x: x[1:])
 
 
 # ---------- wyszukiwanie ----------
@@ -242,6 +433,14 @@ def polacz(m, katalog):
             if film(m) and kind == "series" and kitsu:
                 break       # film wpisany pod numerem serialu: osobny numer Kitsu wskazuje dokładnie ten film
             return {"kind": kind, "id": imdb, "opis": o, "season": sezon, "offset": od}
+    w = seria(m) if kitsu else None
+    if w:
+        try:
+            o = katalog("series", w[0]) if w[0].startswith("tt") else opis_glowny(w[0])
+        except (OSError, ValueError, TypeError, AttributeError, BladAnime):
+            o = None
+        if o:
+            return {"kind": "series", "id": w[0], "opis": o, "season": w[1], "offset": w[2]}
     return {"kind": "movie" if film(m) else "series", "id": f"kitsu:{kitsu}", "opis": na_opis(m), "season": 1, "offset": 0} if kitsu else None
 
 

@@ -2815,6 +2815,18 @@ def save_subs(body):
     return {"note": f"Dla języka „{lang}” nie użyję: {', '.join(skipped)}." if skipped else ""}
 
 
+def try_translation(body):
+    key = load_config()["napisy"].get("gemini")
+    if not key:
+        raise AppError("Najpierw wklej klucz Gemini i zapisz.")
+    try:
+        return {"lines": tlumacz.proba(key, str(body.get("text") or "")[:20000], str(body.get("ref") or "")[:60000])}
+    except tlumacz.Limit:
+        raise AppError("Dzienny limit Gemini jest wyczerpany.")
+    except tlumacz.Blad as e:
+        raise AppError(f"Próba się nie udała: {e}.")
+
+
 ACTIVE = ("napisy", "telewizor", "czekam, aż Real-Debrid przygotuje plik", "w kolejce", "łączenie", "pobieranie", "ponawiam", "uruchamiam Stremio", "brak internetu, czekam")
 
 
@@ -3521,6 +3533,8 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/tv/copy"):
             tv_again(JOBS[body["id"]])
             return {}
+        if key == ("POST", "/api/subs/try"):
+            return try_translation(body)
         if key == ("POST", "/api/subs/again"):
             subs_again(JOBS[body["id"]], bool(body.get("force")))
             return {}
@@ -3603,7 +3617,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 #bar{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) auto minmax(0,auto);gap:20px;align-items:center;height:52px;border-radius:0;background:var(--card);text-align:left;font-size:14px;padding:0 22px}#bar b,#bar .dim{overflow:hidden;text-overflow:ellipsis}#bar .dim{max-width:420px}body[data-v=pobieranie] #bar{display:none}
 .cols{display:grid;grid-template-columns:1.1fr 1fr;gap:36px;align-items:start}.job{display:grid;gap:7px;padding:12px 0;border-bottom:1px solid #ffffff12}.job b{overflow-wrap:anywhere;font-weight:600}.job .top{display:flex;gap:10px;align-items:center}.stages{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:13px;color:var(--dim)}.stages .done{color:var(--ok)}.stages .now{color:var(--acc2);font-weight:600}
 .two{flex:1;display:grid;grid-template-columns:230px minmax(0,1fr);gap:30px;overflow:hidden}.sec{display:block;width:100%;height:auto;padding:9px 13px;text-align:left;background:none;white-space:normal}.sec[aria-current]{background:var(--up)}.sec small{display:block;font-size:13px;font-weight:400;color:var(--dim);overflow-wrap:anywhere}.pan{max-width:740px;overflow:auto;padding:3px 6px 20px 3px;scrollbar-width:thin}
-.src label{display:flex;align-items:flex-start;gap:9px;padding:4px 0}#srcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:6px 26px}.src .row{padding:4px 0 8px 28px}.src .row input{flex:1 1 100px}
+#tproba{padding:2px 0 8px 28px}#tpw{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:10px}#tpw:empty{display:none}.src label{display:flex;align-items:flex-start;gap:9px;padding:4px 0}#srcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:6px 26px}.src .row{padding:4px 0 8px 28px}.src .row input{flex:1 1 100px}
 #li .two{grid-template-columns:220px minmax(0,1fr);overflow:auto;padding-bottom:18px;align-items:start}#li p{max-width:72ch}#li dl{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;margin:0;font-size:14px}#li dt{color:var(--dim)}#li dd{margin:0;overflow-wrap:anywhere}
 #fix{border-radius:16px;background:var(--card);width:min(520px,calc(100% - 32px));padding:22px}
 #msg{position:fixed;z-index:20;top:16px;left:50%;transform:translateX(-50%);max-width:min(720px,92vw);padding:11px 18px;border-radius:12px;background:#f4f2fa;color:#17141f;box-shadow:0 12px 34px #000b;font-size:14px;cursor:pointer}#msg.err{background:#ffd9d9;color:#4a0d12}#msg:empty{display:none}body.zdalnie .dom{display:none!important}
@@ -3673,7 +3687,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
 <form class="stack" id="nf"><div class="row"><h2 class="grow">Napisy</h2><label class="ln">Język <input id="nl" size="4" maxlength="5" aria-label="Kod języka"></label><button class="main">Zapisz</button></div><p class="dim s">Zaznaczone źródła są sprawdzane po kolei, aż napisy będą pasować do dźwięku. Pełne napisy, które są już w pliku, mają zawsze pierwszeństwo.</p>
-<div id="srcs"></div><div id="tlum"></div><p class="dim s">Tłumaczy Gemini od Google: wiernie, bez zmieniania imion, „-san” i żartów na polskie. Klucz jest darmowy, z dziennym limitem. Gdy polskie napisy są, ale pod inną wersję odcinka, bierze ich tekst i ustawia go według angielskich. Do Google trafia tytuł i tekst napisów, a w darmowej wersji Google może ich używać do ulepszania swoich usług.</p><p class="dim s">Klucze i hasła są zapisywane w postaci zaszyfrowanej. Puste pole oznacza „bez zmian”. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></form>
+<div id="srcs"></div><div id="tlum"></div><div id="tproba" hidden><button type="button" id="tpb">Wypróbuj na przykładowym dialogu</button><div id="tpw" class="s"></div></div><p class="dim s">Tłumaczy Gemini od Google: wiernie, bez zmieniania imion, „-san” i żartów na polskie. Klucz jest darmowy, z dziennym limitem. Gdy polskie napisy są, ale pod inną wersję odcinka, bierze ich tekst i ustawia go według angielskich. Do Google trafia tytuł i tekst napisów, a w darmowej wersji Google może ich używać do ulepszania swoich usług.</p><p class="dim s">Klucze i hasła są zapisywane w postaci zaszyfrowanej. Puste pole oznacza „bez zmian”. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></form>
 <form class="stack" id="tf"><h2>Telewizor</h2><p class="dim s">Kopiuje gotowe filmy na pendrive albo dysk USB, z którego odtworzysz je bez komputera. Dźwięk DTS, TrueHD i FLAC, którego telewizory Samsung nie odtwarzają, zamienia na Dolby Digital Plus. Dysk sformatuj jako exFAT.</p>
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" class="dom" id="tb">Wybierz dysk</button></div>
 <label class="ln"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><div><button class="main">Zapisz</button></div><p class="dim s">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></form>
@@ -3739,7 +3753,8 @@ const SRC=[['animesub','AnimeSub.info','anime, polskie'],['napiprojekt','NapiPro
  ['subdl','SubDL','wszystkie języki',[['subdl','Klucz API']],'https://subdl.com'],['subsource','SubSource','wiele języków, także polski',[['subsource','Klucz API']],'https://subsource.net'],
  ['subvault','SubVault','seriale, głównie angielskie'],['jimaku','Jimaku','anime, tylko japońskie',[['jimaku','Klucz API']],'https://jimaku.cc']];
 const TLUM=[['tlumacz','Tłumacz anime z angielskiego','gdy polskich napisów nigdzie nie ma albo nie pasują',[['gemini','Klucz Gemini']],'https://aistudio.google.com/apikey','Weź klucz']];
-function sources(){srcRows($('srcs'),SRC,id=>st.sub_src.includes(id));srcRows($('tlum'),TLUM,()=>st.tlumacz)}
+function sources(){srcRows($('srcs'),SRC,id=>st.sub_src.includes(id));srcRows($('tlum'),TLUM,()=>st.tlumacz);$('tproba').hidden=!st.sub_have.includes('gemini')}
+$('tpb').onclick=guard(async()=>{const b=$('tpb');b.disabled=true;msg('Tłumaczę przykładowy dialog, to może potrwać do kilku minut…');try{const r=await api('subs/try',{});$('tpw').replaceChildren(...r.lines.flatMap(([a,p])=>[el('span',{className:'dim',textContent:a}),el('span',{textContent:p||'(brak)'})]));msg('Gotowe.')}finally{b.disabled=false}});
 function srcRows(box,rows,on){box.replaceChildren(...rows.map(([id,n,d,f,u,ut])=>{const c=el('input',{type:'checkbox',value:id,checked:on(id)}),
  k=el('div',{className:'row',hidden:!c.checked},...(f||[]).map(([k,t])=>{const i=el('input',{className:'grow',name:k,type:'password',autocomplete:'new-password',placeholder:t+(st.sub_have.includes(k)?': zapisane':'')});i.setAttribute('aria-label',n+': '+t);return i}),
  ...(u?[el('a',{href:u,target:'_blank',rel:'noreferrer',textContent:ut||'Załóż konto'})]:[]));c.onchange=()=>k.hidden=!c.checked;

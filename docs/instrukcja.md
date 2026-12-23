@@ -317,6 +317,7 @@ Gdy przeszkodził dzienny limit albo źródło, które nie odpowiadało, film tr
 
 Gdy polskich napisów do anime nie ma w żadnym źródle albo żadne nie pasują, aplikacja może je przygotować z angielskich. W Ustawieniach, w „Napisy”, zaznacz „Tłumacz anime z angielskiego” i wklej [klucz Gemini](https://aistudio.google.com/apikey). Klucz jest darmowy, z dziennym limitem.
 
+- „Wypróbuj na przykładowym dialogu” (widoczne po zapisaniu klucza) tłumaczy krótką scenę i pokazuje ją obok oryginału, żeby można było ocenić jakość.
 - Angielskie napisy bierze z pliku, a gdy ich tam nie ma, z zaznaczonych źródeł, o ile na pewno pasują do dźwięku. Z innych języków nie tłumaczy.
 - Tłumaczy wiernie, bez lokalizacji: imiona, „-san”, nazwy i żarty zostają takie, jak w angielskich.
 - Gdy znalazły się polskie napisy pod inną wersję odcinka (najpierw z AnimeSub.info), ich tekst jest wzorem: aplikacja ustawia go w czasach angielskich, a brakujące kwestie tłumaczy.

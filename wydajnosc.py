@@ -134,7 +134,7 @@ def mierz(krok, baza=None):
                         b[k] = b.get(k, 0) + m[k]
             for k in ("drugi", "trzeci"):
                 if m.get(k):
-                    r[k] = round(r.get(k, 0) + s, 2)
+                    r[k] = round(r.get(k, 0) + m[k], 2)
             if m.get("mb"):         # przeczytane z dysku albo zapisane; z tego liczymy szybkość dysku
                 r.setdefault("dysk", {})[krok] = [round(m["mb"]), round(s, 2)]
             if m.get("zawczasu") and "dzwiek" not in r.get("dysk", {}):

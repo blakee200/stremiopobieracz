@@ -2,7 +2,7 @@
 
 Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
 
-Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
+Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
 ## Uruchomienie
 

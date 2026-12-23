@@ -237,7 +237,9 @@ Przy pobieraniu wybierasz:
 - **Napisy w osobnym pliku:** film i `.srt` o tej samej nazwie.
 - **Bez napisów.**
 
-Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich i nie zużyje limitu. Pozostałe synchronizuje z dźwiękiem dwoma silnikami [AutoSubSync](https://github.com/denizsafak/AutoSubSync) (ffsubsync i LAPSE). Gdy wyniki się różnią, próbuje kolejnych napisów, a niepewnych nie wbudowuje bez pytania.
+Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich i nie zużyje limitu. Pozostałe dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwponaco-org/lapse) z pakietu [AutoSubSync](https://github.com/denizsafak/AutoSubSync), który poprawia przesunięcie, inną liczbę klatek na sekundę i wycięte sceny oraz podaje, jak bardzo jest pewny wyniku. Gdy nie jest pewny, wynik sprawdza drugi silnik (ffsubsync), a potem aplikacja próbuje kolejnych napisów. Niepewnych nie wbudowuje bez pytania: zapisuje najlepsze z nich obok filmu i pisze, czy mogą nie pasować, czy raczej są do innego filmu.
+
+Film jest czytany z dysku raz. Dźwięk następnego filmu w kolejce aplikacja odczytuje, gdy poprzedni jest jeszcze dopasowywany.
 
 Za pierwszym razem AutoSubSync instaluje się sam w folderze `.napisync` w katalogu domowym. Wymaga to Pythona 3.10-3.14 (najlepiej 3.13).
 

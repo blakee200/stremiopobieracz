@@ -112,6 +112,24 @@ Pliki na odłączonym dysku zostają w bibliotece.
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje. Obejrzane tutaj odcinki są oznaczone w Bibliotece, ale nie trafiają do Jellyfina, Stremio ani na AniList.
 
+### Tryb telewizorowy i kontroler
+
+„Tryb telewizorowy” w menu z boku otwiera na pełnym ekranie dużą, czytelną z kanapy bibliotekę. Są w nim tylko pobrane filmy i seriale oraz odtwarzacz, bez szukania i pobierania. Pobierania rozpoczęte wcześniej idą dalej w tle. Zwykły widok działa jak dotąd.
+
+Obsłużysz go kontrolerem do gier podłączonym do komputera, na którym otwarta jest strona (Xbox, PlayStation i inne, kablem albo przez Bluetooth). Naciśnięcie dowolnego przycisku w zwykłym widoku samo włącza ten tryb. Działają też strzałki, Enter i Esc na klawiaturze oraz mysz.
+
+| Przycisk (Xbox) | W bibliotece | W filmie |
+|---|---|---|
+| Krzyżak, lewa gałka | wybór | ← → przewijanie (przytrzymaj, żeby przyspieszyć), ↑ ↓ przyciski na ekranie |
+| A / B | otwórz / wróć | pauza / wróć |
+| X / Y | | pomiń opening lub ending, włącz następny odcinek / spis odcinków |
+| LB, RB | | 30 sekund w tył i w przód |
+| LT, RT | przeskocz o 6 plakatów | 5 minut w tył i w przód |
+| Prawa gałka | | głośność |
+| Menu / View | pauza filmu na telewizorze / spis przycisków | pełny ekran / spis przycisków |
+
+Wielkość liter i plakatów dopasowuje się do ekranu, a zmienisz ją w „Sterowanie”. Kontroler działa tylko wtedy, gdy okno przeglądarki jest na wierzchu, więc nie przeszkadza w grach. Najlepiej sprawdza się Chrome albo Edge.
+
 ### Historia oglądania
 
 Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans i jest tylko do odczytu: aplikacja niczego nie zmienia w historii Jellyfina ani Stremio.

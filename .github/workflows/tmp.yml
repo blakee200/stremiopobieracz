@@ -1,0 +1,19 @@
+on: {push: {branches: [claude/project-thread-xsuxw1]}}
+permissions: {contents: read}
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env: {PYTHONUTF8: "1"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python .github/test_pow.py .
+      - if: always()
+        shell: powershell
+        run: |
+          [void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+          $h=[Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('StremioPicker')
+          "HISTORIA: $($h.Count)"; $h | % { $_.Content.GetXml() }
+          Get-ItemProperty HKCU:\Software\Classes\AppUserModelId\StremioPicker
+          "STAN: " + [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('StremioPicker').Setting
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing

@@ -25,7 +25,7 @@ ZAPIS_CO = float(os.environ.get("PICKER_WYDAJNOSC_ZAPIS", "30"))
 MALO = 5                # z mniejszej liczby pomiarów nie wyciągamy wniosków ani porównań
 STAN = {"plik": None, "zapis": None}
 ETAPY = {"plik": "Napisy z pliku filmu", "bazy": "Szukanie w bazach", "dzwiek": "Odczyt dźwięku", "dopasowanie": "Dopasowanie do dźwięku",
-         "wbudowanie": "Wbudowanie w film", "inne": "Pozostałe"}
+         "tlumaczenie": "Tłumaczenie z angielskiego", "wbudowanie": "Wbudowanie w film", "inne": "Pozostałe"}
 WYNIKI = {"ok": "pasują", "niepewne": "niepewne", "brak": "nie znaleziono", "blad": "błąd", "limit": "limit bazy", "anulowane": "anulowano"}
 TERAZ = threading.local()       # plik, nad którym pracuje ten wątek; czytanie na zapas w tle się nie liczy
 

@@ -377,6 +377,7 @@ def z_cinemeta(kind, vid):
 
 
 anime.katalog_seriali = z_cinemeta
+napisy.tytuly_anime = anime.do_napisow
 
 
 def pobierz_polski(tmdb_klucz, kind, vid):

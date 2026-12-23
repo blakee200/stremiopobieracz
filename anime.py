@@ -18,13 +18,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ANILIST = os.environ.get("PICKER_ANILIST", "https://graphql.anilist.co")
-MAL = os.environ.get("PICKER_MAL", "https://api.myanimelist.net")
 LISTA = os.environ.get("PICKER_ANIME_LISTA", "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json")
 KITSU = re.compile(r"kitsu:\d+")
 SWIEZA = 3 * 86400          # nowe anime dochodzą do listy na bieżąco
 LOCK = threading.RLock()
 STAN = {"plik": None, "czas": 0.0, "proba": 0.0, "przerwa": 0.0}
-MAPA = {}       # numer AniList -> [imdb, kitsu, sezon, przesunięcie odcinków, rodzaj, mal]
+MAPA = {}       # numer AniList -> [imdb, kitsu, sezon, przesunięcie odcinków, rodzaj]
 POLA = """id format episodes duration averageScore description(asHtml: false) genres synonyms bannerImage
  title { romaji english native } coverImage { extraLarge } startDate { year month day }
  nextAiringEpisode { episode airingAt }"""
@@ -78,7 +77,7 @@ def skroc(lista):
             sezon, od = sezon.get(skad), od.get(skad)
             out.setdefault(int(x["anilist_id"]), [imdb if re.fullmatch(r"tt\d{5,10}", imdb) else "", int(x.get("kitsu_id") or 0),
                                                   sezon if isinstance(sezon, int) else 1, od if isinstance(od, int) else 0,
-                                                  str(x.get("type") or ""), int(x.get("mal_id") or 0)])
+                                                  str(x.get("type") or "")])
     return out
 
 
@@ -279,41 +278,10 @@ def lista_anilist(nazwa):
     return [(e["media"], e["status"] == "CURRENT") for l in d.get("lists") or [] if not l.get("isCustomList") for e in l.get("entries") or []]
 
 
-def lista_mal(nazwa, klucz):
-    """To samo z MyAnimeList. Stamtąd bierzemy tylko numery, a resztę zna AniList."""
-    numery = {}
-    for status in ("watching", "plan_to_watch"):
-        for od in range(0, 10_000, 1000):
-            r = urllib.request.Request(f"{MAL}/v2/users/{urllib.parse.quote(nazwa, safe='')}/animelist?"
-                                       + urllib.parse.urlencode({"status": status, "sort": "list_updated_at", "limit": 1000, "offset": od}),
-                                       headers={"Accept": "application/json", "User-Agent": "StremioPicker"})
-            r.add_unredirected_header("X-MAL-CLIENT-ID", klucz)
-            try:
-                with urllib.request.urlopen(r, timeout=30) as o:
-                    d = json.loads(o.read(20_000_000).decode("utf-8"))
-                numery.update({int(x["node"]["id"]): status == "watching" for x in d["data"]})
-            except urllib.error.HTTPError as e:
-                if e.code in (400, 401):
-                    raise BladAnime("MyAnimeList odrzucił Client ID. Skopiuj go jeszcze raz.") from None
-                if e.code in (403, 404):
-                    raise BladAnime(f"MyAnimeList nie pokazuje listy użytkownika „{nazwa}”. Sprawdź nazwę i to, czy lista jest publiczna.") from None
-                raise BladAnime(f"MyAnimeList odpowiedział błędem {e.code}. Spróbuj później.") from None
-            except (OSError, ValueError, KeyError, TypeError):
-                raise BladAnime("MyAnimeList nie odpowiada. Spróbuj później.") from None
-            if not (d.get("paging") or {}).get("next"):
-                break
-    wpisy, wszystkie = {}, list(numery)
-    for i in range(0, len(wszystkie), 50):
-        d = pytaj("query($i: [Int]) { Page(perPage: 50) { media(idMal_in: $i, type: ANIME) { idMal " + POLA + " } } }", i=wszystkie[i:i + 50])
-        wpisy.update({m["idMal"]: m for m in (d.get("Page") or {}).get("media") or []})
-    return [(wpisy[n], numery[n]) for n in wszystkie if n in wpisy]
-
-
-def listy(konta, katalog):
-    """Połączone listy z AniList i MyAnimeList, najpierw to, co jest właśnie oglądane. -> pozycje dla watchlisty"""
+def lista(nazwa, katalog):
+    """Lista z AniList, najpierw to, co jest właśnie oglądane. -> pozycje dla watchlisty"""
     wpisy = {}
-    for m, oglada in [*(lista_anilist(konta["anilist"]) if konta.get("anilist") else []),
-                      *(lista_mal(konta["mal"], konta["klucz"]) if konta.get("mal") else [])]:
+    for m, oglada in lista_anilist(nazwa):
         wpisy[m["id"]] = m, oglada or wpisy.get(m["id"], (m, False))[1]
     wpisy = sorted(wpisy.values(), key=lambda x: not x[1])
     mapa()
@@ -324,5 +292,5 @@ def listy(konta, katalog):
                 o = p["opis"]
                 czas = re.match(r"\d+", str(m.get("duration") or ""))
                 out[p["id"]] = {"id": p["id"], "kind": p["kind"], "name": o["name"], "year": o["year"], "poster": o["poster"] or na_opis(m)["poster"],
-                                "runtime": int(czas[0]) if czas else 0, "season": p["season"], "watching": oglada, "anime": True}
+                                "runtime": int(czas[0]) if czas else 0, "season": p["season"], "watching": oglada}
     return list(out.values())

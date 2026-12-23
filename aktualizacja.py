@@ -17,7 +17,7 @@ API = os.environ.get("PICKER_GITHUB", "https://api.github.com")
 TU = Path(__file__).resolve().parent
 KOPIA = TU / ".poprzednia"
 ZLA = KOPIA / "zla_wersja.txt"          # wersja, która się nie uruchomiła, więc jej nie ponawiamy
-WYMAGANE = {"stremio_picker.py", "biblioteka.py", "czcionka.py", "napisy.py", "jellyfin.py", "skrot.py", "aktualizacja.py", "wersja.txt"}
+WYMAGANE = {"stremio_picker.py", "biblioteka.py", "czcionka.py", "napisy.py", "jellyfin.py", "skrot.py", "tmdb.py", "aktualizacja.py", "wersja.txt"}
 PLIK = re.compile(r"[\w.-]+\.(?:py|bat|command|md|txt)")
 
 

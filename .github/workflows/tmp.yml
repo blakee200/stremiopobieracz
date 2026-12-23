@@ -1,0 +1,14 @@
+on: {push: {branches: [claude/project-thread-l1lvtm]}}
+jobs:
+  w:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - shell: bash
+        env: {PYTHONUTF8: '1'}
+        run: bash test_win/run.sh

@@ -869,6 +869,8 @@ def watching_now(x, busy):
 
 
 def watchlist(refresh=False):
+    if refresh:
+        jellyfin.zapomnij()
     cfg = load_config()
     link, folder = cfg["watchlista"], cfg["movie_dir"]
     linked = bool(link.get("url"))
@@ -1279,7 +1281,7 @@ def in_library(items, cfg=None):
         return {"have": [], "error": ""}
     try:
         for x in items:
-            if jellyfin.pasujace(data, x.get("kind"), x):
+            if jellyfin.posiadane(data, x.get("kind"), x):
                 have.append(x.get("key"))
         return {"have": have, "error": ""}
     except jellyfin.BladJellyfin as e:

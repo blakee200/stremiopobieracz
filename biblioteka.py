@@ -1,4 +1,5 @@
 """Biblioteka: co jest pobrane, z plakatami i opisami. Działa na plikach z dysku, bez żadnego serwera."""
+import ctypes
 import json
 import os
 import re
@@ -17,6 +18,7 @@ import napisy
 
 CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
 DZIEN = 86400
+OBOK = {".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".nfo"}      # napisy i opis, które znikają razem z filmem
 IMDB = re.compile(r"tt\d{5,10}")
 WERSJA_PLIKU = re.compile(r" - wersja \d+$")        # tak aplikacja nazywa drugą kopię tego samego
 JAKOSC = re.compile(r"(?i)\b(2160p|4k|1440p|1080p|720p|576p|480p)\b")
@@ -471,6 +473,58 @@ def popraw(k, vid):
                 DANE["opisy"][vid] = o
     zapisz()
     return f"{kind}|{vid}" if vid else klucz(kind, pliki[0][1]["title"], pliki[0][1]["year"])
+
+
+class OperacjaNaPliku(ctypes.Structure):       # SHFILEOPSTRUCTW
+    _fields_ = [("okno", ctypes.c_void_p), ("co", ctypes.c_uint), ("skad", ctypes.c_wchar_p), ("dokad", ctypes.c_wchar_p),
+                ("flagi", ctypes.c_ushort), ("przerwano", ctypes.c_int), ("nazwy", ctypes.c_void_p), ("tytul", ctypes.c_wchar_p)]
+
+
+def do_kosza(p):
+    """Przenosi plik do Kosza. Na dysku bez Kosza (pendrive, sieć) system usuwa go od razu."""
+    if os.name == "nt":
+        op = OperacjaNaPliku(co=3, skad=str(p) + "\0", flagi=0x0040 | 0x0010 | 0x0004 | 0x0400)    # Kosz, bez pytań i okien
+        ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    elif sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", "on run argv", "-e", 'tell application "Finder" to delete (POSIX file (item 1 of argv) as alias)',
+                        "-e", "end run", str(p)], capture_output=True, timeout=60)
+    else:
+        os.remove(p)
+    if os.path.exists(p):
+        raise OSError("plik jest zajęty albo chroniony")
+
+
+def usun(sciezka):
+    """Usuwa film z dysku i z biblioteki, razem z jego napisami i pustym folderem. False = pliku nie widać."""
+    p = Path(sciezka)
+    if not zna(sciezka) or p.suffix.lower() not in napisy.WIDEO or not p.is_file():
+        return False
+    for proba in range(4):
+        try:
+            do_kosza(p)
+            break
+        except OSError:
+            if proba == 3:
+                raise
+            time.sleep(0.5)     # plik mógł być akurat sprawdzany
+    with LOCK:
+        DANE["pliki"].pop(sciezka, None)
+        DANE["pobrane"].pop(sciezka, None)
+        korzenie = {os.path.normcase(os.path.normpath(f)) for f in DANE["foldery"]}
+        zapisz()
+    try:
+        reszta = [x for x in p.parent.iterdir() if x.is_file()]
+        if not any(x.stem == p.stem and x.suffix.lower() in napisy.WIDEO for x in reszta):
+            for x in reszta:
+                if x.name.startswith(p.stem + ".") and x.suffix.lower() in OBOK:
+                    do_kosza(x)
+        f = p.parent
+        while any(pod(str(f), k) for k in korzenie) and os.path.normcase(str(f)) not in korzenie:
+            f.rmdir()           # usuwa tylko pusty folder
+            f = f.parent
+    except OSError:
+        pass
+    return True
 
 
 def zna(sciezka):

@@ -162,11 +162,11 @@ def folder_serialu(dane, folder, serial):
     return ""
 
 
-def odswiez(dane, plik):
-    """Mówi serwerowi o nowym pliku. -> krótki opis dla użytkownika"""
+def odswiez(dane, plik, rodzaj="Created"):
+    """Mówi serwerowi o nowym albo usuniętym pliku. -> krótki opis dla użytkownika"""
     miejsca = sum(foldery(dane).values(), [])
     if any(wewnatrz(plik, m) for m in miejsca):
-        otworz(dane, "/Library/Media/Updated", tresc={"Updates": [{"Path": os.path.normpath(plik), "UpdateType": "Created"}]})
+        otworz(dane, "/Library/Media/Updated", tresc={"Updates": [{"Path": os.path.normpath(plik), "UpdateType": rodzaj}]})
         opis = "za chwilę będzie w Jellyfin"
     elif any(os.path.isdir(m) for m in miejsca):
         return "folder jest poza biblioteką Jellyfin"

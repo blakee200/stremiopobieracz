@@ -34,11 +34,11 @@ def ocena(s, godziny, styl):
         obraz *= .2
     seedy = 1 if s["ready"] else .3 if s["seeds_n"] is None else min(1, math.log1p(s["seeds_n"]) / math.log1p(100))
     w = WAGI[styl]
-    return w[0] * obraz + w[1] * seedy + w[2] * (1 / (1 + gb / 4) if gb else .5)
+    return w[0] * obraz + w[1] * seedy + w[2] * (1 / (1 + gb / 4) if gb else .5) + (.1 if s.get("team") == 2 else 0)
 
 
 def pasuje(s, u):
-    return (s["ok"] and not s["pack"] and (not u["polskie"] or s["polish"])
+    return (s["ok"] and not s["pack"] and not s.get("other") and (not u["polskie"] or s["polish"])
             and (not u["max"] or JAKOSC.get(s["quality"], 0) <= JAKOSC[u["max"]])
             and (s["ready"] or s["seeds_n"] is None or s["seeds_n"] >= u["seedy"]))
 

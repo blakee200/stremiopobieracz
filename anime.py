@@ -137,6 +137,16 @@ def mapa():
         return MAPA
 
 
+def na_liscie(vid):
+    """Czy numer jest na liście anime. Pobiera ją, gdy jeszcze jej nie ma, ale po nieudanej próbie nie częściej niż co 10 minut."""
+    if KITSU.fullmatch(vid):
+        return True
+    if not MAPA and time.time() - STAN["proba"] < 600:
+        raise BladAnime("Lista anime jest chwilowo niedostępna.")
+    mapa()
+    return to_anime(vid, ())
+
+
 def to_anime(vid, gatunki):
     """Czy tytuł jest anime. Nic nie pobiera, więc przed wczytaniem listy mapa() zna tylko oczywiste przypadki."""
     if KITSU.fullmatch(vid) or "Anime" in gatunki:

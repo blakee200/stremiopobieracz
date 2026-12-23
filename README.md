@@ -42,9 +42,9 @@ Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego
 
 Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
 
-**Twoja lista:** ekran Watchlista ma dwie zakładki, AniList i Letterboxd. W Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList, a w jego zakładce pojawi się anime, które oglądasz albo planujesz. Profil musi być publiczny. Aplikacja tylko odczytuje listę i niczego w niej nie zmienia.
+**Twoja lista:** ekran Watchlista ma zakładki Oglądane, AniList i Letterboxd. W Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList, a w jego zakładce pojawi się anime, które oglądasz albo planujesz. Zakładka „Oglądane” pokazuje to, co masz teraz na AniList w „Watching”: ile odcinków obejrzano i który jest następny. Ten odcinek otworzysz albo pobierzesz jednym przyciskiem. Profil musi być publiczny, chyba że zalogujesz się do AniList w „Obejrzane”. Aplikacja tylko odczytuje listę i niczego w niej nie zmienia.
 
-**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane anime”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
+**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
 
 Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
 
@@ -87,6 +87,10 @@ Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które do
 Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
 
 Pliki na odłączonym dysku zostają w bibliotece.
+
+### Historia oglądania
+
+Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans i jest tylko do odczytu: aplikacja niczego nie zmienia w historii Jellyfina ani Stremio.
 
 ### Sprzątanie obejrzanych
 

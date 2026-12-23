@@ -212,6 +212,26 @@ def widziane(dane, konto):
     return [w for w in wynik if w[1]]
 
 
+def historia(dane, konto):
+    """Obejrzane filmy i seriale z nazwami i datami. -> [{"id", "kind", "name", "year", "poster", "last", "episodes": {(sezon, odcinek)}}]"""
+    def wpis(x, kind):
+        n = {k.lower(): str(v) for k, v in (x.get("ProviderIds") or {}).items() if v}
+        return {"id": n.get("imdb") or (f"anilist:{n['anilist']}" if n.get("anilist", "").isdigit() else ""), "kind": kind,
+                "name": x.get("Name") or "?", "year": str(x.get("ProductionYear") or ""), "poster": "", "last": kiedy(x), "episodes": set()}
+
+    def kiedy(x):
+        return str((x.get("UserData") or {}).get("LastPlayedDate") or "")[:19]
+
+    wynik = [wpis(x, "movie") for x in zapytaj(dane, userId=konto, IncludeItemTypes="Movie", Fields="ProviderIds", IsPlayed="true")]
+    seriale = {x["Id"]: {**wpis(x, "series"), "last": ""} for x in zapytaj(dane, userId=konto, IncludeItemTypes="Series", Fields="ProviderIds")}
+    for x in zapytaj(dane, userId=konto, IncludeItemTypes="Episode", IsPlayed="true"):
+        s, nr, sezon = seriale.get(x.get("SeriesId")), x.get("IndexNumber"), x.get("ParentIndexNumber")
+        if s and nr is not None and sezon is not None:
+            s["episodes"] |= {(sezon, n) for n in range(nr, max(nr, x.get("IndexNumberEnd") or nr) + 1)}
+            s["last"] = max(s["last"], kiedy(x))
+    return wynik + [s for s in seriale.values() if s["episodes"]]
+
+
 def wewnatrz(sciezka, folder):
     a, b = (os.path.normcase(os.path.normpath(x)) for x in (sciezka, folder))
     return a == b or a.startswith(b.rstrip(os.sep) + os.sep)

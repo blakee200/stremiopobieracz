@@ -57,7 +57,7 @@ def stremio(metoda, **tresc):
         raise BladAnime("Stremio nie odpowiada. Spróbuj później.") from None
     if d.get("error") or d.get("result") is None:
         raise BladAnime("Stremio odrzuciło logowanie. Sprawdź e-mail i hasło." if metoda == "login"
-                        else "Sesja Stremio wygasła. Zaloguj się ponownie w Ustawieniach, w „Obejrzane anime”.")
+                        else "Sesja Stremio wygasła. Zaloguj się ponownie w Ustawieniach, w „Obejrzane”.")
     return d["result"]
 
 
@@ -83,6 +83,18 @@ def obejrzane_wideo(pole, kolejnosc):
             if (i + przesuniecie) // 8 < len(bajty) and bajty[(i + przesuniecie) // 8] >> (i + przesuniecie) % 8 & 1]
 
 
+def obejrzane_odcinki(vid, pole, odcinki):
+    """-> {(sezon, odcinek)}. Gdy katalog nie zna serialu, zostaje chociaż ostatni obejrzany odcinek."""
+    if not pole:
+        return set()
+    lista = sorted(z_katalogu(vid, odcinki), key=lambda o: (o["season"], o["episode"], o["released"]))
+    if lista:
+        sa = set(obejrzane_wideo(pole, [o["id"] for o in lista]))
+        return {(int(o["season"]), int(o["episode"])) for o in lista if o["id"] in sa}
+    ostatni = re.match(r".+?:(\d+):(\d+):\d+:[^:]*$", str(pole))
+    return {(int(ostatni[1]), int(ostatni[2]))} if ostatni else set()
+
+
 def ze_stremio(klucz, odcinki):
     """-> [(rodzaj, numer, sezon, odcinek)] tylko dla anime"""
     znane = {v[0] for v in anime.mapa().values() if v[0]}
@@ -95,9 +107,7 @@ def ze_stremio(klucz, odcinki):
             if stan.get("timesWatched") or stan.get("flaggedWatched"):
                 wynik.append(("movie", vid, None, None))
         elif stan.get("watched"):
-            lista = sorted(z_katalogu(vid, odcinki), key=lambda o: (o["season"], o["episode"], o["released"]))
-            sa = set(obejrzane_wideo(stan["watched"], [o["id"] for o in lista]))
-            wynik += [("series", vid, int(o["season"]), int(o["episode"])) for o in lista if o["id"] in sa]
+            wynik += [("series", vid, s, e) for s, e in obejrzane_odcinki(vid, stan["watched"], odcinki)]
     return wynik
 
 

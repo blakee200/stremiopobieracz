@@ -107,7 +107,7 @@ Pliki na odłączonym dysku zostają w bibliotece.
 - **Jakość:** oryginał albo niższa, od 1080p do 360p, żeby zużyć mniej danych przy oglądaniu przez internet. Przy każdej podano, ile najwyżej zużyje na godzinę. Obraz jest przeliczany w trakcie oglądania, a plik na dysku się nie zmienia. Wybór jest pamiętany osobno w każdej przeglądarce.
 - **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
 - **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
-- **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Esc wraca.
+- **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Esc wraca.
 - **Ustawienia** w odtwarzaczu: o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka, wysokość i przesunięcie napisów w czasie, prędkość oraz wyłączniki trzech automatów powyżej.
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje. Obejrzane tutaj odcinki są oznaczone w Bibliotece, ale nie trafiają do Jellyfina, Stremio ani na AniList.
@@ -180,6 +180,19 @@ Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich 
 Za pierwszym razem AutoSubSync instaluje się sam w folderze `.napisync` w katalogu domowym. Wymaga to Pythona 3.10-3.14 (najlepiej 3.13).
 
 Plik `napisy.py` pochodzi z repo NapiSync. Zmiany wprowadzaj tam i kopiuj tutaj.
+
+## Przesyłanie na telewizor
+
+W odtwarzaczu kliknij ikonę telewizora (albo klawisz T) i wybierz urządzenie z listy. Film gra od miejsca, w którym jesteś, a strona staje się pilotem: pauza, przewijanie, głośność, dźwięk, napisy i następny odcinek. Możesz ją zamknąć i oglądać dalej, ale komputer musi pozostać włączony.
+
+| Urządzenie | Jak | Co dostaje |
+|---|---|---|
+| Telewizor Samsung | DLNA | oryginalny plik z dysku; gdy dźwięk to DTS, TrueHD albo FLAC, oryginalny obraz z dźwiękiem Dolby Digital |
+| Android TV, np. dekodery Play, oraz Chromecast | Google Cast | oryginalny obraz z dźwiękiem AAC, do 5.1 |
+
+Obraz jest przeliczany (H.264, najwyżej 1080p, bez HDR) tylko wtedy, gdy urządzenie nie zna jego formatu, np. 10-bitowego H.264 z części anime. Strona wtedy o tym mówi. Napisy z dużego pliku trzeba najpierw z niego wyjąć, więc pierwszy start może potrwać do minuty. Na dekoderze przewijaj ze strony, bo jego pilot może tego nie umieć.
+
+Komputer i telewizor muszą być w tej samej sieci domowej. Za pierwszym razem Windows zapyta, czy przepuścić Pythona przez zaporę: wybierz „Zezwalaj”. Aplikacja otwiera wtedy osobny port (8766) tylko na czas przesyłania i podaje przez niego jeden film pod losowym adresem. Gdy telewizora nie ma na liście, wpisz jego adres IP w „Nie widać telewizora?”.
 
 ## Oglądanie na telewizorze bez komputera
 

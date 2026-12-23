@@ -658,43 +658,116 @@ def bez_znacznikow(x):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x))).strip()
 
 
+tytuly_anime = lambda i: None      # biblioteka podstawia tu tytuły z AniList -> (tytuły tego sezonu, numer odcinka w nim)
+
+
+def lacinski(t):
+    """Tytuł, z którego norm() nie zgubi większości znaków, np. japońskich."""
+    return len(norm(t).replace(" ", "")) > .6 * sum(z.isalnum() for z in t)
+
+
+def doslownie(t):
+    """Do porównań, w których "K-On!" i "K-On!!" to różne sezony."""
+    return re.sub(r"\s+", " ", re.sub("[`´‘’]", "'", t)).strip().casefold()
+
+
 class AnimeSub(Baza):
     nazwa, jezyki = "AnimeSub.info", ("pl",)
     URL = adres("https://animesub.info")
+    NA_MINUTE = 25          # strona przyjmuje 30 zapytań na minutę
+    RUCH, KIEDY, WYNIKI = threading.Lock(), [], {}
+
+    def pytaj(self, *a, **b):
+        """Czeka na swoją kolej, zamiast trafiać w limit strony."""
+        while True:
+            if przerwano():
+                raise Przerwane
+            with self.RUCH:
+                teraz = time.monotonic()
+                self.KIEDY[:] = [x for x in self.KIEDY if teraz - x < 60]
+                if len(self.KIEDY) < self.NA_MINUTE:
+                    self.KIEDY.append(teraz)
+                    break
+            time.sleep(.5)
+        return super().pytaj(*a, **b)
 
     @staticmethod
     def tytuly(i):
         """Każdy sezon ma tam osobny wpis, np. "Tytuł II" albo "Tytuł 2nd Season"."""
-        t, s = norm(i["tytul"]), i["sezon"] or 1
+        t, s = i["tytul"], i["sezon"] or 1
         if s == 1:
-            return {t, t + " season 1", t + " tv"}
+            return [t, t + " Season 1", t + " TV"]
         rz = ("", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
         kon = {1: "st", 2: "nd", 3: "rd"}.get(s if s < 20 else s % 10, "th")
-        return {f"{t} {x}" for x in (s, f"s{s}", f"s{s:02}", f"season {s}", f"{s}{kon} season", rz[s] if s < 11 else s)}
+        return [f"{t} {x}" for x in (s, f"s{s}", f"s{s:02}", f"season {s}", f"{s}{kon} season", rz[s] if s < 11 else s)]
 
     def dotyczy(self, i):
         return not i.get("gatunki") or bool({"Animation", "Anime"} & set(i["gatunki"]))
 
-    def lista(self, p, i, jezyk):
-        serial, dobre, wpisy, wynik = i["typ"] == "episode", self.tytuly(i), [], []
-        t = self.pytaj(self.URL + "/szukaj", {"q": i["tytul"]}, brak_ok=True).decode("utf-8", "replace")
+    def karty(self, tytul):
+        """Wyniki wyszukiwania -> [(adres wpisu, nazwy, czy to film)]. Pamiętane przez godzinę, bo cały sezon pyta o to samo."""
+        stare = self.WYNIKI.get(tytul)
+        if stare and time.monotonic() - stare[0] < 3600:
+            return stare[1]
+        t = self.pytaj(self.URL + "/szukaj", {"q": tytul}, brak_ok=True).decode("utf-8", "replace")
+        wynik = {}
         for slug, karta in re.findall(r'(?is)<a\b[^>]*href="[^"]*/anime/([\w-]+)"[^>]*>(.*?)</a>', t):
             h = re.search(r"(?is)<h\d[^>]*>(.*?)</h\d>", karta)
             jako = re.search(r"znaleziono jako:\s*(.+?)(?:\s+\d+\s+(?:napis|odc)|$)", bez_znacznikow(karta))
-            nazwy = {norm(bez_znacznikow(h[1]) if h else bez_znacznikow(karta)), norm(jako[1]) if jako else ""}
-            if nazwy & dobre and slug.endswith("-film") != serial and slug not in wpisy:
-                wpisy.append(slug)
-        for slug in wpisy[:3]:
-            t = self.pytaj(f"{self.URL}/anime/{slug}", {"odcinek": i["odcinek"]} if serial else None, brak_ok=True).decode("utf-8", "replace")
+            rodzaj = re.search(r"(?i)>\s*(Film|Serial TV|TV Special|Special|OVA|ONA)\s*</span>", karta)
+            w = wynik.setdefault(slug, (slug, set(), rodzaj[1].lower() == "film" if rodzaj else slug.endswith("-film")))
+            w[1].update(x for x in (bez_znacznikow(h[1]) if h else bez_znacznikow(karta), jako[1] if jako else "") if norm(x))
+        self.WYNIKI[tytul] = time.monotonic(), list(wynik.values())
+        return self.WYNIKI[tytul][1]
+
+    def wpisy(self, i):
+        """Podaje po kolei (adres wpisu, numer odcinka w tym wpisie), od najpewniejszych."""
+        serial, dalszy = i["typ"] == "episode", (i["sezon"] or 1) > 1
+        warianty, pytania = [(self.tytuly(i), i["odcinek"])], [i["tytul"]]
+        inne = tytuly_anime(i)
+        if inne:
+            t = [x for x in inne[0] if lacinski(x) and not (dalszy and doslownie(x) == doslownie(i["tytul"]))]
+            warianty.insert(0, (t, inne[1]))
+            pytania += t[:3]
+        zadane, podane = set(), set()
+        for pytanie in pytania:
+            if doslownie(pytanie) in zadane:
+                continue
+            zadane.add(doslownie(pytanie))
+            karty = [k for k in self.karty(pytanie) if k[2] != serial]
+            for tytuly, odcinek in warianty:
+                dokladne, luzne = {doslownie(x) for x in tytuly}, {norm(x) for x in tytuly}
+                trafione = {norm(n) for _, nazwy, _ in karty for n in nazwy if doslownie(n) in dokladne}
+                if dalszy:      # "K-On!" to pierwszy sezon, choć po uproszczeniu brzmi jak "K-On!!"
+                    trafione.add(norm(i["tytul"]))
+                for slug, nazwy, _ in karty:
+                    if (slug, odcinek) not in podane and any(doslownie(n) in dokladne or norm(n) in luzne - trafione for n in nazwy):
+                        podane.add((slug, odcinek))
+                        yield slug, odcinek
+        if serial and dalszy and i.get("wczesniej"):        # wszystkie sezony w jednym wpisie, z numerami bez przerwy
+            for slug, odcinek in self.wpisy({**i, "sezon": 1, "odcinek": i["odcinek"] + i["wczesniej"]}):
+                yield slug, odcinek
+
+    def lista(self, p, i, jezyk):
+        serial, wynik, self.numery = i["typ"] == "episode", [], {}
+        for slug, odcinek in self.wpisy(i):
+            if wynik:
+                break
+            t = self.pytaj(f"{self.URL}/anime/{slug}", {"odcinek": odcinek} if serial else None, brak_ok=True).decode("utf-8", "replace")
             pocz = 0
             for m in re.finditer(rf'href="[^"]*/anime/{re.escape(slug)}/napisy/([\w-]+)/pobierz"', t):
                 opis, pocz = bez_znacznikow(t[pocz:m.start()] + ">"), m.end()
-                if serial and not re.match(rf"odc-0*{i['odcinek']}(?!\d)", m[1]):
+                if serial and not re.match(rf"odc-0*{odcinek}(?!\d)", m[1]):
                     continue
                 razy = re.search(r"(\d+)\s+pobra", opis)
-                wynik.append((min(int(razy[1]) if razy else 0, 5000) / 100 - 60 * bool(re.search(r"\bAI\b", opis)),
-                              f"{self.URL}/anime/{slug}/napisy/{m[1]}/pobierz", False, f"{m[1]} (AnimeSub.info)"))
+                url = f"{self.URL}/anime/{slug}/napisy/{m[1]}/pobierz"
+                self.numery[url] = odcinek
+                wynik.append((min(int(razy[1]) if razy else 0, 5000) / 100 - 60 * bool(re.search(r"\bAI\b", opis)), url, False, f"{m[1]} (AnimeSub.info)"))
         return wynik
+
+    def pobierz(self, co, dokad):
+        self.odcinek = self.numery.get(co, self.odcinek)        # w paczce numery są takie jak na stronie
+        super().pobierz(co, dokad)
 
     def plik(self, co):
         b = self.pytaj(co)
@@ -973,11 +1046,12 @@ W_FILMIE = {"niepewne": "w filmie są już napisy w tym języku, ale nie ma pewn
 
 
 def uzupelnij(i):
-    """Gatunki (czy to anime) i numer TVDB z opisu serialu."""
-    if i["typ"] == "episode" and str(i.get("imdb") or "").startswith("tt") and "gatunki" not in i:
+    """Gatunki (czy to anime), numer TVDB i liczba odcinków we wcześniejszych sezonach z opisu serialu."""
+    if i["typ"] == "episode" and str(i.get("imdb") or "").startswith("tt") and ("gatunki" not in i or (i["sezon"] or 1) > 1 and "Animation" in i["gatunki"]):
         try:
             m = Baza({}).json(f"{CINEMETA}/meta/series/{i['imdb']}.json", brak_ok=True).get("meta") or {}
-            i.update(gatunki=m.get("genres") or m.get("genre") or [], tvdb=m.get("tvdb_id"))
+            i.update(gatunki=m.get("genres") or m.get("genre") or i.get("gatunki") or [], tvdb=m.get("tvdb_id"),
+                     wczesniej=sum(0 < (v.get("season") or 0) < (i["sezon"] or 1) for v in m.get("videos") or []))
         except (BladApi, Limit):
             pass
     return i

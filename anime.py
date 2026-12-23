@@ -418,6 +418,32 @@ def dodatkowe(vid):
         return sorted(((k, w[1], w[2]) for k, w in SERIE.items() if w[0] == vid and not w[3]), key=lambda x: x[1:])
 
 
+def do_napisow(i):
+    """Tytuły dokładnie tego sezonu (albo filmu) z AniList i numer odcinka liczony w tym sezonie. None = nie wiadomo."""
+    vid, sezon, odcinek = str(i.get("imdb") or ""), i["sezon"], i["odcinek"]
+    if not vid:
+        return None
+    try:
+        lista, od = mapa(), 0
+        dalszy = [x for x in dodatkowe(vid) if x[1] == sezon and x[2] < (odcinek or 0)] if i["typ"] == "episode" else []
+        if dalszy:
+            vid, sezon, od = dalszy[-1][0], 1, dalszy[-1][2]
+        if KITSU.fullmatch(vid):
+            nr = next((k for k, v in lista.items() if v[1] == int(vid[6:])), None) if sezon in (None, 1) else None
+        elif i["typ"] == "episode":
+            od, nr = max(((v[3], k) for k, v in lista.items() if v[0] == vid and v[2] == sezon and v[3] < odcinek and v[4] != "MOVIE"),
+                         default=(0, None), key=lambda x: (x[0], -x[1]))
+        else:
+            nr = next((k for k, v in lista.items() if v[0] == vid and v[4] == "MOVIE"), None)
+        m = wpis(nr) if nr else None
+    except (BladAnime, OSError, ValueError, TypeError):
+        return None
+    if not m:
+        return None
+    t = m.get("title") or {}
+    return [x for x in (t.get("romaji"), t.get("english"), *(m.get("synonyms") or [])) if x], odcinek and odcinek - od
+
+
 # ---------- wyszukiwanie ----------
 def znajdz(tekst):
     d = pytaj("query($s: String) { Page(perPage: 25) { media(search: $s, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { "

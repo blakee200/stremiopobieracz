@@ -42,6 +42,7 @@ import powiadomienia
 import przesylanie
 import skrot
 import tmdb
+import tryb_tv
 import zdalny
 
 MAC = sys.platform == "darwin"
@@ -2796,7 +2797,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
-/*ODTWARZACZ*/</style></head><body>
+/*ODTWARZACZ*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Stremio Picker</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
@@ -2804,7 +2805,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <button type="button" data-v="biblioteka"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v14M7.5 3v14M12 3.5l4.5 13"/></svg>Biblioteka</button>
 <button type="button" data-v="pobieranie"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5l4.5 4.5 4.5-4.5M3 17h14"/></svg>Pobieranie<i id="jn"></i></button>
 <div class="gap"></div><div id="sp"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
-<button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
+<!--TV_MENU--><button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
 <main>
 <section class="view" id="vs" aria-label="Szukaj"><form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option><option value="anime">Anime</option></select>
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł filmu lub serialu" required autofocus><button class="main">Szukaj</button></form>
@@ -2892,6 +2893,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <dialog id="fix"></dialog>
 <div id="up" role="dialog" aria-labelledby="uph" aria-describedby="upn" hidden><h2 id="uph">Jest nowa wersja</h2><p id="upn"></p><p class="dim s" id="upj" hidden>Trwa pobieranie. Zainstalujesz ją, gdy się skończy.</p><div class="row"><button class="main" type="button" id="upi">Zainstaluj</button><button type="button" id="upl">Później</button></div></div>
 <!--ODTWARZACZ-->
+<!--TRYB_TV-->
 <div id="msg" role="status"></div>
 <script>
 const $=i=>document.getElementById(i);let off=0,st={},cur=null,eps=[],list=[],req=0,openId=null;
@@ -3387,7 +3389,7 @@ function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!
  else if(v==='seriale')oload(old).catch(ERR);
  else{histLoad(old).catch(v==='historia'?ERR:()=>{});if(old&&v==='biblioteka')api('biblioteka/odswiez',{}).then(libLoad).catch(ERR)}}
 document.addEventListener('visibilitychange',()=>{const[v,k]=location.hash.slice(1).split('/');if(!document.hidden)enter(v,k)});
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['watchlista','seriale','biblioteka','historia','obejrzane','pobieranie','ustawienia','ogladaj'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['watchlista','seriale','biblioteka','historia','obejrzane','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
  for(const[i,x]of[['vs',!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['hi',v==='historia'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','historia','ogladaj'].includes(v)?'biblioteka':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
@@ -3404,8 +3406,10 @@ const OFF=8;
 // w spoczynku nie pytamy o miejsce, zeby nie budzic uspionego dysku
 setInterval(()=>{if(!document.hidden&&J.some(j=>!fin.includes(j.status)))disks()},15e3);
 setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()=>{await state();disks();if(!st.addons.length&&location.hash.length<2)location.hash='#ustawienia/dodatki';oload().catch(()=>{});await wload()})();setInterval(()=>{if(document.hidden)return;if(wany())wload().catch(()=>{});oload().catch(()=>{});histLoad().catch(()=>{})},9e5);
+//TRYB_TV
 </script></body></html>"""
-for place, part in (("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS)):
+for place, part in (("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
+                    ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 

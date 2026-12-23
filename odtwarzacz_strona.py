@@ -54,7 +54,7 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><div class="o
 
 JS = r"""
 // ---------- odtwarzacz ----------
-const{hms,watch,recent,playerRoute}=(()=>{
+const{hms,watch,recent,playerRoute,ODT}=(()=>{
 const LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'},KEY='odtwarzacz',AHEAD=40;
 const S={step:5,rate:1,op:true,ed:true,next:true,vol:1,mute:false,audio:'',sub:'auto',q:0,...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
 const keep=()=>{localStorage[KEY]=JSON.stringify(S)},sleep=t=>new Promise(r=>setTimeout(r,t)),box=$('od'),v=$('odv');
@@ -95,7 +95,7 @@ function quality(){const ok=plain(),can=Object.keys(F.rates).map(Number).filter(
 // przegladarka nie poradzila sobie z oryginalnym obrazem, wiec ffmpeg zamienia go na H.264
 function recode(){if(!cur)return;if(mode==='h264')return fail('Nie udało się odtworzyć tego pliku.');const t=now();mode='h264';flash('Przekodowuję obraz');start(t)}
 v.onerror=()=>{if(cur&&v.getAttribute('src'))recode()};
-const play=()=>{want=true;v.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;note();ui()}})};
+const play=()=>{want=true;v.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;note();ui();if(PAD())flash('Naciśnij raz dowolny klawisz albo kliknij, a film ruszy')}})};
 function seek(t,by){if(!F)return;t=Math.min(Math.max(0,t),Math.max(0,F.dur-.5));if(tv){tv.pos=t;tvAt=Date.now();clearTimeout(seekT);seekT=setTimeout(()=>tvDo('seek',t),350);return ui()}if(!by)for(const k of['op','ed'])if(segs[k]&&t>=segs[k][0]&&t<segs[k][1])free[k]=true;
  stay=false;card();clearTimeout(seekT);const s=span(t),e=span(v.currentTime)?.[1];if(s||flow&&target===null&&e&&t>=e&&t<e+8){target=null;v.currentTime=t}else{target=t;note(true);seekT=setTimeout(()=>{tries=0;start(t)},180)}
  if(subI&&(t<subA||!subE&&t>subZ+30))subs(t);ui();draw()}
@@ -164,9 +164,9 @@ function showList(){if($('odi').hidden||!F)return;const cat=CAT[F.id]||[],file=e
   if(me)b.setAttribute('aria-current','true');return b}));
  const k=F.path+iSea+all.length;if(k!==showList.k){showList.k=k;const c=$('odil').querySelector('[aria-current]');$('odil').scrollTop=c?c.offsetTop-$('odil').offsetTop-90:0}polishList(cat.filter(e=>e.season===iSea))}
 $('odj').onclick=()=>openList($('odi').hidden);$('odix').onclick=()=>openList(false);$('odis').onchange=e=>{iSea=+e.target.value;e.target.blur();showList()};
-const quit=()=>{const k=F?.key;if(inside){inside=false;history.back()}else location.hash='#biblioteka'+(k?'/'+encodeURIComponent(k):'')};
-function playerRoute(p){if(p===cur)return;if(cur){const s=stop();if(!p)s.then(()=>{if(!inLib())return;if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else recent().catch(()=>{})})}
- if(p)open_(p);else{box.hidden=true;inside=false;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
+const quit=()=>{const k=F?.key,h=ODT.home?.();if(h){inside=false;location.hash=h}else if(inside){inside=false;history.back()}else location.hash='#biblioteka'+(k?'/'+encodeURIComponent(k):'')};
+function playerRoute(p){if(p===cur)return;if(cur){const s=ODT.left=stop();if(!p)s.then(()=>{if(!inLib())return;if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else recent().catch(()=>{})})}
+ if(p)open_(p);else{box.hidden=true;inside=false;if(document.fullscreenElement===box)document.exitFullscreen().catch(()=>{})}}
 const watch=p=>{inside=true;location.hash='#ogladaj/'+encodeURIComponent(p)};
 // ---- pasek i przyciski ----
 // ile jeszcze potrwa ogladanie: bez fragmentow, ktore zostana pominiete, i z uwzglednieniem predkosci
@@ -175,11 +175,12 @@ const clock=()=>{$('odz').textContent=F?'koniec o '+new Date(Date.now()+left(now
 function ui(){clock();const t=F?now():0,d=F?.dur||0,p=d?t/d*100:0,s=F&&!tv&&span(t);$('ody').innerHTML=(tv?tv.state!=='pauza':want&&!v.ended)?PAUSE:PLAY;$('odd').textContent=d?hms(t)+' / '+hms(d):'';const L=$('odpas');L.querySelector('.pos').style.width=p+'%';L.querySelector('.dot').style.left=p+'%';
  const b=L.querySelector('.buf');b.style.left=p+'%';b.style.width=s?(s[1]-t)/d*100+'%':0;L.setAttribute('aria-valuemax',Math.round(d));L.setAttribute('aria-valuenow',Math.round(t));L.setAttribute('aria-valuetext',hms(t));
  v.volume=S.vol;v.muted=S.mute;const l=tv?(tv.vol??0)/100:S.mute?0:S.vol;$('odu').innerHTML=l?VOL:MUTE;if(document.activeElement!==$('odv2'))$('odv2').value=l;$('odu').disabled=$('odv2').disabled=!!tv&&tv.vol==null}
-function wake(){box.classList.remove('idle');look();clearTimeout(idleT);idleT=setTimeout(()=>{if(want&&!v.paused&&$('odp').hidden&&$('odi').hidden&&$('odtv').hidden&&!box.querySelector('select:focus,button:focus-visible')){box.classList.add('idle');look()}},2800)}
+const PAD=()=>document.body.classList.contains('pad');
+function wake(){box.classList.remove('idle');look();clearTimeout(idleT);idleT=setTimeout(()=>{if(want&&!v.paused&&$('odp').hidden&&$('odi').hidden&&$('odtv').hidden&&(PAD()||!box.querySelector('select:focus,button:focus-visible'))){if(PAD()&&box.contains(document.activeElement))document.activeElement.blur();box.classList.add('idle');look()}},2800)}
 const toggle=()=>{if(!F)return;if(tv){if(!['gra','pauza'].includes(tv.state))return;const go=tv.state==='pauza';tv.pos=now();tvAt=Date.now();tv.state=go?'gra':'pauza';tvDo(go?'play':'pause');return tvUi()}if(v.ended){seek(0);play()}else if(want){want=false;v.pause();save()}else play();ui();wake()};
 const vol=d=>{if(tv)return tvSet((tv.vol??0)+Math.sign(d)*2);S.vol=Math.min(1,Math.max(0,Math.round((S.vol+d)*20)/20));S.mute=false;keep();ui();flash('Głośność '+Math.round(S.vol*100)+'%')},mute=()=>{if(tv){if(tv.vol)tvVol=tv.vol;return tvSet(tv.vol?0:tvVol||10)}S.mute=!S.mute;keep();ui()};
 const full=()=>document.fullscreenElement?document.exitFullscreen():box.requestFullscreen().catch(()=>{});
-const arrow=d=>{const n=+S.step;if(!n)return flash('Przewijanie strzałkami jest ustawione na 0 s');flash((d>0?'+':'−')+dec(n)+' s');seek(now()+d*n)};
+const by=n=>{if(!F)return;const a=Math.abs(n);flash((n>0?'+':'−')+(a<60?dec(a)+' s':dec(+(a/60).toFixed(1))+' min'));seek(now()+n)},arrow=(d,x=1)=>{const n=+S.step;if(!n)return flash('Przewijanie strzałkami jest ustawione na 0 s');by(d*n*x)};
 v.ontimeupdate=()=>{if(!F)return;ui();step(v.currentTime);if(Date.now()-saved>5000&&!v.paused)save()};setInterval(()=>{if(cur&&F)draw()},80);
 v.onplaying=()=>{moved=true;note();ui();wake()};v.onwaiting=()=>{if(cur)note(true)};v.onseeked=()=>{if(target===null&&v.readyState>2)note();draw()};v.oncanplay=()=>{if(target===null)note()};
 v.onplay=()=>{want=true;ui()};v.onpause=()=>{const g=gen;setTimeout(()=>{if(g===gen&&cur&&v.paused&&!v.ended&&target===null){want=false;ui();wake()}},50)};
@@ -219,14 +220,17 @@ let pillT=0;async function pill(){clearTimeout(pillT);let r=null;try{r=await api
  pillT=setTimeout(pill,on?3000:20000)}
 pill();addEventListener('hashchange',()=>setTimeout(pill,300));
 $('ode').onclick=()=>{tvPanel(false);openList(false);panel($('odp').hidden)};$('odr').onclick=()=>{Object.assign(S,LOOK);delay=0;keep();panel();shown='';draw()};
-document.addEventListener('keydown',e=>{if(!cur||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key,t=e.target;
- if(k==='Escape'){e.preventDefault();if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else if(!document.fullscreenElement)quit();return}
+const esc=()=>{if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else quit()},list_=()=>{if(F?.kind==='series')openList($('odi').hidden)},skip=()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)};
+document.addEventListener('keydown',e=>{if(!cur||$('pk').open||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key,t=e.target;
+ if(k==='Escape'){e.preventDefault();if(!document.fullscreenElement||['odi','odtv','odp'].some(i=>!$(i).hidden))esc();return}
  if(t.closest?.('#odp,#odtv')||t.tagName==='SELECT'||(k===' '||k==='Enter')&&t.tagName==='BUTTON'&&t.matches(':focus-visible'))return;
- const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:()=>{if(F?.kind==='series')openList($('odi').hidden)},s:()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)}}[k];
+ const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:list_,s:skip}[k];
  if(!f)return;e.preventDefault();if(e.repeat&&!k.startsWith('Arrow'))return;f();wake()},true);
 // ---- ostatnio ogladane ----
 async function recent(l){l=l||await api('odtwarzacz/ostatnie');$('lo').hidden=!l.length;if(!l.length)return;
  $('lo').replaceChildren(el('h2',{textContent:'Ostatnio oglądane'}),el('div',{},...l.map(x=>{const p=el('progress',{max:x.dur||1,value:x.pos}),del=el('button',{type:'button',className:'x',textContent:'×',title:'Usuń z tej listy',onclick:guard(async()=>recent(await api('odtwarzacz/zapomnij',{key:x.key})))});p.setAttribute('aria-label','Obejrzano');del.setAttribute('aria-label','Usuń z listy: '+x.name);
   return el('div',{className:'lo'},el('button',{type:'button',className:'go',title:label(x),onclick:()=>watch(x.path)},pic(x),el('span',{},el('b',{textContent:x.name}),el('span',{className:'dim s',textContent:[x.kind==='series'&&`sezon ${x.season}, odcinek ${x.episode}`,x.pos>5?`zostało ${Math.max(1,Math.round((x.dur-x.pos)/60))} min`:x.kind==='series'&&'następny do obejrzenia'].filter(Boolean).join(', ')}),p)),del)})))}
-return{hms,watch,recent,playerRoute}})();
+// to, czego uzywa tryb telewizorowy (tryb_tv.py)
+const ODT={toggle,vol,by,arrow,esc,skip,wake,full,list:list_,panel:()=>['odi','odtv','odp'].map($).find(e=>!e.hidden)};
+return{hms,watch,recent,playerRoute,ODT}})();
 """

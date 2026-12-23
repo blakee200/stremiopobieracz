@@ -55,7 +55,7 @@ def pytaj(zapytanie, token="", **zmienne):
         if e.code == 404:       # tak AniList mówi, że nie ma takiego wpisu
             return {}
         if token and e.code in (400, 401, 403):
-            raise BladAnime("AniList odrzucił logowanie. Zaloguj się ponownie w Ustawieniach, w „Obejrzane anime”.") from None
+            raise BladAnime("AniList odrzucił logowanie. Zaloguj się ponownie w Ustawieniach, w „Obejrzane”.") from None
         if e.code == 429:
             czekaj = str(e.headers.get("Retry-After") or "")
             STAN["przerwa"] = time.time() + (min(int(czekaj), 300) if czekaj.isdigit() else 60)
@@ -287,28 +287,36 @@ def z_pamiecia(katalog):
     return szukaj_w
 
 
-def lista_anilist(nazwa):
-    """-> [(wpis AniList, czy właśnie ogląda)] z publicznego profilu"""
+def lista_anilist(nazwa, token=""):
+    """-> [(wpis AniList, czy właśnie ogląda, ile odcinków obejrzał)]. Bez logowania profil musi być publiczny."""
     d = pytaj("query($n: String) { MediaListCollection(userName: $n, type: ANIME, status_in: [CURRENT, PLANNING], sort: ADDED_TIME_DESC) "
-              "{ lists { isCustomList entries { status media { " + POLA + " } } } } }", n=nazwa).get("MediaListCollection")
+              "{ lists { isCustomList entries { status progress updatedAt media { " + POLA + " } } } } }", token=token, n=nazwa).get("MediaListCollection")
     if not d:
         raise BladAnime(f"AniList nie pokazuje listy użytkownika „{nazwa}”. Sprawdź nazwę i to, czy profil jest publiczny.")
-    return [(e["media"], e["status"] == "CURRENT") for l in d.get("lists") or [] if not l.get("isCustomList") for e in l.get("entries") or []]
+    return [(e["media"], e["status"] == "CURRENT", e.get("progress") or 0) for e in sorted(
+        (e for l in d.get("lists") or [] if not l.get("isCustomList") for e in l.get("entries") or []),
+        key=lambda e: e["status"] == "CURRENT" and -(e.get("updatedAt") or 0))]
 
 
-def lista(nazwa, katalog):
-    """Lista z AniList, najpierw to, co jest właśnie oglądane. -> pozycje dla watchlisty"""
+def lista(nazwa, katalog, token=""):
+    """Lista z AniList, najpierw to, co jest właśnie oglądane. -> (pozycje dla watchlisty, oglądane z postępem)"""
     wpisy = {}
-    for m, oglada in lista_anilist(nazwa):
-        wpisy[m["id"]] = m, oglada or wpisy.get(m["id"], (m, False))[1]
+    for m, oglada, postep in lista_anilist(nazwa, token):
+        wpisy.setdefault(m["id"], (m, oglada, postep))
     wpisy = sorted(wpisy.values(), key=lambda x: not x[1])
     mapa()
-    katalog, out = z_pamiecia(katalog), {}
+    katalog, out, teraz = z_pamiecia(katalog), {}, []
     with ThreadPoolExecutor(8) as ex:
-        for (m, oglada), p in zip(wpisy, ex.map(lambda x: polacz(x[0], katalog), wpisy)):
+        for (m, oglada, postep), p in zip(wpisy, ex.map(lambda x: polacz(x[0], katalog), wpisy)):
+            if oglada:
+                nast = m.get("nextAiringEpisode") or {}
+                teraz.append({"id": p["id"] if p else "", "kind": p["kind"] if p else "", "name": (tytuly(m) or ["?"])[0], "show": p["opis"]["name"] if p else "",
+                              "year": p["opis"]["year"] if p else "", "poster": na_opis(m)["poster"], "progress": postep, "total": m.get("episodes"),
+                              "aired": nast["episode"] - 1 if nast.get("episode") else m.get("episodes"), "next_at": nast.get("airingAt"),
+                              "season": p["season"] if p else None, "offset": p["offset"] if p else 0, "anilist": m["id"]})
             if p and p["id"] not in out:        # kilka sezonów jednego serialu to jedna pozycja
                 o = p["opis"]
                 czas = re.match(r"\d+", str(m.get("duration") or ""))
                 out[p["id"]] = {"id": p["id"], "kind": p["kind"], "name": o["name"], "year": o["year"], "poster": o["poster"] or na_opis(m)["poster"],
                                 "runtime": int(czas[0]) if czas else 0, "season": p["season"], "watching": oglada}
-    return list(out.values())
+    return list(out.values()), teraz

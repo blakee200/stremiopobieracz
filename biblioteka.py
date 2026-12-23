@@ -564,7 +564,8 @@ def spis():
             out.append({"key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
                         "poster": o.get("poster", ""), "rating": o.get("rating", ""), "genres": o.get("genres", []),
                         "size": sum(x["size"] for _, x in pliki), "added": max(x["added"] for _, x in pliki),
-                        "have": len(odc) if w["kind"] == "series" else 1})
+                        "have": len(odc) if w["kind"] == "series" else 1,
+                        "eps": sorted(o for o in odc if None not in o) if w["kind"] == "series" else []})
         return {"items": out, "busy": STAN["trwa"], "step": STAN["krok"], "error": STAN["blad"]}
 
 

@@ -56,6 +56,8 @@ WIDEO = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".webm", ".wmv"}
 MAKS_PROB = 3            # ile różnych napisów wypróbować z jednej bazy
 ZGODNOSC_S = 0.5         # o tyle sekund mogą się różnić oba silniki
 PONOW_PO_S = 24 * 3600   # po porażce tryb automatyczny czeka dobę
+CZUWAJ_S = float(os.environ.get("NAPISYNC_CZUWAJ", "180"))     # co tyle sekund sprawdzamy, czy krok się posuwa
+LIMIT_S = float(os.environ.get("NAPISYNC_LIMIT", "600"))       # dla programów, które nie podają postępu
 
 
 class Limit(Exception):
@@ -66,6 +68,10 @@ class BladApi(Exception):
     pass
 
 
+class Zawieszone(BladApi):
+    """Program pomocniczy przestał się posuwać i został zamknięty."""
+
+
 class Przerwane(Exception):
     """Użytkownik anulował."""
 
@@ -74,26 +80,52 @@ class Przerwane(Exception):
 mow = print                     # komunikaty o postępie
 przerwano = lambda: False       # czy przerwać pracę
 postep = lambda ile, z_ilu: None    # postęp zapisu pliku w bajtach
+sprawdzone = lambda: None       # długi krok przeszedł kontrolę: posuwa się
 
 
-def uruchom(cmd):
-    """Uruchamia program; po anulowaniu zamyka go razem z podprocesami."""
+def uruchom(cmd, ruch=None, limit=None):
+    """Uruchamia program; po anulowaniu zamyka go razem z podprocesami.
+    ruch() zwraca ślad postępu: wolna praca trwa dalej, a gdy ślad stoi przez CZUWAJ_S, program jest zamykany.
+    limit: najdłuższy czas w sekundach dla programu, który postępu nie podaje."""
     p = subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                          start_new_session=os.name != "nt")
+    # liczymy własne tyknięcia, a nie zegar, żeby uśpienie komputera nie wyglądało na zawieszenie
+    trwa, kontrola, slad = 0.0, CZUWAJ_S, ruch and ruch()
     while True:
         try:
             out, err = p.communicate(timeout=0.5)
             return subprocess.CompletedProcess(cmd, p.returncode, out, err)
         except subprocess.TimeoutExpired:
-            if not przerwano():
+            trwa += 0.5
+            stoi = bool(limit and trwa >= limit)
+            if ruch and trwa >= kontrola:
+                kontrola, nowy = trwa + CZUWAJ_S, ruch()
+                stoi, slad = stoi or nowy == slad, nowy
+                if not stoi:
+                    sprawdzone()
+            if not stoi and not przerwano():
                 continue
         if os.name == "nt":
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
         else:
             os.killpg(p.pid, signal.SIGKILL)
-        p.communicate()
-        raise Przerwane
+        try:
+            p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass        # program czeka na dysk, który nie odpowiada; nie czekamy razem z nim
+        if przerwano():
+            raise Przerwane
+        raise Zawieszone("program do dźwięku i napisów przestał odpowiadać, a dysk mógł być zajęty")
+
+
+def od_nowa(krok):
+    """Zawieszony krok uruchamia jeszcze raz; drugie zawieszenie kończy pracę nad tym plikiem."""
+    try:
+        return krok()
+    except Zawieszone:
+        mow("      ten krok stanął, zaczynam go od nowa...")
+        return krok()
 
 
 # ---------- instalacja AutoSubSync ----------
@@ -569,7 +601,7 @@ class Baza:
 def obraz(p):
     """-> (klatki na sekundę, długość w s)"""
     r = uruchom([ffmpeg()[1], "-v", "error", "-select_streams", "v:0", "-show_entries",
-                 "stream=avg_frame_rate:format=duration", "-of", "json", p])
+                 "stream=avg_frame_rate:format=duration", "-of", "json", p], limit=LIMIT_S)
     o = json.loads(r.stdout or "{}")
     a, _, b = ((o.get("streams") or [{}])[0].get("avg_frame_rate") or "0/1").partition("/")
     return (float(a) / float(b or 1) if float(b or 1) else 0) or None, float(o.get("format", {}).get("duration") or 0)
@@ -847,8 +879,9 @@ def uzupelnij(i):
 
 def synchronizuj(wideo, wej, wyj, silnik, wbudowane=False):
     """-> None (nie udało się) | True (pewne) | False (silnik sam nie jest pewny)"""
-    r = uruchom([assy(), "sync", wideo, wej, "-o", wyj, "-t", silnik, "--encoding", "utf_8", "--json",
-                 "--embedded-subtitles" if wbudowane else "--no-embedded-subtitles"])
+    r = od_nowa(lambda: uruchom([assy(), "sync", wideo, wej, "-o", wyj, "-t", silnik, "--encoding", "utf_8", "--json",
+                                 "--embedded-subtitles" if wbudowane else "--no-embedded-subtitles"],
+                                limit=LIMIT_S + czas_odczytu(wideo)))
     for l in reversed(r.stdout.splitlines()):
         if l.startswith("{"):
             o = json.loads(l)
@@ -856,6 +889,11 @@ def synchronizuj(wideo, wej, wyj, silnik, wbudowane=False):
                 return not o.get("needs_review")
             break
     return None
+
+
+def czas_odczytu(p):
+    """Tyle sekund może zająć przeczytanie całego pliku z bardzo wolnego dysku (5 MB/s)."""
+    return p.stat().st_size / 5e6
 
 
 def czasy(p):
@@ -879,8 +917,13 @@ def dopasuj(wideo, srt, tmp):
     wzor = tmp / "dzwiek.wav"
     if not wzor.exists():
         mow("      odczytuję dźwięk z filmu...")
-        uruchom([ffmpeg()[0], "-v", "error", "-y", "-i", wideo, "-map", "0:a:0", "-ac", "1",
-                 "-ar", "16000", "-af", "aresample=async=1:first_pts=0", wzor])
+        cmd = [ffmpeg()[0], "-v", "error", "-y", "-i", wideo, "-map", "0:a:0", "-ac", "1",
+               "-ar", "16000", "-af", "aresample=async=1:first_pts=0", wzor]
+        dlugosc = info(ffmpeg()[1], wideo)[1]
+        try:
+            od_nowa(lambda: ffmpeg_z_postepem(cmd, wzor, dlugosc, wideo.stat().st_size, postep))
+        finally:
+            postep(0, 0)
         if not wzor.exists():
             raise BladApi("Nie udało się odczytać dźwięku z pliku wideo.")
     mow("      dopasowuję napisy do dźwięku (silnik 1 z 2)...")
@@ -1000,7 +1043,7 @@ def ffmpeg():
 
 
 def info(ffprobe, p):
-    r = uruchom([ffprobe, "-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "json", p])
+    r = uruchom([ffprobe, "-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "json", p], limit=LIMIT_S)
     o = json.loads(r.stdout or "{}")
     typy = [x.get("codec_type") for x in o.get("streams", [])]
     return typy, float(o.get("format", {}).get("duration") or 0)
@@ -1014,7 +1057,7 @@ def z_pliku(p, jezyk, dokad):
     """Pełne napisy w tym języku, które już są w pliku wideo: mają właściwe czasy i nie zużywają limitu."""
     r = uruchom([ffmpeg()[1], "-v", "error", "-select_streams", "s", "-show_entries",
                  "stream=index,codec_name:stream_tags=language,title:stream_disposition=forced:format=duration",
-                 "-of", "json", p])
+                 "-of", "json", p], limit=LIMIT_S)
     o = json.loads(r.stdout or "{}")
     minuty = float(o.get("format", {}).get("duration") or 0) / 60
     for st in o.get("streams", []):
@@ -1023,7 +1066,8 @@ def z_pliku(p, jezyk, dokad):
                 or re.search(r"(?i)forced|wymuszone", t.get("title", ""))
                 or st["codec_name"] not in ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")):
             continue
-        uruchom([ffmpeg()[0], "-v", "error", "-y", "-i", p, "-map", f"0:{st['index']}", "-c:s", "srt", dokad])
+        uruchom([ffmpeg()[0], "-v", "error", "-y", "-i", p, "-map", f"0:{st['index']}", "-c:s", "srt", dokad],
+                limit=LIMIT_S + czas_odczytu(p))
         if dokad.exists() and len(czasy(dokad)) >= max(5, 3 * minuty):
             return True
     return False
@@ -1034,6 +1078,12 @@ def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos):
     koniec = threading.Event()
     with tempfile.TemporaryDirectory() as t:
         dziennik = Path(t) / "postep.txt"
+
+        def ruch():
+            try:
+                return re.findall(r"(?:out_time_us|total_size)=(\d+)", dziennik.read_text(errors="replace"))[-2:]
+            except OSError:
+                return []
 
         def licz():
             while not koniec.wait(1):
@@ -1049,7 +1099,7 @@ def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos):
         w = threading.Thread(target=licz, daemon=True)
         w.start()
         try:
-            return uruchom([cmd[0], "-progress", dziennik, *cmd[1:]])
+            return uruchom([cmd[0], "-progress", dziennik, *cmd[1:]], ruch)
         finally:
             koniec.set()
             w.join()
@@ -1065,11 +1115,12 @@ def wbuduj(p, srt, out, jezyk):
     mow("  tworzę plik z wbudowanymi napisami...")
     we = info(fp, p)
     try:
-        r = ffmpeg_z_postepem([ff, "-v", "error", "-y", "-fflags", "+genpts", "-i", p, "-sub_charenc", "UTF-8", "-i", srt,
+        cmd = [ff, "-v", "error", "-y", "-fflags", "+genpts", "-i", p, "-sub_charenc", "UTF-8", "-i", srt,
                      "-map", "0:v", "-map", "0:a?", "-map", "1:0", "-c", "copy", "-c:s", "srt",
                      "-map_metadata", "0", "-map_chapters", "0", "-max_interleave_delta", "0",
                      "-metadata:s:s:0", f"language={KODY.get(jezyk, 'und')}", "-disposition:s:0", "default",
-                     "-f", "matroska", tmp], tmp, we[1], p.stat().st_size, postep)
+                     "-f", "matroska", tmp]
+        r = od_nowa(lambda: ffmpeg_z_postepem(cmd, tmp, we[1], p.stat().st_size, postep))
         mow("  sprawdzam gotowy plik...")
         wy = info(fp, tmp) if tmp.exists() else ([], 0)
         if not (r.returncode == 0 and wy[0].count("subtitle") == 1
@@ -1239,6 +1290,8 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None):
             except Limit as e:
                 limit = e
                 mow(f"  ! {baza.nazwa}: dzienny limit wyczerpany")
+            except Zawieszone:
+                raise       # kłopot jest z plikiem albo dyskiem, więc następna baza by nie pomogła
             except BladApi as e:
                 bledy.append(str(e))
                 mow(f"  ! {e}")

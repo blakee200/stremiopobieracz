@@ -10,6 +10,7 @@ import re
 JAKOSC = {"2160p": 1, "1440p": .88, "1080p": .8, "720p": .55, "576p": .35, "480p": .3}
 POTRZEBA = {"2160p": 10, "1440p": 4, "1080p": 2, "720p": 1, "576p": .6, "480p": .5}    # GB na godzinę
 WAGI = {"mid": (.4, .3, .3), "pic": (.75, .2, .05), "small": (.2, .25, .55)}
+STYLE = ("stremio", *WAGI)      # stremio = kolejność z dodatku, bez oceny
 CAM = re.compile(r"\b(hd)?cam(rip)?\b|telesync|\bhdts\b", re.I | re.A)
 X265 = re.compile(r"x265|h\.?265|hevc|\bav1\b", re.I | re.A)
 ODCINEK = re.compile(r"\bs\d+[ ._]?e\d+(?:v\d)?\b|\b\d{1,2}x\d{2,3}\b|\bs\d+ - \d{1,4}(?:v\d)?\b"
@@ -20,13 +21,15 @@ TECHNICZNE = re.compile(r"\b(?:\d{3,4}p|4k|web(?:-?dl|-?rip)?|blu-?ray|b[dr]-?ri
 
 def ustawienia(d):
     """Wybory ze strony, sprawdzone. q = jakość kliknięta nad tabelą, None = automatycznie."""
-    return {"styl": d.get("style") if d.get("style") in WAGI else "mid",
+    return {"styl": d.get("style") if d.get("style") in STYLE else "stremio",
             "max": d.get("max") if d.get("max") in JAKOSC else "",
             "seedy": max(0, int(d.get("seeds") or 0)), "polskie": bool(d.get("polish")),
             "q": d.get("q") if d.get("q") in (*JAKOSC, "") else None}
 
 
 def ocena(s, godziny, styl):
+    if styl == "stremio":       # dodatkowe punkty za wydanie (najwyżej 1) nie zmieniają tej kolejności
+        return 10000 - s["pos"]
     gb, t = s["bytes"] / 2 ** 30 / godziny, f"{s['text']} {s['filename']}"
     potrzeba = POTRZEBA.get(s["quality"], 1) * (.6 if X265.search(t) else 1)
     obraz = JAKOSC.get(s["quality"], .4) * (min(1, max(.4, math.sqrt(gb / potrzeba))) if gb else .8)

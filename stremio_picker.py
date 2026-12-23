@@ -1572,7 +1572,7 @@ def find_streams(kind, vid):
                     STREAMS[sid] = s
                 team = grupy.z_opisu(s) if only_groups else grupy.INNA
                 # other = anime spoza grup fansubowych: ukryte i nigdy nie wybierane samo
-                out.append({"id": sid, "torrent": tag, **describe(s, name), "team": team,
+                out.append({"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team,
                             "other": only_groups and team == grupy.INNA})
     return {"streams": out, "errors": errors}
 
@@ -3255,7 +3255,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <section class="view" id="title" hidden><div class="row"><button id="back" type="button">Wróć</button><h1 id="tn"></h1><span class="gap"></span><button type="button" id="tfo"></button><button type="button" class="dom" id="os">Otwórz w Stremio</button></div>
 <p class="dim" id="es" role="status"></p>
 <div class="stack" id="sn" hidden style="flex:1;overflow:hidden"><div class="row" id="stb"><span class="chips" id="season"></span><span class="gap"></span>
-<details id="pf"><summary id="ps"></summary><div class="pop stack"><h2>Jak dobierać źródła</h2><label class="fld">Wybieraj <select id="ws"><option value="mid">złoty środek</option><option value="pic">najlepszy obraz</option><option value="small">małe pliki</option></select></label>
+<details id="pf"><summary id="ps"></summary><div class="pop stack"><h2>Jak dobierać źródła</h2><label class="fld">Wybieraj <select id="ws"><option value="stremio">jak w Stremio</option><option value="mid">złoty środek</option><option value="pic">najlepszy obraz</option><option value="small">małe pliki</option></select></label>
 <label class="fld">Jakość do <select id="wq"><option value="">bez limitu</option><option>2160p</option><option>1080p</option><option>720p</option></select></label>
 <label class="fld">Najmniej seedów <input id="wm" type="number" min="0" max="999" value="5"></label>
 <label class="fld" id="wpl">Pobieraj odcinki naraz <select id="wp"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
@@ -3462,7 +3462,7 @@ function openDr(){const ser=cur.kind==='series',e=ser?curEp():null,c=cur,id=vid(
  if(ser&&!c.ep)$('dgo').append(el('button',{type:'button',textContent:'Tylko ten odcinek',onclick:then((v,s)=>{own_(v,s)})}),el('button',{type:'button',textContent:'Dopasuj resztę sezonu',onclick:then((v,s)=>follow(v,s))}));
  $('dgo').append(el('button',{type:'button',id:'dgb',className:'main',onclick:()=>$('dgo').go()}));if(!$('dr').open)$('dr').showModal();$('dx').focus();return load()}
 const own_=(v,s)=>{own[v]=s.id;sel.add(v);table()};
-async function goOne(f,m,seen){const s=list.find(s=>s.id===openId),e=curEp()||{},ep=cur.ep;if(!s)return;const alts=spare(s,filtered(),hours(),'mid'),what=about(e);if(!await fit(seen,m,[s]))return;
+async function goOne(f,m,seen){const s=list.find(s=>s.id===openId),e=curEp()||{},ep=cur.ep;if(!s)return;const alts=spare(s,filtered(),hours(),$('ws').value),what=about(e);if(!await fit(seen,m,[s]))return;
  await api('download',{stream:s.id,alts,folder:f,sub:m,info:what});$('dr').close();msg('Dodano do pobierania.');jobs();if(ep)await oload();if(wany())await wload()}
 $('dx').onclick=()=>$('dr').close();$('dr').onclick=e=>{if(e.target===$('dr'))$('dr').close()};
 $('dr').onclose=()=>{req++;openId=null;epId='';if(back){cur=back;back=null}document.body.append($('msg'))};
@@ -3509,7 +3509,8 @@ const NEED={'2160p':10,'1440p':4,'1080p':2,'720p':1,'576p':.6,'480p':.5}; // ile
 const WAGI={mid:[.4,.3,.3],pic:[.75,.2,.05],small:[.2,.25,.55]};
 const sd=s=>s.ready?1e5:s.seeds_n??-1;
 const hours=e=>((e||curEp()||cur).runtime||(cur.kind==='series'?45:115))/60;
-function rate(s,h,style){const gb=s.bytes/2**30/h,t=s.text+' '+s.filename;
+// „jak w Stremio”: liczy sie tylko miejsce na liscie dodatku; dodatkowe punkty za wydanie (najwyzej 1) nie zmieniaja kolejnosci
+function rate(s,h,style){if(style==='stremio')return 1e4-s.pos;const gb=s.bytes/2**30/h,t=s.text+' '+s.filename;
  const need=(NEED[s.quality]||1)*(/x265|h\.?265|hevc|\bav1\b/i.test(t)?.6:1);
  let pic=(QP[s.quality]||.4)*(gb?Math.min(1,Math.max(.4,Math.sqrt(gb/need))):.8);if(/\b(hd)?cam(rip)?\b|telesync|\bhdts\b/i.test(t))pic*=.2;
  const seeds=s.ready?1:s.seeds_n===null?.3:Math.min(1,Math.log1p(s.seeds_n)/Math.log1p(100)),size=gb?1/(1+gb/4):.5,w=WAGI[style];
@@ -3600,7 +3601,7 @@ async function goSeason(folder,sub,seen){const{es,pick}=plan();if(part())return 
 {const v=localStorage.getItem('sezon_wb');if(v!==null)$('wb').value=v;$('wb').onchange=()=>{localStorage.setItem('sezon_wb',$('wb').value);table()}}
 // jedne ustawienia doboru dla sezonu i watchlisty; dawne osobne wybory z watchlisty tylko uzupelniaja puste
 function prefs(){$('ps').textContent=[$('ws').selectedOptions[0].textContent.replace(/^./,x=>x.toUpperCase()),$('wq').value&&'do '+$('wq').value,`od ${+$('wm').value} seedów`,$('wl').checked&&'tylko polskie'].filter(Boolean).join(', ')}
-for(const[i,o]of[['ws','fs_s'],['wq','fs_q'],['wm','fs_m'],['wl','fs_l']]){const k='sezon_'+i,c=i==='wl'?'checked':'value',v=localStorage.getItem(k)??localStorage.getItem('film_'+o);if(v!==null)$(i)[c]=i==='wl'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wantQ=null;prefs();table();wtable();otable()}}
+for(const[i,o]of[['ws'],['wq','fs_q'],['wm','fs_m'],['wl','fs_l']]){const k=i==='ws'?'dobor':'sezon_'+i,c=i==='wl'?'checked':'value',v=localStorage.getItem(k)??(o?localStorage.getItem('film_'+o):null);if(v!==null)$(i)[c]=i==='wl'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wantQ=null;prefs();table();wtable();otable()}}
 prefs();document.addEventListener('pointerdown',e=>{for(const d of document.querySelectorAll('details[open]'))if(!d.contains(e.target))d.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of document.querySelectorAll('details[open]')){d.open=false;d.firstElementChild.focus()}});
 // ---------- watchlista z Letterboxd ----------
 const CAM=/\b(hd|hq)?cam(rip)?\b|telesync|telecine|\bhd-?t[sc]\b|\bts-?rip\b/i,CAM2=/\bTS\b/,BOX=/\b(collection|kolekcja|trilog\w*|antholog\w*|duolog\w*|quadrilog\w*|saga|pack)\b/i;

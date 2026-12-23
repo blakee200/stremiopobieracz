@@ -4,17 +4,37 @@ Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszuku
 
 Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
-## Uruchomienie
+## Jak uruchomić
 
-Potrzebujesz [Pythona 3.13](https://www.python.org/downloads/) (bez napisów wystarczy 3.9). Stremio na komputerze jest potrzebne tylko do torrentów bez Real-Debrid.
+### Windows, pierwszy raz
 
-**Windows:** za pierwszym razem kliknij dwukrotnie `start.bat`. Na pulpicie powstanie ikona „Stremio Picker”. Od tej pory aplikacja włącza się sama razem z Windowsem i działa w tle, bez okna terminala, a ikona otwiera ją w przeglądarce.
+1. Zainstaluj Pythona: [pobierz instalator 3.14](https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe), otwórz go i kliknij „Install Now”.
+2. [Pobierz aplikację (ZIP)](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip), kliknij plik prawym przyciskiem → „Wyodrębnij wszystkie” i wybierz folder, w którym ma zostać na stałe, np. Dokumenty.
+3. W tym folderze kliknij dwukrotnie `start.bat`. Jeśli Windows ostrzeże przed plikiem z internetu, wybierz „Więcej informacji” → „Uruchom mimo to”.
+4. Aplikacja otworzy się w przeglądarce. W Ustawieniach, w „Dodatki”, wklej link do manifestu dodatku ze Stremio.
 
-**macOS:** otwórz Terminal, wpisz `bash ` (ze spacją), przeciągnij do okna plik `start.command` i naciśnij Enter. Dwukrotne kliknięcie pliku pobranego z internetu macOS zwykle blokuje. Możesz je odblokować w Ustawieniach systemowych → Prywatność i ochrona → „Otwórz mimo to”.
+### Windows, na co dzień
 
-Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W Ustawieniach, w „Dodatki”, wklej link do manifestu dodatku ze Stremio.
+Kliknij dwukrotnie ikonę **Stremio Picker** na pulpicie. Możesz też wejść w przeglądarce na `http://127.0.0.1:8765` i dodać ten adres do zakładek. Aplikacja włącza się sama razem z Windowsem i działa w tle, bez okna terminala.
 
-Na Windowsie możesz zamknąć kartę w każdej chwili, a pobierania dokończą się w tle. Start z Windowsem i przycisk „Wyłącz aplikację” są w Ustawieniach, w „Aplikacja i aktualizacje”. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Jeśli przeniesiesz folder aplikacji albo zmienisz wersję Pythona, uruchom raz `start.bat`, a ikona się odświeży. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
+### Gdy coś nie działa
+
+- **Strona się nie otwiera:** kliknij ikonę na pulpicie, bo aplikacja mogła zostać wyłączona.
+- **Nie ma ikony albo przestała działać** (np. po przeniesieniu folderu lub zmianie Pythona): uruchom raz `start.bat`. Ikony, którą usuniesz, aplikacja sama nie przywraca: wtedy używaj `start.bat` albo adresu powyżej.
+- **„Brakuje Pythona”:** wróć do kroku 1.
+- **Napisy się nie synchronizują:** potrzebny jest Python 3.10-3.14. Główny przycisk na python.org daje nowszego, więc użyj linku z kroku 1. Może być zainstalowany obok innego.
+
+### macOS
+
+1. Zainstaluj Pythona: [pobierz instalator 3.14](https://www.python.org/ftp/python/3.14.11/python-3.14.11-macos11.pkg).
+2. [Pobierz aplikację (ZIP)](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip) i rozpakuj ją.
+3. Otwórz Terminal, wpisz `bash ` (ze spacją), przeciągnij do okna plik `start.command` i naciśnij Enter. Tak samo uruchamiasz ją na co dzień. Dwukrotne kliknięcie pliku pobranego z internetu macOS zwykle blokuje. Możesz je odblokować w Ustawieniach systemowych → Prywatność i ochrona → „Otwórz mimo to”.
+
+Stremio na komputerze jest potrzebne tylko do torrentów bez Real-Debrid.
+
+## Działanie w tle i powiadomienia
+
+Na Windowsie możesz zamknąć kartę w każdej chwili, a pobierania dokończą się w tle. Start z Windowsem i przycisk „Wyłącz aplikację” są w Ustawieniach, w „Aplikacja i aktualizacje”. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
 
 Gdy film jest gotowy albo pobieranie się nie uda, Windows pokaże powiadomienie, a jego kliknięcie otworzy ekran „Pobieranie”. Odcinki jednego sezonu mają jedno wspólne powiadomienie, po ostatnim z nich. Anulowane pobrania są pomijane. Wyłączysz to w Ustawieniach, w „Aplikacja i aktualizacje”. W trybie „Nie przeszkadzać” powiadomienia trafiają od razu do centrum powiadomień.
 
@@ -169,7 +189,7 @@ Gdy źródło zwraca błąd, stoi w miejscu przez 3 minuty albo przez 10 minut n
 
 Aplikacja przy uruchomieniu i potem co 5 minut sprawdza GitHuba. Gdy jest nowa wersja, na stronie pojawia się okienko z przyciskiem „Zainstaluj”, a na Windowsie także powiadomienie, nawet przy zamkniętej karcie. Bez Twojego kliknięcia nic się nie instaluje. „Później” chowa okienko do następnej wersji, a przycisk „Zaktualizuj” zostaje w menu. Podczas pobierania instalacja jest zablokowana. Jeśli wolisz, żeby nowe wersje instalowały się same, włącz „Instaluj nowe wersje bez pytania” w Ustawieniach. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.
 
-Dopóki repo jest prywatne, potrzebny jest token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w Ustawieniach, w „Aplikacja i aktualizacje”.
+Repo jest publiczne, więc token nie jest potrzebny. Gdyby znów było prywatne, potrzebny będzie token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w Ustawieniach, w „Aplikacja i aktualizacje”.
 
 Aktualizuje się tylko kopia z ZIP-a. Folder sklonowany przez git zostaje nietknięty.
 

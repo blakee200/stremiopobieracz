@@ -532,6 +532,10 @@ def odswiez(ktore, wymus=False):
             try:
                 with SKAN:
                     przeglad(ktore())
+                try:
+                    anime.mapa()        # po niej spis() poznaje anime
+                except anime.BladAnime:
+                    pass
             except Exception as e:
                 STAN["blad"] = f"Przegląd biblioteki się nie udał: {type(e).__name__}"
                 print("Biblioteka:", type(e).__name__, e)
@@ -564,7 +568,7 @@ def spis():
             out.append({"key": k, "id": vid, "kind": w["kind"], "name": o.get("name") or w["title"], "year": o.get("year") or w["year"],
                         "poster": o.get("poster", ""), "rating": o.get("rating", ""), "genres": o.get("genres", []),
                         "size": sum(x["size"] for _, x in pliki), "added": max(x["added"] for _, x in pliki),
-                        "have": len(odc) if w["kind"] == "series" else 1,
+                        "anime": anime.to_anime(vid or "", o.get("genres", [])), "have": len(odc) if w["kind"] == "series" else 1,
                         "eps": sorted(o for o in odc if None not in o) if w["kind"] == "series" else []})
         return {"items": out, "busy": STAN["trwa"], "step": STAN["krok"], "error": STAN["blad"]}
 

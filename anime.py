@@ -25,6 +25,7 @@ SWIEZA = 3 * 86400          # nowe anime dochodzą do listy na bieżąco
 LOCK = threading.RLock()
 STAN = {"plik": None, "czas": 0.0, "proba": 0.0, "przerwa": 0.0}
 MAPA = {}       # numer AniList -> [imdb, kitsu, sezon, przesunięcie odcinków, rodzaj]
+ZNANE = {"czas": 0.0, "imdb": set()}        # numery IMDb z tej listy
 POLA = """id format episodes duration averageScore description(asHtml: false) genres synonyms bannerImage
  title { romaji english native } coverImage { extraLarge } startDate { year month day }
  nextAiringEpisode { episode airingAt }"""
@@ -116,6 +117,16 @@ def mapa():
         except OSError:
             pass
         return MAPA
+
+
+def to_anime(vid, gatunki):
+    """Czy tytuł jest anime. Nic nie pobiera, więc przed wczytaniem listy mapa() zna tylko oczywiste przypadki."""
+    if KITSU.fullmatch(vid) or "Anime" in gatunki:
+        return True
+    if ZNANE["czas"] != STAN["czas"]:
+        ZNANE.update(czas=STAN["czas"], imdb={v[0] for v in list(MAPA.values()) if v[0]})
+    # wersje aktorskie bywają pod tym samym numerem, a te nie są animacją
+    return vid in ZNANE["imdb"] and (not gatunki or "Animation" in gatunki)
 
 
 def sezony(imdb):

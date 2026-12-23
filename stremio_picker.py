@@ -3444,7 +3444,7 @@ const inLib=()=>location.hash.startsWith('#biblioteka'),libKey=()=>decodeURIComp
 const many=(n,a,b,c)=>n+' '+(n===1?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c),dec=x=>String(x).replace('.',',');
 const shelfLoad=()=>api('biblioteka').then(r=>{shelf=r.items;libLoad.h='';if(inLib()&&!libKey())libShow();wtable();oshows()}).catch(()=>{});
 // tagi (rodzaj, gatunki, dekada) mozna laczyc; bez wybranego gatunku biblioteka dzieli sie na podpisane rzedy
-const tag={k:'',g:new Set,d:0},decade=m=>Math.floor((parseInt(m.year)||0)/10)*10,KN={movie:'filmy',series:'seriale',none:'bez dopasowania'},kindOf=m=>m.id?m.kind:'none';
+const tag={k:'',g:new Set,d:0},decade=m=>Math.floor((parseInt(m.year)||0)/10)*10,KN={movie:'filmy',series:'seriale',anime:'anime',none:'bez dopasowania'},kindOf=m=>m.anime?'anime':m.id?m.kind:'none';
 const tagFit=(m,k,g,d)=>(!k||kindOf(m)===k)&&[...g].every(x=>m.genres.includes(x))&&(!d||decade(m)===d),tagClear=()=>{tag.k='';tag.g=new Set;tag.d=0};
 function libTags(l){const n=(k,g,d)=>l.filter(m=>tagFit(m,k,g,d)).length,chip=(t,c,on,f)=>c||on?[el('button',{type:'button',className:'chip tag',value:t,ariaPressed:on,onclick:()=>{f();libShow(true)}},t,el('i',{textContent:c}))]:[],grp=(t,c)=>c.length?[el('div',{role:'group',ariaLabel:t},el('h2',{textContent:t}),...c)]:[],box=$('ltg'),y=box.scrollTop,foc=box.contains(document.activeElement)&&document.activeElement.value;
  const gs=[...new Set(shelf.flatMap(m=>m.genres))].sort((a,b)=>gatPl(a).localeCompare(gatPl(b),'pl')),ds=[...new Set(shelf.map(decade))].filter(Boolean).sort((a,b)=>b-a),on=tag.k||tag.g.size||tag.d;
@@ -3457,24 +3457,26 @@ function libTags(l){const n=(k,g,d)=>l.filter(m=>tagFit(m,k,g,d)).length,chip=(t
 const NARROW=matchMedia('(max-width:760px)');function libPanel(open){$('ltg').hidden=!open;$('ltb').ariaExpanded=open}
 const libSide=()=>libPanel(!NARROW.matches&&localStorage.getItem('bib_filtry')!=='0');libSide();NARROW.onchange=libSide;$('ltb').onclick=()=>{const o=$('ltg').hidden;libPanel(o);if(!NARROW.matches)localStorage.setItem('bib_filtry',o?'1':'0');for(const r of $('lg').children)r.box?.onscroll()};
 const libTile=m=>el('button',{className:'tile',type:'button',onclick:()=>location.hash='#biblioteka/'+encodeURIComponent(m.key)},pic(m),el('b',{textContent:m.name}),
- el('span',{className:'dim',textContent:[m.year,m.kind==='series'&&many(m.have,'odcinek','odcinki','odcinków'),m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(', ')}),...(seenTxt(m)?[el('span',{className:'own',textContent:seenTxt(m)})]:[]));
+ el('span',{className:'dim',textContent:[m.year,m.kind==='series'?many(m.have,'odcinek','odcinki','odcinków'):m.anime&&'film',m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(', ')}),...(seenTxt(m)?[el('span',{className:'own',textContent:seenTxt(m)})]:[]));
+// w anime „Animacja” i „Anime” pasuja do wszystkiego, wiec nie robia za rzad, chyba ze nie ma nic innego
+const kindGen=(m,k)=>{const a=[...new Set(m.genres)],b=a.filter(g=>g!=='Anime'&&g!=='Animation');return k==='anime'&&b.length?b:a};
 function libRows(l,by){const out=new Map,add=(id,name,f,m)=>{const x=out.get(id);x?x.l.push(m):out.set(id,{id,name,f,l:[m]})};
- for(const m of l){const k=kindOf(m);if(k==='none')add('none','Bez dopasowania',()=>tag.k=k,m);
-  else if(by==='dekady'){const d=decade(m);add(d+k,(k==='movie'?'Filmy':'Seriale')+(d?d<1930||d>=2000?` z lat ${d}-${d+9}`:` z lat ${d%100}.`:' bez roku'),d&&(()=>{tag.k=k;tag.d=d}),m)}
+ for(const m of l){const k=kindOf(m);if(k==='none')add('none','Bez dopasowania',()=>tag.k=k,m);else if(k==='anime'&&!tag.k)add('anime','Anime',()=>tag.k=k,m);
+  else if(by==='dekady'){const d=decade(m);add(d+k,KN[k].replace(/^./,x=>x.toUpperCase())+(d?d<1930||d>=2000?` z lat ${d}-${d+9}`:` z lat ${d%100}.`:' bez roku'),d&&(()=>{tag.k=k;tag.d=d}),m)}
   else if(!m.genres.length)add('-'+k,'Bez gatunku – '+KN[k],null,m);
-  else for(const g of new Set(m.genres))add(g+k,gatPl(g)+' – '+KN[k],()=>{tag.k=k;tag.g=new Set([g])},m)}
- const last=x=>x.id==='none'?2:x.f?0:1;
- return[...out.values()].sort((a,b)=>last(a)-last(b)||(a.l[0].kind==='series')-(b.l[0].kind==='series')||(by==='dekady'?parseInt(b.id)-parseInt(a.id):b.l.length-a.l.length)||a.name.localeCompare(b.name,'pl'))}
+  else for(const g of kindGen(m,k))add(g+k,gatPl(g)+' – '+KN[k],()=>{tag.k=k;tag.g=new Set([g])},m)}
+ const last=x=>x.id==='anime'?-1:x.id==='none'?2:x.f?0:1;
+ return[...out.values()].sort((a,b)=>last(a)-last(b)||(kindOf(a.l[0])==='series')-(kindOf(b.l[0])==='series')||(by==='dekady'?parseInt(b.id)-parseInt(a.id):b.l.length-a.l.length)||a.name.localeCompare(b.name,'pl'))}
 function libShow(top){const w=$('lq').value.toLowerCase().split(/\s+/).filter(Boolean),s=$('ls').value,by=$('lgr').value,num=x=>parseFloat(x)||0,G=$('lg');
- const f=shelf.filter(m=>w.every(x=>(m.name+' '+m.year+' '+m.genres.join(' ')+' '+m.genres.map(gatPl).join(' ')).toLowerCase().includes(x)));libTags(f);
+ const f=shelf.filter(m=>w.every(x=>(m.name+' '+m.year+' '+m.genres.join(' ')+' '+m.genres.map(gatPl).join(' ')+(m.anime?' anime':'')).toLowerCase().includes(x)));libTags(f);
  const l=f.filter(m=>tagFit(m,tag.k,tag.g,tag.d)).sort((a,b)=>s==='name'?a.name.localeCompare(b.name,'pl'):s==='added'||s==='size'?b[s]-a[s]:num(b[s])-num(a[s])||a.name.localeCompare(b.name,'pl'));
  const rows=l.length&&by&&!w.length&&tag.k!=='none'&&!(by==='dekady'?tag.d:tag.g.size),y=top===true?0:$('lc').scrollTop,was=new Map([...G.children].map(x=>[x.dataset.id,x.box?.scrollLeft]));G.className=rows?'rows':'grid';
  // spis odswieza sie sam, wiec przewiniecie rzedow musi to przetrwac
  G.replaceChildren(...(rows?libRows(l,by).map(x=>{const r=rowBox(`${x.name} (${x.l.length})`,x.f&&(()=>{x.f();libShow(true)}));r.dataset.id=x.id;r.box.replaceChildren(...x.l.slice(0,30).map(libTile));return r}):l.map(libTile)),...(shelf.length&&!l.length?[el('p',{className:'dim',style:'grid-column:1/-1',textContent:'Nic nie pasuje do tych filtrów i wyszukiwania.'})]:[]));
  if(rows)for(const r of G.children){r.box.scrollLeft=was.get(r.dataset.id)||0;r.box.onscroll()}$('lc').scrollTop=y}
 async function libLoad(){clearTimeout(libT);const r=await api('biblioteka'),h=JSON.stringify(r.items);if(h!==libLoad.h||!r.items.length){libLoad.h=h;shelf=r.items}
- libShow();const f=shelf.filter(m=>m.kind==='movie').length,s=shelf.length-f;$('lm').className=r.error?'err s':'dim s';
- $('lm').textContent=[shelf.length?many(f,'film','filmy','filmów')+', '+many(s,'serial','seriale','seriali')+', razem '+sz(shelf.reduce((a,m)=>a+m.size,0))+'.':r.busy?'':'Nie ma tu jeszcze żadnych filmów. Pobierz coś albo dodaj w „Foldery” folder, w którym je trzymasz.',r.busy?'Trwa odświeżanie: '+(r.step||'zaczynam')+'…':r.error].filter(Boolean).join(' ');
+ libShow();const a=shelf.filter(m=>m.anime).length,f=shelf.filter(m=>!m.anime&&m.kind==='movie').length,s=shelf.length-f-a;$('lm').className=r.error?'err s':'dim s';
+ $('lm').textContent=[shelf.length?many(f,'film','filmy','filmów')+', '+many(s,'serial','seriale','seriali')+(a?`, ${a} anime`:'')+', razem '+sz(shelf.reduce((a,m)=>a+m.size,0))+'.':r.busy?'':'Nie ma tu jeszcze żadnych filmów. Pobierz coś albo dodaj w „Foldery” folder, w którym je trzymasz.',r.busy?'Trwa odświeżanie: '+(r.step||'zaczynam')+'…':r.error].filter(Boolean).join(' ');
  $('lr').disabled=r.busy;if(r.busy&&inLib())libT=setTimeout(()=>libLoad().catch(()=>{}),1500)}
 async function libFolders(b){const r=await api('biblioteka/foldery',b);$('lfl').replaceChildren(...r.map(f=>el('div',{className:'row'},el('span',{className:'grow',style:'overflow-wrap:anywhere',textContent:f.path+(f.there?'':' (nie widzę go, może dysk jest odłączony)')}),
  f.current?el('span',{className:'dim',textContent:'tu teraz pobierasz'}):el('button',{type:'button',textContent:'Usuń z listy',onclick:guard(async()=>{await libFolders({folder:f.path});await libLoad()})}))))}

@@ -114,7 +114,7 @@ Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oce
 
 **Polskie opisy:** załóż darmowe konto na [themoviedb.org](https://www.themoviedb.org/signup), w [Ustawienia → API](https://www.themoviedb.org/settings/api) poproś o klucz do użytku osobistego i wklej go w aplikacji w Ustawieniach, w „Polskie opisy”. Klucz jest zapisywany w postaci zaszyfrowanej. Tytuły i nazwy odcinków zostają bez zmian, a gdy TMDB nie ma polskiego opisu, widać angielski. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-Pobrane tytuły są podzielone na podpisane rzędy, np. „Akcja – filmy”, „Thriller – filmy” i „Akcja – seriale”. Tytuł z kilkoma gatunkami jest w każdym z nich, a „Zobacz wszystko” otwiera cały rząd. Zamiast gatunków możesz wybrać podział na dekady albo „Wszystkie razem”.
+Pobrane tytuły są podzielone na podpisane rzędy, np. „Akcja – filmy”, „Thriller – filmy” i „Akcja – seriale”. Anime (seriale i filmy) mają własny rząd na górze i własną pozycję w filtrach, więc nie ma ich wśród zwykłych filmów i seriali. Tytuł z kilkoma gatunkami jest w każdym pasującym rzędzie, a „Zobacz wszystko” otwiera cały rząd. Zamiast gatunków możesz wybrać podział na dekady albo „Wszystkie razem”.
 
 Z lewej są filtry: rodzaj, gatunki i dekady, z liczbą tytułów. Przycisk „Filtry” chowa i pokazuje ten panel, a na telefonie jest on na początku schowany. Możesz je łączyć, np. „Filmy”, „Horror” i „Lata 70.”. Dwa gatunki naraz pokazują tytuły, które mają oba.
 

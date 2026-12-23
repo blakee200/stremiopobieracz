@@ -362,6 +362,7 @@ def moved(old, new):
             pass
         biblioteka.zapisz()
     odtwarzacz.przenies(old, new)
+    kontrola.przenies_powod(old, new)
     with LOCK:
         for j in JOBS.values():
             if j["path"] == old:
@@ -373,8 +374,10 @@ def library_item(key):
     item = biblioteka.pozycja(key)
     if not item:
         raise AppError("Tej pozycji nie ma już w bibliotece.")
+    lang = load_config()["sub_lang"]
     for f in item["files"]:
         f["watch"] = odtwarzacz.pozycja(f["path"])
+        f["no_subs"] = {} if biblioteka.JEZYKI.get(lang, lang) in (f["subs"] or []) else kontrola.powod(f["path"])
     return item
 
 
@@ -2059,7 +2062,7 @@ def notify(job):
         with LOCK:
             job["news"] = False
             if job["status"] != "anulowane":
-                NEWS.setdefault(key, []).append({"info": job["info"], "label": job["label"], "subs": job["subs"], "tv": job["tv"],
+                NEWS.setdefault(key, []).append({"info": job["info"], "label": job["label"], "subs": job["subs"], "why": job.get("why", ""), "tv": job["tv"],
                                                  "error": job["error"] if job["status"] == "błąd" else ""})
         send_news(key)
     except Exception as e:      # powiadomienie to dodatek, pobrany plik jest juz na miejscu
@@ -2178,7 +2181,7 @@ def embed(job, path, srt, lang):
 
 def add_subs(job, force=False):
     """Po pobraniu: napisy -> synchronizacja -> jeden plik albo .srt obok. Blad nie psuje pobranego filmu."""
-    job.update(status="napisy", step="", note="", subs="")
+    job.update(status="napisy", step="", note="", subs="", why="")
     stage(job, "Napisy")
     asked = time.monotonic()
     if not subs_turn(job):
@@ -2190,14 +2193,16 @@ def add_subs(job, force=False):
             match_subs(job, force, measured)
     except napisy.Przerwane:
         job.update(note="bez nowych napisów (anulowano)", subs="brak")
-    except napisy.Limit:
-        job.update(note="dzienny limit bazy napisów wyczerpany, spróbuj jutro", subs="brak")
+    except (napisy.Limit, napisy.Niedostepne) as e:
+        job.update(note="bez napisów", subs="brak", why=str(e))
     except Exception as e:
         job.update(note=f"napisy się nie udały: {explain(e)}", subs="brak")
     finally:
         SUBS_JOB["job"] = None
         SUBS_LOCK.release()
         job.update(step="", speed=0)
+        if job["why"] or not job["subs"]:       # po anulowaniu nic nowego nie wiemy
+            kontrola.zapamietaj_powod(job["path"], job["why"])
 
 
 def match_subs(job, force, measured):
@@ -2219,13 +2224,13 @@ def match_subs(job, force, measured):
             "rok": int(year.group(0)) if year else None,
             "sezon": int(info["season"]) if series else None, "odcinek": int(info["episode"]) if series else None,
             "imdb": str(info.get("id") or ""), "wydanie": hints.get("filename") or (str(text or "").splitlines() or [""])[0]}
-    opts = {"jezyk": lang}
+    opts = {"jezyk": lang, "pominiete": napisy.bez_klucza(cfg["napisy"], cfg["sub_src"], lang)}
     result = measured["wynik"] = napisy.obsluz(path, opts, sources, nadpisz=True, opis_pliku=what)
     if result == "brak":
-        job.update(note="nie znaleziono napisów", subs="brak")
+        job.update(note="bez napisów", subs="brak", why=opts["powod"])
     elif result == "niepewne":
         how = "raczej nie pasują do tego filmu" if opts.get("ocena") == "nothing" else "mogą nie pasować"
-        job.update(note=f"napisy {how}, sprawdź plik {srt.name}", subs="niepewne")
+        job.update(note=f"napisy {how}, sprawdź plik {srt.name}", subs="niepewne", why=opts["powod"])
     elif job["sub"] == "mkv":
         embed(job, path, srt, lang)
         job["note"] = "napisy wbudowane"
@@ -2265,10 +2270,16 @@ def subs_sources():
     return napisy.zrodla(cfg["napisy"], cfg["sub_src"], cfg["sub_lang"])
 
 
+def subs_no_key():
+    cfg = load_config()
+    return napisy.bez_klucza(cfg["napisy"], cfg["sub_src"], cfg["sub_lang"])
+
+
 wydajnosc.otworz(CONFIG.with_name("wydajnosc.json"))
 kontrola.otworz(CONFIG.with_name("napisy_przeglad.json"))
 kontrola.jezyk = lambda: load_config()["sub_lang"]
 kontrola.zrodla = subs_sources
+kontrola.bez_klucza = subs_no_key
 kontrola.kolej = subs_shift
 kontrola.zmieniono = subs_fixed
 kontrola.zajety = lambda path: any(j["path"] == path and j["status"] in ACTIVE for j in list(JOBS.values()))
@@ -3152,7 +3163,7 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/jellyfin"):
             return save_jellyfin(body)
         if key == ("GET", "/api/jobs"):
-            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "check", "note", "src", "subs", "tv", "jf", "plan", "at",
+            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "check", "note", "why", "src", "subs", "tv", "jf", "plan", "at",
                     "p_done", "p_total")
             return [{k: j.get(k) for k in keys} | {"tid": (j.get("info") or {}).get("id", "")} for j in reversed(list(JOBS.values()))]
         if key == ("POST", "/api/addon"):
@@ -3777,6 +3788,10 @@ $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\
  const e=curEp(),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:(cur.name+(cur.kind==='series'&&e?` S${e.season}E${e.episode}`:'')).replace(/[^\p{L}\d ._-]/gu,'')+' - streamy.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};
 const sz=n=>n>=2**30?(n/2**30).toFixed(2)+' GB':(n/2**20).toFixed(1)+' MB';
 const fin=['gotowe','błąd','anulowane'];let J=[],held=false,last='',was={},ended=null,endT=0;
+const noSubs=(l,h)=>whyBox(l[0].no_subs.tekst+` Szukane ${l[0].no_subs.kiedy.split('-').reverse().join('.')}.`,h);
+// odcinki z tym samym powodem razem
+const noSubsAll=l=>{const g=new Map;for(const f of l)if(f.no_subs?.tekst){const k=f.no_subs.tekst+f.no_subs.kiedy;g.set(k,[...g.get(k)||[],f])}return[...g.values()].map(x=>noSubs(x,`Bez napisów, ${x.length>1?'odcinki':'odcinek'} ${spans(x.map(f=>f.episode))}`))};
+const whyBox=(t,h)=>el('p',{className:'s',style:'margin:0;overflow-wrap:anywhere'},el('b',{textContent:h+': '}),t);
 const amt=j=>j.status==='napisy'||j.status==='telewizor'?[j.p_done,j.p_total]:[j.done,j.total];
 const pct=j=>{const[d,t]=amt(j);return t?Math.min(99.9,Math.floor(1000*d/t)/10):null};
 const pc=j=>pct(j).toFixed(1).replace('.',',')+'%';
@@ -3818,7 +3833,7 @@ async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie
  const focus=document.activeElement?.id,b=(j,t,f,c)=>el('button',{type:'button',id:'j_'+j.id+t,className:'sm '+(c||''),textContent:t,onclick:guard(f)});
  $('jobs').replaceChildren(...act.map(j=>{const wait=j.status==='w kolejce';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'n'+(wait?' dim s':''),textContent:wait?'w kolejce'+(j.total?', '+sz(j.total):''):pct(j)!==null?pc(j):''}),
   b(j,j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',()=>api('cancel',{id:j.id}))),...(wait?[]:[prog(j),...stages(j),el('span',{className:'dim s',textContent:info(j)})]))}),...(act.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Nic się teraz nie pobiera.'})]));
- $('jobsf').replaceChildren(...end.map(j=>{const ok=j.status==='gotowe';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'s '+(ok?'own':j.error?'err':'dim'),textContent:ok?'Gotowe':j.error?'Błąd':'Anulowane'})),el('span',{className:'s dim',style:'overflow-wrap:anywhere',textContent:info(j).replace(/^(Gotowe|Błąd): /,'')}),
+ $('jobsf').replaceChildren(...end.map(j=>{const ok=j.status==='gotowe';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'s '+(ok?'own':j.error?'err':'dim'),textContent:ok?'Gotowe':j.error?'Błąd':'Anulowane'})),el('span',{className:'s dim',style:'overflow-wrap:anywhere',textContent:info(j).replace(/^(Gotowe|Błąd): /,'')}),...(ok&&j.why?[whyBox(j.why,j.subs==='niepewne'?'Czemu niepewne':'Czemu bez napisów')]:[]),
   el('div',{className:'row'},...(ok&&j.path?[b(j,'Oglądaj',()=>watch(j.path),'main'),b(j,'Otwórz plik',()=>api('biblioteka/pokaz',{job:j.id,folder:false}),'dom'),b(j,'Pokaż w folderze',()=>api('biblioteka/pokaz',{job:j.id,folder:true}),'dom')]:[]),
   ...(ok&&j.subs?[...(j.subs==='niepewne'?[b(j,'Wbuduj mimo to',()=>api('subs/again',{id:j.id,force:true}))]:[]),b(j,'Szukaj napisów ponownie',()=>api('subs/again',{id:j.id}))]:[]),...(ok&&st.tv_dir?[b(j,'Kopiuj na TV',()=>api('tv/copy',{id:j.id}))]:[]),
   ...(j.status==='błąd'?[b(j,'Ponów',()=>api('retry',{id:j.id}),'main')]:[]),...(ok?[]:[b(j,'Usuń z listy',async()=>{await api('forget',{id:j.id});jobs()})])))}),...(end.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Tu pojawią się gotowe pliki.'})]));
@@ -3924,8 +3939,8 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
   const show=s=>{sea=libItem.sea=s;const miss=m.missing.filter(e=>e.season===s);body.replaceChildren(el('div',{className:'row'},...all.map(x=>{const b=el('button',{type:'button',className:'chip',textContent:name(x),onclick:()=>show(x)});b.setAttribute('aria-pressed',x===s);return b}),el('span',{className:'gap'}),...(all.length>1?[el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!m.files.some(f=>f.season===s&&f.there),onclick:()=>libDel(m,m.files.filter(f=>f.season===s),`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]:[]),
    ...(miss.length?[el('span',{className:'dim s',textContent:'Brakuje: '+miss.map(e=>e.episode).join(', ')}),el('button',{type:'button',className:'main',textContent:'Pobierz brakujące ('+miss.length+')',onclick:guard(()=>libGet(m,s,miss))})]:[])),
    el('table',{},el('thead',{},el('tr',{},...['Odcinek','Jakość','Rozmiar','Dźwięk','Napisy',''].map((x,i)=>el('th',{textContent:x,className:i===3?'hide':i===4?'m2':''})))),el('tbody',{},...m.files.filter(f=>f.season===s).map(f=>el('tr',{},el('td',{title:f.path,textContent:f.episode+'. '+(f.title||f.name)+gone(f)},...(f.watch.done||epSeen(hs,f.season,f.episode)?[' ',mark('✓ obejrzany')]:[])),el('td',{className:'n',textContent:f.quality||'nieznana'}),el('td',{className:'n',textContent:sz(f.size)}),
-    el('td',{className:'hide',textContent:langs(f.audio,'brak')}),el('td',{className:'m2',textContent:langs(f.subs,'brak')}),el('td',{},...btns(f)))))))};show(all.includes(sea)?sea:all[0]);parts.push(body)}
- else for(const f of m.files)parts.push(el('div',{className:'row'},...btns(f,true)),dl([['Plik',f.path+gone(f)],['Jakość',f.quality||'nieznana'],['Rozmiar',sz(f.size)],['Dźwięk',langs(f.audio,'brak')],['Napisy',langs(f.subs,'brak')]]));
+    el('td',{className:'hide',textContent:langs(f.audio,'brak')}),el('td',{className:'m2',textContent:langs(f.subs,'brak')}),el('td',{},...btns(f)))))),...noSubsAll(m.files.filter(f=>f.season===s)))};show(all.includes(sea)?sea:all[0]);parts.push(body)}
+ else for(const f of m.files)parts.push(el('div',{className:'row'},...btns(f,true)),dl([['Plik',f.path+gone(f)],['Jakość',f.quality||'nieznana'],['Rozmiar',sz(f.size)],['Dźwięk',langs(f.audio,'brak')],['Napisy',langs(f.subs,'brak')]]),...(f.no_subs?.tekst?[noSubs([f],'Czemu bez napisów')]:[]));
  if(m.other?.length)parts.push(el('p',{className:'row'},el('span',{className:'dim s',textContent:'Niepobrane sezony: '+m.other.join(', ')}),el('button',{type:'button',textContent:'Wybierz odcinki',onclick:guard(()=>libGet(m,m.other[0],[]))})));
  const D=$('fix'),q=el('input',{className:'grow',value:m.guess,required:true}),res=el('div',{className:'row'}),base=el('select',{},el('option',{value:m.kind,textContent:ser?'Serial':'Film'}),el('option',{value:'anime',textContent:'Anime'}));base.setAttribute('aria-label','Gdzie szukać');q.setAttribute('aria-label','Tytuł do dopasowania');
  const set=id=>guard(async()=>{const r=await api('biblioteka/popraw',{key,id});D.close();history.replaceState(null,'','#biblioteka/'+encodeURIComponent(r.key));await libItem(r.key);msg(id?'Tytuł poprawiony.':'Dopasowanie usunięte.')});

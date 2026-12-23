@@ -77,6 +77,10 @@ class Zawieszone(BladApi):
     """Program pomocniczy przestał się posuwać i został zamknięty."""
 
 
+class Niedostepne(BladApi):
+    """Żadna baza nie odpowiedziała poprawnie, więc nie wiadomo, czy napisy istnieją."""
+
+
 class Przerwane(Exception):
     """Użytkownik anulował."""
 
@@ -557,6 +561,10 @@ class Baza:
         self.k = k
         self.siec = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
+    def dotyczy(self, i):
+        """Czy w tej bazie w ogóle może być taki tytuł."""
+        return True
+
     def dziala(self, jezyk):
         return all(self.k.get(x) for x in self.klucze) and (self.jezyki is None or jezyk in self.jezyki)
 
@@ -639,9 +647,10 @@ class AnimeSub(Baza):
         kon = {1: "st", 2: "nd", 3: "rd"}.get(s if s < 20 else s % 10, "th")
         return {f"{t} {x}" for x in (s, f"s{s}", f"s{s:02}", f"season {s}", f"{s}{kon} season", rz[s] if s < 11 else s)}
 
+    def dotyczy(self, i):
+        return not i.get("gatunki") or bool({"Animation", "Anime"} & set(i["gatunki"]))
+
     def lista(self, p, i, jezyk):
-        if i.get("gatunki") and not {"Animation", "Anime"} & set(i["gatunki"]):
-            return []
         serial, dobre, wpisy, wynik = i["typ"] == "episode", self.tytuly(i), [], []
         t = self.pytaj(self.URL + "/szukaj", {"q": i["tytul"]}, brak_ok=True).decode("utf-8", "replace")
         for slug, karta in re.findall(r'(?is)<a\b[^>]*href="[^"]*/anime/([\w-]+)"[^>]*>(.*?)</a>', t):
@@ -824,9 +833,10 @@ class SubVault(Baza):
     nazwa, jezyki = "SubVault", tuple(NAZWY)
     URL = adres("https://api.subvault.tv")
 
+    def dotyczy(self, i):
+        return i["typ"] == "episode" and bool(i.get("tvdb"))
+
     def lista(self, p, i, jezyk):
-        if i["typ"] != "episode" or not i.get("tvdb"):
-            return []
         wynik = []
         for s in self.json(f"{self.URL}/shows/external/tvdb/{int(i['tvdb'])}", brak_ok=True).get("shows") or []:
             o = self.json(f"{self.URL}/subtitles/get/{urllib.parse.quote(str(s['id']))}/{i['sezon']}/{i['odcinek']}/{NAZWY[jezyk]}", brak_ok=True)
@@ -863,7 +873,7 @@ class Jimaku(Baza):
 
 
 OpenSubtitles.nazwa, OpenSubtitles.jezyki, OpenSubtitles.klucze = "OpenSubtitles", None, ("api_key",)
-OpenSubtitles.dziala = Baza.dziala
+OpenSubtitles.dziala, OpenSubtitles.dotyczy = Baza.dziala, Baza.dotyczy
 BAZY = {"animesub": AnimeSub, "napiprojekt": NapiProjekt, "napisy24": Napisy24, "opensubtitles": OpenSubtitles,
         "subdl": SubDL, "subsource": SubSource, "subvault": SubVault, "jimaku": Jimaku}      # w tej kolejności
 DOMYSLNE = ["animesub", "napiprojekt", "opensubtitles"]
@@ -871,6 +881,52 @@ DOMYSLNE = ["animesub", "napiprojekt", "opensubtitles"]
 
 def zrodla(k, wybrane, jezyk):
     return [b for b in (BAZY[x](k) for x in BAZY if x in wybrane) if b.dziala(jezyk)]
+
+
+def bez_klucza(k, wybrane, jezyk):
+    """Nazwy zaznaczonych źródeł, których nie sprawdzamy, bo brakuje klucza albo loginu."""
+    return [b.nazwa for b in (BAZY[x](k) for x in BAZY if x in wybrane)
+            if not b.dziala(jezyk) and (b.jezyki is None or jezyk in b.jezyki)]
+
+
+def krotki_blad(nazwa, e):
+    """Komunikat bazy bez surowej odpowiedzi serwera."""
+    e = str(e)
+    if e.startswith(nazwa + ": "):
+        return e[len(nazwa) + 2:]
+    m = re.search(r"zwróciło (\d+)", e)
+    if m:
+        return "klucz lub login odrzucony" if m[1] in ("401", "403") else f"błąd {m[1]}"
+    return "brak połączenia" if e.startswith("Brak połączenia") else e
+
+
+def powod(raport, i, jezyk, pominiete=()):
+    """Dlaczego nie ma dobrych napisów, zdaniami dla użytkownika.
+    raport: po jednym wpisie na sprawdzoną bazę {"baza", "stan", "ile", "proby", "opis"}, stan:
+    'brak' | 'niepewne' | 'niepasuja' | 'zle' (nie dało się użyć plików) | 'blad' | 'limit'."""
+    czyje = "polskich napisów" if jezyk == "pl" else f"napisów w języku „{jezyk}”"
+    co = "odcinka" if i["typ"] == "episode" else "filmu"
+    puste, zdania = [r["baza"] for r in raport if r["stan"] == "brak"], []
+    if puste:
+        zdania.append(f"nie ma {czyje} do tego {co} w: {', '.join(puste)}")
+    for r in raport:
+        ile, zadne = r["ile"], "żadne nie pasują" if r["proby"] >= r["ile"] else f"sprawdzone ({r['proby']}) nie pasują"
+        opis = {"niepewne": f"są napisy ({ile}), ale nie ma pewności, że pasują do tego pliku",
+                "niepasuja": f"są napisy ({ile}), ale {zadne} do tego pliku",
+                "zle": f"są napisy ({r['ile']}), ale nie da się ich użyć" + (f": {r['opis']}" if r["opis"] else ""),
+                "limit": (f"są napisy ({r['ile']}), ale " if r["ile"] else "") + "dzienny limit jest wyczerpany, spróbuj jutro",
+                "blad": f"{r['opis']}, spróbuj później"}.get(r["stan"])
+        if opis:
+            zdania.append(f"{r['baza']}: {opis}")
+    if pominiete:
+        zdania.append(f"Nie sprawdzam, bo brakuje klucza: {', '.join(pominiete)}")
+    if not raport:
+        zdania.insert(0, "żadne z włączonych źródeł nie ma napisów do takich tytułów")
+    elif len(puste) == len(raport) and not pominiete:
+        zdania.append("Szukanie od razu jeszcze raz nic nie da")
+    elif "niepasuja" in (stany := {r["stan"] for r in raport}) and stany <= {"brak", "niepasuja"}:
+        zdania.append(f"Pomóc może inne wydanie tego {co}")
+    return ". ".join(zdania) + "."
 
 
 def uzupelnij(i):
@@ -1543,7 +1599,9 @@ def zrob(p, k, api, nadpisz=False, wlasne=None, eksport=True):
 def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None, wbudowane=True):
     """bazy: lista źródeł, sprawdzane po kolei. -> 'ok' | 'niepewne' | 'brak' | 'pominiete'
     wbudowane=False: napisy z filmu są złe, więc ich nie używa.
-    Przy 'niepewne' k["ocena"] mówi, jak bardzo: 'unsure' (mogą pasować) albo 'nothing' (raczej nie pasują)."""
+    Przy 'niepewne' k["ocena"] mówi, jak bardzo: 'unsure' (mogą pasować) albo 'nothing' (raczej nie pasują).
+    Przy 'brak' i 'niepewne' k["powod"] wyjaśnia, co było w każdej bazie. Limit i BladApi niosą to samo w treści.
+    k["pominiete"]: nazwy źródeł bez klucza, tylko do tego wyjaśnienia."""
     WOLNY_DYSK.clear()
     try:
         return _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane)
@@ -1561,7 +1619,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
     out = cel(p, jezyk)
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        najlepszy, bledy, limit, licznik = None, [], None, 0
+        najlepszy, raport, licznik = None, [], 0
         if not wlasne:
             with mierz("plik"):
                 mam = wbudowane and z_pliku(p, jezyk, t / "wbudowane.srt")
@@ -1573,7 +1631,9 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                 i = uzupelnij(opis_pliku or rozpoznaj(p))
             mow("  rozpoznane jako: " + i["tytul"] + (f" S{i['sezon']:02}E{i['odcinek']:02}" if i["typ"] == "episode"
                                                       else f" ({i['rok']})" if i["rok"] else ""))
-        for baza in [None] if wlasne else bazy:
+        for baza in [None] if wlasne else [b for b in bazy if b.dotyczy(i)]:
+            r = {"baza": baza.nazwa if baza else "", "stan": "brak", "ile": 0, "proby": 0, "opis": ""}
+            raport.append(r)
             try:
                 if wlasne:
                     kandydaci = [(0, None, False, Path(wlasne).name)]
@@ -1583,6 +1643,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                         kandydaci = baza.szukaj(p, i, jezyk)
                         m["znalezione"] = len(kandydaci)
                     mow(f"  {baza.nazwa}: znalezionych napisów: {len(kandydaci)}")
+                r.update(ile=len(kandydaci), stan="zle" if kandydaci else "brak")
                 for _, fid, hash_ok, wydanie in kandydaci[:MAKS_PROB]:
                     licznik += 1
                     srt = t / f"{licznik}.srt"
@@ -1594,7 +1655,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                                 zostalo = baza.pobierz(fid, srt)
                                 m["pobrane"] = 1
                         except BladApi as e:        # jeden zły plik nie skreśla całej bazy
-                            bledy.append(str(e))
+                            r["opis"] = krotki_blad(baza.nazwa, e)
                             mow(f"  ! {e}")
                             continue
                         mow(f"  [{licznik}] {wydanie}" + (f" (pobrań na dziś zostało: {zostalo})" if zostalo is not None else ""))
@@ -1602,6 +1663,9 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                         mow("      to nie są poprawne napisy, pomijam")
                         continue
                     wynik, ocena, pewnosc = dopasuj(p, srt, t, jezyk)
+                    r["proby"] += 1
+                    if r["stan"] != "niepewne":
+                        r["stan"] = "niepewne" if ocena == "unsure" else "niepasuja"
                     if hash_ok and ocena != "nothing" and (ocena == "unsure" or rozjazd(srt, wynik) <= BEZ_ZMIAN_S):
                         shutil.copyfile(srt, out)
                         wybrana(baza and baza.nazwa)
@@ -1618,24 +1682,27 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                     klucz = (ocena == "unsure", pewnosc)
                     if wynik and (najlepszy is None or klucz > najlepszy[1]):
                         najlepszy = (wynik, klucz)
-            except Limit as e:
-                limit = e
+            except Limit:
+                r["stan"] = "limit"
                 mow(f"  ! {baza.nazwa}: dzienny limit wyczerpany")
             except Zawieszone:
                 raise       # kłopot jest z plikiem albo dyskiem, więc następna baza by nie pomogła
             except BladApi as e:
-                bledy.append(str(e))
+                r.update(stan="blad", opis=krotki_blad(baza.nazwa if baza else "", e))
                 mow(f"  ! {e}")
+        if not wlasne:
+            k["powod"] = powod(raport, i, jezyk, k.get("pominiete") or ())
         if najlepszy:
             shutil.copyfile(najlepszy[0], out)
             k["ocena"] = "unsure" if najlepszy[1][0] else "nothing"
             mow(f"  ? Zapisane, ale sprawdź: {out.name} " + ("może nie trafiać w dialogi" if najlepszy[1][0] else "raczej nie pasuje do tego filmu"))
             return "niepewne"
-    if limit:
-        raise limit
-    if bledy and not wlasne and len(bledy) >= len(bazy):
-        raise BladApi("; ".join(dict.fromkeys(bledy)))
-    mow("  Nie znalazłem pasujących napisów")
+    stany = {r["stan"] for r in raport}
+    if "limit" in stany:
+        raise Limit(k["powod"])
+    if stany == {"blad"} and not wlasne:
+        raise Niedostepne(k["powod"])
+    mow("  Nie znalazłem pasujących napisów" + ("" if wlasne else ": " + k["powod"]))
     return "brak"
 
 

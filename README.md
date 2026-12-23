@@ -16,6 +16,8 @@ Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W Us
 
 Na Windowsie możesz zamknąć kartę w każdej chwili, a pobierania dokończą się w tle. Start z Windowsem i przycisk „Wyłącz aplikację” są w Ustawieniach, w „Aplikacja i aktualizacje”. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Jeśli przeniesiesz folder aplikacji albo zmienisz wersję Pythona, uruchom raz `start.bat`, a ikona się odświeży. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
 
+Gdy film jest gotowy albo pobieranie się nie uda, Windows pokaże powiadomienie, a jego kliknięcie otworzy ekran „Pobieranie”. Odcinki jednego sezonu mają jedno wspólne powiadomienie, po ostatnim z nich. Anulowane pobrania są pomijane. Wyłączysz to w Ustawieniach, w „Aplikacja i aktualizacje”. W trybie „Nie przeszkadzać” powiadomienia trafiają od razu do centrum powiadomień.
+
 Na macOS nie zamykaj okna terminala podczas pobierania.
 
 Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska otwiera ekran „Pobieranie” ze szczegółami.

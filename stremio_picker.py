@@ -31,6 +31,7 @@ import biblioteka
 import czcionka
 import jellyfin
 import napisy
+import powiadomienia
 import skrot
 
 MAC = sys.platform == "darwin"
@@ -177,6 +178,7 @@ def load_config():
     cfg.setdefault("watchlista", {})    # link do dodatku z watchlista Letterboxd
     cfg.setdefault("auto_update", True)
     cfg.setdefault("autostart", True)   # tylko Windows
+    cfg.setdefault("notify", True)      # powiadomienia, tylko Windows
     cfg.setdefault("sub_lang", "pl")
     cfg.setdefault("sub_mode", "mkv")
     cfg.setdefault("tv_dir", "")
@@ -1213,6 +1215,54 @@ def run_job(job):
         free_slot(job)
         job["speed"] = 0
         save_queue()
+        notify(job)
+
+
+# ---------- powiadomienia ----------
+NEWS = {}       # film albo sezon -> zakonczone pobrania, o ktorych jeszcze nie bylo powiadomienia
+
+
+def news_key(job):
+    info = job["info"]
+    if info.get("kind") == "series":
+        return "series", info.get("id") or info.get("title"), int(info["season"])
+    return "movie", job["id"]
+
+
+def notify(job):
+    """Jedno powiadomienie na film albo na wszystkie dodane odcinki sezonu, gdy skonczy sie ostatni z nich."""
+    try:
+        key = news_key(job)
+        with LOCK:
+            job["news"] = False
+            if job["status"] != "anulowane":
+                NEWS.setdefault(key, []).append({"info": job["info"], "label": job["label"], "subs": job["subs"], "tv": job["tv"],
+                                                 "error": job["error"] if job["status"] == "błąd" else ""})
+            if any(j.get("news") and news_key(j) == key for j in JOBS.values()):
+                return
+            done = NEWS.pop(key, None)
+        if done and powiadomienia.DOSTEPNE and load_config()["notify"]:
+            send_note(*powiadomienia.podsumuj(done))
+    except Exception as e:      # powiadomienie to dodatek, pobrany plik jest juz na miejscu
+        print("Powiadomienie się nie udało:", explain(e))
+
+
+def send_note(title, text):
+    powiadomienia.pokaz(DATA_DIR, title, text, f"http://127.0.0.1:{PORT}/#pobieranie")
+
+
+def save_notify(body):
+    """Przelacznik dziala od razu, a wlaczenie pokazuje przykladowe powiadomienie."""
+    on = bool(body.get("on"))
+    with LOCK:
+        cfg = load_config()
+        cfg["notify"] = on
+        save_config(cfg)
+    if on and powiadomienia.DOSTEPNE:
+        try:
+            send_note("Powiadomienia działają", "Dam znać, gdy film albo sezon będzie gotowy.")
+        except (OSError, subprocess.SubprocessError) as e:
+            raise AppError(str(e) if isinstance(e, powiadomienia.Wylaczone) else f"Powiadomienie się nie udało: {explain(e)}")
 
 
 # ---------- napisy (napisy.py = projekt NapiSync) ----------
@@ -1535,6 +1585,7 @@ def prepare(job, cfg):
 
 def start(job, cfg=None, tv_only=False):
     prepare(job, cfg or load_config())
+    job["news"] = True          # jeszcze bez powiadomienia o wyniku
     if tv_only:
         job["tv_only"] = True
     if not job["path"]:
@@ -1721,7 +1772,7 @@ class Handler(BaseHTTPRequestHandler):
             return {"addons": [x["name"] for x in cfg["addons"]], "movie_dir": cfg["movie_dir"],
                     "series_dir": cfg["series_dir"], "warn": cfg.get("warn", ""), "sub_lang": cfg["sub_lang"],
                     "sub_mode": cfg["sub_mode"], "sub_src": cfg["sub_src"], "tv_dir": cfg["tv_dir"], "tv_auto": cfg["tv_auto"],
-                    "parallel": cfg["parallel"], "info": info, "background": skrot.W_TLE,
+                    "parallel": cfg["parallel"], "info": info, "notify": cfg["notify"] if powiadomienia.DOSTEPNE else None, "background": skrot.W_TLE,
                     "sub_have": [k for k in SUB_FIELDS if cfg["napisy"].get(k)], "sub_ready": subs_ready(cfg),
                     "jellyfin": cfg["jellyfin"].get("url", "")}
         if key == ("POST", "/api/quit"):
@@ -1805,6 +1856,9 @@ class Handler(BaseHTTPRequestHandler):
             return save_update(body)
         if key == ("POST", "/api/update/install"):
             install_update()
+            return {}
+        if key == ("POST", "/api/notify"):
+            save_notify(body)
             return {}
         if key == ("POST", "/api/tv"):
             save_tv(body)
@@ -1948,6 +2002,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <p class="dim s">Klucz utworzysz w Jellyfin: Kokpit → <a id="jl" target="_blank" rel="noreferrer">Klucze API</a> → plus. Jest zapisywany w postaci zaszyfrowanej. Adres bez zmian działa, gdy Jellyfin jest na tym komputerze.</p></form>
 <form class="stack" id="uf"><h2>Aplikacja i aktualizacje</h2><div class="row"><p class="grow" id="ui"></p><button type="button" id="uc">Sprawdź teraz</button></div>
 <label class="ln"><input type="checkbox" id="ua"> Aktualizuj automatycznie</label><label class="ln" id="asl" hidden><input type="checkbox" id="as"> Uruchamiaj razem z Windowsem</label>
+<label class="ln" id="nol" hidden><input type="checkbox" id="no"> Powiadomienia Windows, gdy film lub sezon jest gotowy albo pobieranie się nie uda</label>
 <label class="fld">Token GitHub<input id="ut" type="password" autocomplete="off"></label><p class="dim s">Token jest potrzebny tylko wtedy, gdy repo jest prywatne. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Utwórz token</a>, wybierz „Only select repositories” → stremiopobieracz oraz uprawnienie Contents: Read-only. Jest zapisywany w postaci zaszyfrowanej.</p>
 <div class="row"><button class="main">Zapisz</button><button type="button" id="quit" hidden>Wyłącz aplikację</button></div></form></div></div></section>
 </main>
@@ -1969,7 +2024,7 @@ let msgT=0;
 const msg=(t='',e)=>{const m=$('msg');clearTimeout(msgT);(document.querySelector('dialog[open]')||document.body).append(m);m.textContent=t;m.className=e?'err':'';if(t&&!t.endsWith('…'))msgT=setTimeout(()=>m.textContent='',e?15000:5000)};
 $('msg').onclick=()=>msg();
 const guard=f=>async(...a)=>{try{await f(...a)}catch(e){msg(e.message,1)}};
-async function state(){st=await api('state');if(st.warn)msg(st.warn,1);else if(st.info)msg(st.info);for(const i of['bg','asl','quit'])$(i).hidden=!st.background;$('ac').textContent=st.addons.join(', ')||'brak';$('wp').value=st.parallel;prefs();
+async function state(){st=await api('state');if(st.warn)msg(st.warn,1);else if(st.info)msg(st.info);for(const i of['bg','asl','quit'])$(i).hidden=!st.background;$('nol').hidden=st.notify===null;$('no').checked=!!st.notify;$('ac').textContent=st.addons.join(', ')||'brak';$('wp').value=st.parallel;prefs();
  $('nst').textContent=st.sub_ready?'język: '+st.sub_lang+', źródła: '+st.sub_src.length:'nieustawione';$('nl').value=st.sub_lang;sources();$('tst').textContent=st.tv_dir?st.tv_dir+(st.tv_auto?', automatycznie':''):'nieustawiony';$('td').value=st.tv_dir;$('ta').checked=st.tv_auto;$('jst').textContent=st.jellyfin?'połączony':'niepołączony';$('ju').value=st.jellyfin||'http://127.0.0.1:8096';$('jk').placeholder='Klucz API'+(st.jellyfin?': zapisany':'');$('jx').hidden=!st.jellyfin;jlink();
  $('addons').replaceChildren(...st.addons.map((n,i)=>el('div',{className:'row'},el('span',{className:'grow',textContent:n}),
  el('button',{textContent:'Usuń',onclick:guard(async()=>{await api('addon/remove',{index:i});await state()})}))))}
@@ -1991,6 +2046,7 @@ function upd(u){$('ust').textContent=!u.version?'wersja robocza':u.need_token?'p
 const update=async()=>upd(await api('update'));
 $('uc').onclick=guard(async()=>{$('ust').textContent='sprawdzam…';upd(await api('update/check',{}))});
 $('uf').onsubmit=guard(async e=>{e.preventDefault();upd(await api('update/config',{token:$('ut').value,auto:$('ua').checked,autostart:$('as').checked}));$('ut').value='';msg('Ustawienia aktualizacji zapisane.')});
+$('no').onchange=guard(async()=>{const on=$('no').checked;await api('notify',{on});msg(on?'Powiadomienia włączone. Przykładowe powinno się właśnie pokazać.':'Powiadomienia wyłączone.')});
 $('quit').onclick=guard(async()=>{await api('quit',{});msg('Aplikacja jest wyłączona. Włączysz ją ikoną na pulpicie.');off=-1e9});
 $('ug').onclick=guard(async()=>{$('ug').disabled=true;const old=(await api('update')).version;let down=false;msg('Instaluję nową wersję…');try{await api('update/install',{})}catch(e){$('ug').disabled=false;throw e}
  for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,1000));try{const v=(await(await fetch('/api/update',{headers:{'X-Picker':'1'}})).json()).version;if(v&&(v!==old||down||i>20)){location.reload();return}}catch{down=true}}msg('Uruchom aplikację ponownie.',1)});

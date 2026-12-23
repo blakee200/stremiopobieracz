@@ -1,4 +1,4 @@
-"""Obejrzane anime: co widziano w Jellyfinie i Stremio, zapisuje się na AniList i MyAnimeList.
+"""Obejrzane anime: co widziano w Jellyfinie i Stremio, zapisuje się na AniList.
 
 Zapis idzie tylko w jedną stronę i tylko w górę: postęp nigdy nie maleje, a ukończonych i oglądanych od nowa wpisów nie ruszamy.
 """
@@ -6,7 +6,6 @@ import base64
 import json
 import os
 import re
-import secrets
 import threading
 import time
 import urllib.error
@@ -19,16 +18,13 @@ import anime
 from anime import BladAnime
 
 STREMIO = os.environ.get("PICKER_STREMIO_API", "https://api.strem.io")
-MAL_LOGIN = os.environ.get("PICKER_MAL_LOGIN", "https://myanimelist.net")
 PRZERWA = float(os.environ.get("PICKER_POSTEP_PRZERWA", "2.2"))     # AniList przyjmuje ok. 30 zapytań na minutę
 LOCK = threading.RLock()
 STAN = {"plik": None}
-ZAPISANE = {}       # „serwis:konto:numer” -> odcinek, który już zapisaliśmy; ręcznie cofnięty postęp nie wraca
+ZAPISANE = {}       # „anilist:konto:numer” -> odcinek, który już zapisaliśmy; ręcznie cofnięty postęp nie wraca
 WPISY = {}          # numer AniList -> (czas, wpis z liczbą odcinków)
 LISTY = {}          # numer serialu -> (czas, odcinki z katalogu)
-POLA = "id idMal format episodes title { english romaji } nextAiringEpisode { episode }"
-NA_MAL = {"CURRENT": "watching", "COMPLETED": "completed", "PAUSED": "on_hold", "DROPPED": "dropped", "PLANNING": "plan_to_watch"}
-Z_MAL = {v: k for k, v in NA_MAL.items()}
+POLA = "id format episodes title { english romaji } nextAiringEpisode { episode }"
 
 
 def otworz(plik):
@@ -118,7 +114,7 @@ def z_katalogu(vid, odcinki):
 
 # ---------- numeracja ----------
 def wpisy(numery):
-    """Liczba odcinków i numery MAL z AniList, po 50 naraz."""
+    """Liczba odcinków z AniList, po 50 naraz."""
     brak = [n for n in numery if time.time() - WPISY.get(n, (0,))[0] > 86400]
     for i in range(0, len(brak), 50):
         d = anime.pytaj("query($i: [Int]) { Page(perPage: 50) { media(id_in: $i, type: ANIME) { " + POLA + " } } }", i=brak[i:i + 50])
@@ -196,7 +192,7 @@ def na_postep(widziane, odcinki):
     return wynik
 
 
-# ---------- AniList i MyAnimeList ----------
+# ---------- AniList ----------
 def konto_anilist(token):
     v = anime.pytaj("query { Viewer { id name } }", token=token).get("Viewer")
     if not v:
@@ -219,70 +215,13 @@ def zapisz_anilist(token, m, odcinek, status):
         raise BladAnime("AniList nie zapisał odcinka. Spróbuję później.")
 
 
-def mal(sciezka, token, dane=None):
-    r = urllib.request.Request(anime.MAL + "/v2" + sciezka, dane and urllib.parse.urlencode(dane).encode(),
-                               {"Accept": "application/json", "User-Agent": "StremioPicker"}, method="PATCH" if dane else "GET")
-    r.add_unredirected_header("Authorization", "Bearer " + token)
-    try:
-        with urllib.request.urlopen(r, timeout=30) as o:
-            return json.loads(o.read(20_000_000).decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            raise BladAnime("MyAnimeList odrzucił logowanie. Zaloguj się ponownie w Ustawieniach, w „Obejrzane anime”.") from None
-        raise BladAnime(f"MyAnimeList odpowiedział błędem {e.code}. Spróbuję później.") from None
-    except (OSError, ValueError):
-        raise BladAnime("MyAnimeList nie odpowiada. Spróbuję później.") from None
-
-
-def adres_mal(client, powrot):
-    """-> (adres logowania, dane do dokończenia). MAL zna tylko PKCE w wersji plain."""
-    proba = {"client": client, "powrot": powrot, "state": secrets.token_urlsafe(24), "kod": secrets.token_urlsafe(64), "czas": time.time()}
-    return f"{MAL_LOGIN}/v1/oauth2/authorize?" + urllib.parse.urlencode({
-        "response_type": "code", "client_id": client, "state": proba["state"], "redirect_uri": powrot,
-        "code_challenge": proba["kod"], "code_challenge_method": "plain"}), proba
-
-
-def token_mal(client, **dane):
-    r = urllib.request.Request(f"{MAL_LOGIN}/v1/oauth2/token", urllib.parse.urlencode({"client_id": client, **dane}).encode(),
-                               {"Accept": "application/json", "User-Agent": "StremioPicker"})
-    try:
-        with urllib.request.urlopen(r, timeout=30) as o:
-            d = json.loads(o.read(1_000_000).decode("utf-8"))
-        return {"mal_client": client, "mal_token": str(d["access_token"]), "mal_odnow": str(d["refresh_token"]),
-                "mal_do": time.time() + 0.7 * int(d["expires_in"])}      # odnawiamy z zapasem
-    except urllib.error.HTTPError as e:
-        if e.code >= 500 or e.code == 429:
-            raise BladAnime("MyAnimeList nie odpowiada. Spróbuję później.") from None
-        raise BladAnime("MyAnimeList odrzucił logowanie. Sprawdź, czy aplikacja ma typ „other”, i zaloguj się ponownie.") from None
-    except (OSError, ValueError, KeyError, TypeError):
-        raise BladAnime("MyAnimeList nie odpowiada. Spróbuję później.") from None
-
-
-def stan_mal(token):
-    """-> {numer MAL: (status, postęp)}"""
-    wynik, od = {}, 0
-    while True:
-        d = mal(f"/users/@me/animelist?fields=list_status&nsfw=true&limit=1000&offset={od}", token)
-        for x in d.get("data") or []:
-            s = x.get("list_status") or {}
-            wynik[int(x["node"]["id"])] = ("REPEATING" if s.get("is_rewatching") else Z_MAL.get(s.get("status"), ""), s.get("num_episodes_watched") or 0)
-        od += 1000
-        if not (d.get("paging") or {}).get("next"):
-            return wynik
-
-
-def zapisz_mal(token, m, odcinek, status):
-    mal(f"/anime/{m['idMal']}/my_list_status", token, {"status": NA_MAL[status], "num_watched_episodes": odcinek})
-
-
-def plan(serwis, konto, postepy, stan):
+def plan(konto, postepy, stan):
     """Co trzeba dopisać. -> [{"id", "title", "from", "to", "status", "key"}]"""
     out = []
     for n, odcinek in postepy.items():
         m = WPISY[n][1]
-        numer = m["idMal"] if serwis == "mal" else n
-        status, jest = stan.get(numer, ("", 0)) if numer else ("COMPLETED", 0)
-        klucz = f"{serwis}:{konto}:{numer}"
+        status, jest = stan.get(n, ("", 0))
+        klucz = f"anilist:{konto}:{n}"
         if status in ("COMPLETED", "REPEATING") or odcinek <= max(jest, ZAPISANE.get(klucz, 0)):
             continue
         koniec = m.get("episodes") and odcinek >= m["episodes"]

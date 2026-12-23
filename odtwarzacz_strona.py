@@ -58,7 +58,7 @@ let cur='',F=null,inside=false,gen=0,ctrl=null,ms=null,sb=null,mime='',mode='cop
 const now=()=>target??v.currentTime,span=t=>{for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=t+.05&&t<v.buffered.end(i))return[v.buffered.start(i),v.buffered.end(i)]};
 const note=(t,...b)=>$('odm').replaceChildren(...(t===true?[el('div',{className:'spin'})]:t?[el('div',{className:'spin',hidden:b.length>0}),el('div',{textContent:t}),...b]:[]));
 const flash=t=>{$('odf').textContent=t;$('odf').hidden=false;clearTimeout(flashT);flashT=setTimeout(()=>$('odf').hidden=true,900)};
-const fail=t=>{flow=false;want=false;v.pause();ui();note(t,el('button',{type:'button',className:'main',textContent:'Spróbuj ponownie',onclick:()=>{const p=cur,t=now();cur='';open_(p,t||undefined)}}),el('button',{type:'button',textContent:'Otwórz w odtwarzaczu na komputerze',onclick:()=>api('biblioteka/pokaz',{path:cur,folder:false}).catch(e=>flash(e.message))}))};
+const fail=t=>{flow=false;want=false;v.pause();ui();note(t,el('button',{type:'button',className:'main',textContent:'Spróbuj ponownie',onclick:()=>{const p=cur,t=now();cur='';open_(p,t||undefined)}}),el('button',{type:'button',className:'dom',textContent:'Otwórz w odtwarzaczu na komputerze',onclick:()=>api('biblioteka/pokaz',{path:cur,folder:false}).catch(e=>flash(e.message))}))};
 // ---- strumien ----
 const type=m=>`video/mp4; codecs="${[m==='copy'?F.codec:'avc1.640029',aud>=0&&'mp4a.40.2'].filter(Boolean).join(',')}"`;
 const idle=()=>new Promise(r=>!sb||!sb.updating?r():sb.addEventListener('updateend',r,{once:true}));

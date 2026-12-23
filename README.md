@@ -2,7 +2,7 @@
 
 Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
 
-Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
+Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
 ## Uruchomienie
 
@@ -120,6 +120,18 @@ Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfi
 Gdy Jellyfin jest połączony, biblioteka pokazuje, ile miejsca zajmują obejrzane pliki. Przycisk „Przejrzyj” otwiera ich listę: filmy i sezony (także te obejrzane w części), od największych. Nic nie znika samo: zaznaczasz, co usunąć, i potwierdzasz. Usuwanie działa tak samo jak w widoku filmu, czyli przez Kosz.
 
 Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki pobrane ponownie po obejrzeniu. „Zostaw” ukrywa pozycję na stałe, a „Pokaż je znowu” to cofa. Jeśli w Jellyfin jest kilka kont, najpierw wybierz to, na którym oglądasz. Aplikacja nie sprawdza, czy ktoś na innym koncie jest jeszcze w trakcie.
+
+## Dostęp zdalny z laptopa
+
+W Ustawieniach, w „Dostęp zdalny”, włączysz otwieranie aplikacji z innego urządzenia, np. z laptopa w bibliotece. Filmy zostają na komputerze w domu.
+
+1. Zainstaluj [Tailscale](https://tailscale.com/download) na komputerze z aplikacją i zaloguj się.
+2. W „Dostęp zdalny” kliknij „Włącz”. Za pierwszym razem Tailscale poprosi na swojej stronie o zgodę na adres HTTPS.
+3. Zainstaluj Tailscale na laptopie, zaloguj się na to samo konto i otwórz adres, który pokaże aplikacja.
+
+Komputer w domu musi być włączony, zalogowany i nie może się usypiać. Aplikacja nadal słucha tylko na `127.0.0.1`, a połączenia przekazuje jej Tailscale w Twojej prywatnej sieci. Wpuszcza tylko urządzenia zalogowane na to samo konto i odrzuca ruch z publicznego Tailscale Funnel. Certyfikat HTTPS sprawia, że nazwa komputera w Tailscale trafia do publicznego rejestru certyfikatów, ale sama nazwa nie daje dostępu.
+
+Z daleka nie widać przycisków, które otwierają coś na ekranie komputera w domu: „Otwórz plik”, „Pokaż w folderze”, „Wybierz folder”, „Otwórz w Stremio” i „Wyłącz aplikację”. Folder można wpisać ręcznie. Dostęp zdalny włącza się i wyłącza tylko na komputerze w domu.
 
 ## Miejsce na dysku
 

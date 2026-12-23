@@ -13,8 +13,10 @@ ZALEGLE = 26            # tyle brakujących odcinków pokazujemy od razu po doda
 
 LOCK = threading.RLock()
 STAN = {"plik": None, "trwa": False, "blad": "", "proba": 0.0}
-# numer IMDb -> {"name", "year", "poster", "od": [sezon, odcinek], "zalatwione": [[sezon, odcinek]], "odcinki": [...], "czas"}
+# numer IMDb -> {"name", "year", "poster", "od": [sezon, odcinek], "zalatwione": [[sezon, odcinek]], "odcinki": [...], "czas",
+#                 "glosno_od", "ogloszone": [[sezon, odcinek]]}
 # od = ostatni odcinek sprzed obserwowania; zalatwione = pobrane albo pominięte, więc nie wracają po usunięciu pliku
+# glosno_od = powiadamiamy tylko o premierach od tej chwili; ogloszone = było już o nich powiadomienie
 SERIALE = {}
 
 
@@ -75,7 +77,8 @@ def dodaj(serial, odcinki, mam):
     ostatni = max((n for n in ostatnie if tuple(n) in sa), default=znane[-1] if znane else [0, 0])
     with LOCK:
         SERIALE[serial["id"]] = {**{k: serial[k] for k in ("name", "year", "poster")}, "od": ostatni, "zalatwione": [],
-                                 "odcinki": [o for o in odcinki if nr(o) > ostatni], "czas": time.time()}
+                                 "odcinki": [o for o in odcinki if nr(o) > ostatni], "czas": time.time(),
+                                 "glosno_od": time.time(), "ogloszone": []}
         zapisz()
 
 
@@ -130,6 +133,27 @@ def odswiez(pobierz, wymus=False):
         finally:
             STAN.update(trwa=False, blad="Nie udało się sprawdzić wszystkich seriali. Spróbuję ponownie później." if bledy else "")
     threading.Thread(target=praca, daemon=True).start()
+
+
+def do_ogloszenia():
+    """-> [(serial, odcinki)], które wyszły w czasie obserwowania i nie było o nich powiadomienia"""
+    with LOCK:
+        stare = [s for s in SERIALE.values() if "glosno_od" not in s]
+        for s in stare:         # obserwowane, zanim aplikacja umiała powiadamiać: bez zaległych premier
+            s.update(glosno_od=time.time(), ogloszone=[])
+        if stare:
+            zapisz()
+        out = [({"id": vid, "name": s["name"], "year": s.get("year", "")},
+                [dict(o) for o in wyszly(s["odcinki"]) if o["at"] >= s["glosno_od"] and nr(o) not in s["zalatwione"] + s["ogloszone"]])
+               for vid, s in SERIALE.items()]
+    return [(s, o) for s, o in out if o]
+
+
+def ogloszone(vid, numery):
+    with LOCK:
+        if vid in SERIALE:
+            SERIALE[vid]["ogloszone"] += [list(n) for n in numery]
+            zapisz()
 
 
 def spis(mam, w_toku):

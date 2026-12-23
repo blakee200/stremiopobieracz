@@ -861,11 +861,60 @@ def owned_episodes(show, eps):
     return have
 
 
+def active_episodes():
+    return {(j["info"].get("id"), int(j["info"]["season"]), int(j["info"]["episode"])) for j in list(JOBS.values())
+            if j["status"] in ACTIVE and j["info"].get("kind") == "series"}
+
+
 def followed(refresh=False):
     obserwowane.odswiez(episodes, refresh)
-    active = {(j["info"].get("id"), int(j["info"]["season"]), int(j["info"]["episode"])) for j in list(JOBS.values())
-              if j["status"] in ACTIVE and j["info"].get("kind") == "series"}
-    return obserwowane.spis(owned_episodes, active)
+    return obserwowane.spis(owned_episodes, active_episodes())
+
+
+NEW_EVERY = int(os.environ.get("PICKER_NOWE", "300"))
+NEW_TRY = {}        # (serial, sezon, odcinek) -> kiedy znowu szukac zrodel
+
+
+def announce():
+    """Powiadamia o nowym odcinku dopiero, gdy jest co pobrac. Zaraz po premierze zrodel zwykle jeszcze nie ma."""
+    obserwowane.odswiez(episodes)
+    ready, now, on = [], time.time(), load_config()["notify"]
+    for show, eps in obserwowane.do_ogloszenia():
+        if not on:      # po wlaczeniu powiadomien nie ma byc zalewu starych
+            obserwowane.ogloszone(show["id"], [(e["season"], e["episode"]) for e in eps])
+            continue
+        eps = [e for e in eps if NEW_TRY.get((show["id"], e["season"], e["episode"]), 0) <= now]
+        if not eps:
+            continue
+        active, done = active_episodes(), []
+        try:
+            have = owned_episodes(show, eps)
+            for e in eps:
+                nr = (e["season"], e["episode"])
+                if nr in have or now - e["at"] > 14 * 86400:
+                    done.append(nr)
+                elif (show["id"], *nr) not in active:
+                    if any(s["ok"] and not s["pack"] for s in find_streams("series", e["id"])["streams"]):
+                        done.append(nr)
+                        ready.append({**e, "name": show["name"]})
+                    else:           # pierwszego dnia co pol godziny, potem rzadziej
+                        NEW_TRY[(show["id"], *nr)] = now + (1800 if now - e["at"] < 86400 else 6 * 3600)
+        except (AppError, OSError) as e:        # klopot z jednym serialem nie zabiera powiadomienia innym
+            print("Nowe odcinki:", explain(e))
+        if done:
+            obserwowane.ogloszone(show["id"], done)
+    if ready:
+        send_note(*powiadomienia.nowe_odcinki(ready), "seriale")
+
+
+def watch_episodes():
+    while not UPDATE["restart"]:
+        time.sleep(min(60, NEW_EVERY))      # po wlaczeniu komputera chwila na polaczenie z internetem
+        try:
+            announce()
+        except Exception as e:
+            print("Nowe odcinki:", explain(e))
+        time.sleep(NEW_EVERY)
 
 
 def follow(body):
@@ -1591,8 +1640,8 @@ def notify(job):
         print("Powiadomienie się nie udało:", explain(e))
 
 
-def send_note(title, text):
-    powiadomienia.pokaz(DATA_DIR, title, text, f"http://127.0.0.1:{PORT}/#pobieranie")
+def send_note(title, text, screen="pobieranie"):
+    powiadomienia.pokaz(DATA_DIR, title, text, f"http://127.0.0.1:{PORT}/#{screen}")
 
 
 def save_notify(body):
@@ -1604,7 +1653,7 @@ def save_notify(body):
         save_config(cfg)
     if on and powiadomienia.DOSTEPNE:
         try:
-            send_note("Powiadomienia działają", "Dam znać, gdy film albo sezon będzie gotowy.")
+            send_note("Powiadomienia działają", "Dam znać, gdy film albo sezon będzie gotowy i gdy wyjdzie nowy odcinek.")
         except (OSError, subprocess.SubprocessError) as e:
             raise AppError(str(e) if isinstance(e, powiadomienia.Wylaczone) else f"Powiadomienie się nie udało: {explain(e)}")
 
@@ -2391,7 +2440,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <p class="dim s">This product uses the TMDB API but is not endorsed or certified by TMDB.</p></form>
 <form class="stack" id="uf"><h2>Aplikacja i aktualizacje</h2><div class="row"><p class="grow" id="ui"></p><button type="button" id="uc">Sprawdź teraz</button></div>
 <label class="ln"><input type="checkbox" id="ua"> Aktualizuj automatycznie</label><label class="ln" id="asl" hidden><input type="checkbox" id="as"> Uruchamiaj razem z Windowsem</label>
-<label class="ln" id="nol" hidden><input type="checkbox" id="no"> Powiadomienia Windows, gdy film lub sezon jest gotowy albo pobieranie się nie uda</label>
+<label class="ln" id="nol" hidden><input type="checkbox" id="no"> Powiadomienia Windows, gdy film lub sezon jest gotowy, pobieranie się nie uda albo wyjdzie nowy odcinek</label>
 <label class="fld">Token GitHub<input id="ut" type="password" autocomplete="off"></label><p class="dim s">Token jest potrzebny tylko wtedy, gdy repo jest prywatne. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Utwórz token</a>, wybierz „Only select repositories” → stremiopobieracz oraz uprawnienie Contents: Read-only. Jest zapisywany w postaci zaszyfrowanej.</p>
 <div class="row"><button class="main">Zapisz</button><button type="button" id="quit" hidden>Wyłącz aplikację</button></div></form></div></div></section>
 </main>
@@ -2882,6 +2931,8 @@ def main():
     biblioteka.odswiez(library_dirs)
     threading.Thread(target=watch_updates, daemon=True).start()
     threading.Thread(target=watch_progress, daemon=True).start()
+    if powiadomienia.DOSTEPNE:
+        threading.Thread(target=watch_episodes, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:

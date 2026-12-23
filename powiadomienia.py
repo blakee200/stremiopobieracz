@@ -66,6 +66,14 @@ def pokaz(folder, tytul, tresc, adres):
         raise OSError("Windows nie przyjął powiadomienia: " + p.stderr.strip()[:300])
 
 
+def nowe_odcinki(odcinki):
+    """Odcinki, które można już pobrać -> (tytuł, treść). Odcinek: name, season, episode, title."""
+    opis = [f"{o['name']} S{o['season']}E{o['episode']}" for o in odcinki]
+    if len(odcinki) == 1:
+        return f"Nowy odcinek: {opis[0]}", f"{odcinki[0]['title']}. Możesz go już pobrać."
+    return f"Nowe odcinki do pobrania: {len(odcinki)}", ", ".join(opis)
+
+
 def podsumuj(wyniki):
     """Zakończone pobrania jednego filmu albo sezonu -> (tytuł, treść). Wynik: info, label, error, subs, tv."""
     zle = [w for w in wyniki if w["error"]]

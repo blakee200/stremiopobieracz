@@ -44,6 +44,7 @@ import obserwowane
 import odtwarzacz
 import odtwarzacz_strona
 import partie
+import podglad_strona
 import postep
 import powiadomienia
 import przegladanie
@@ -3304,7 +3305,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
-/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KONTROLA*//*WYDAJNOSC*//*TRYB_TV*/</style></head><body>
+/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
@@ -3840,7 +3841,7 @@ function libTags(l){const n=(k,g,d)=>l.filter(m=>tagFit(m,k,g,d)).length,chip=(t
 // na waskim ekranie panel jest zwiniety, dopoki ktos go nie otworzy
 const NARROW=matchMedia('(max-width:760px)');function libPanel(open){$('ltg').hidden=!open;$('ltb').ariaExpanded=open}
 const libSide=()=>libPanel(!NARROW.matches&&localStorage.getItem('bib_filtry')!=='0');libSide();NARROW.onchange=libSide;$('ltb').onclick=()=>{const o=$('ltg').hidden;libPanel(o);if(!NARROW.matches)localStorage.setItem('bib_filtry',o?'1':'0');for(const r of $('lg').children)r.box?.onscroll()};
-const libTile=m=>el('button',{className:'tile',type:'button',onclick:()=>location.hash='#biblioteka/'+encodeURIComponent(m.key)},pic(m),el('b',{textContent:m.name}),
+const libTile=m=>el('button',{className:'tile',m,type:'button',onclick:()=>location.hash='#biblioteka/'+encodeURIComponent(m.key)},pic(m),el('b',{textContent:m.name}),
  el('span',{className:'dim',textContent:[m.year,m.kind==='series'?many(m.have,'odcinek','odcinki','odcinków'):m.anime&&'film',m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(', ')}),...(seenTxt(m)?[el('span',{className:'own',textContent:seenTxt(m)})]:[]));
 // w anime „Animacja” i „Anime” pasuja do wszystkiego, wiec nie robia za rzad, chyba ze nie ma nic innego
 const kindGen=(m,k)=>{const a=[...new Set(m.genres)],b=a.filter(g=>g!=='Anime'&&g!=='Animation');return k==='anime'&&b.length?b:a};
@@ -3879,6 +3880,8 @@ let hist={items:[],linked:[]},hmax=40,histT=0;
 const seen=m=>m.id?hist.items.find(x=>x.kind===m.kind&&x.id===m.id):null,epSeen=(h,s,e)=>!!h?.episodes.some(([z,l])=>z===s&&l.includes(e)),
  hday=x=>x?new Date(x+'Z').toLocaleDateString('pl',{day:'numeric',month:'long',year:'numeric'}):'',
  seenTxt=m=>{const h=seen(m);if(!h)return'';if(m.kind==='movie')return'✓ obejrzane';const n=m.eps.filter(([s,e])=>epSeen(h,s,e)).length;return n?n===m.eps.length?'✓ obejrzane':`✓ obejrzane ${n} z ${m.eps.length}`:''};
+// co wlaczyc: ostatnio ogladany odcinek (path), potem pierwszy nieobejrzany
+const nextUp=(m,path)=>{const h=seen(m),ok=m.files.filter(f=>f.there);return ok.find(f=>f.path===path)||ok.find(f=>!f.watch.done&&!epSeen(h,f.season,f.episode))||ok[0]};
 async function histLoad(refresh){clearTimeout(histT);const r=await api('historia'+(refresh?'?refresh=1':'')),h=JSON.stringify(r.items);hist=r;if(h!==histLoad.h){histLoad.h=h;if(inLib()){if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else libShow()}}
  histShow();if(r.busy)histT=setTimeout(()=>histLoad().catch(()=>{}),1500)}
 function histShow(){const w=$('hq').value.toLowerCase().split(/\s+/).filter(Boolean),k=$('hk').value,all=hist.items,l=all.filter(x=>(!k||x.kind===k)&&w.every(q=>x.name.toLowerCase().includes(q))),m=$('hm'),f=all.filter(x=>x.kind==='movie').length;
@@ -3935,6 +3938,7 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
 //REKOMENDACJE
 //KONTROLA
 //WYDAJNOSC
+//PODGLAD
 $('fix').onclose=()=>document.body.append($('msg'));
 const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',wydajnosc:'wy',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
@@ -3968,7 +3972,7 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", rekomendacje_strona.JS),
-                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 

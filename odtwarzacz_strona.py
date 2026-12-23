@@ -251,7 +251,7 @@ document.addEventListener('keydown',e=>{if(!cur||$('pk').open||e.ctrlKey||e.meta
 // ---- ostatnio ogladane ----
 async function recent(l){l=l||await api('odtwarzacz/ostatnie');$('lo').hidden=!l.length;if(!l.length)return;
  $('lo').replaceChildren(el('h2',{textContent:'Ostatnio oglądane'}),el('div',{},...l.map(x=>{const p=el('progress',{max:x.dur||1,value:x.pos}),del=el('button',{type:'button',className:'x',textContent:'×',title:'Usuń z tej listy',onclick:guard(async()=>recent(await api('odtwarzacz/zapomnij',{key:x.key})))});p.setAttribute('aria-label','Obejrzano');del.setAttribute('aria-label','Usuń z listy: '+x.name);
-  return el('div',{className:'lo'},el('button',{type:'button',className:'go',title:label(x),onclick:()=>watch(x.path)},pic(x),el('span',{},el('b',{textContent:x.name}),el('span',{className:'dim s',textContent:[x.kind==='series'&&`sezon ${x.season}, odcinek ${x.episode}`,x.pos>5?`zostało ${Math.max(1,Math.round((x.dur-x.pos)/60))} min`:x.kind==='series'&&'następny do obejrzenia'].filter(Boolean).join(', ')}),p)),del)})))}
+  return el('div',{className:'lo',m:x},el('button',{type:'button',className:'go',title:label(x),onclick:()=>watch(x.path)},pic(x),el('span',{},el('b',{textContent:x.name}),el('span',{className:'dim s',textContent:[x.kind==='series'&&`sezon ${x.season}, odcinek ${x.episode}`,x.pos>5?`zostało ${Math.max(1,Math.round((x.dur-x.pos)/60))} min`:x.kind==='series'&&'następny do obejrzenia'].filter(Boolean).join(', ')}),p)),del)})))}
 // to, czego uzywa tryb telewizorowy (tryb_tv.py)
 const ODT={toggle,vol,by,arrow,esc,skip,wake,full,list:list_,panel:open1};
 return{hms,watch,recent,playerRoute,ODT}})();

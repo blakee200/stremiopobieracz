@@ -2,7 +2,7 @@
 
 Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
 
-Menu z boku dzieli aplikację na pięć ekranów: Szukaj, Watchlista, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
+Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
 
 ## Uruchomienie
 
@@ -39,6 +39,14 @@ Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, apli
 W Ustawieniach, w „Watchlista”, wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
 
 Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które masz już w wybranym folderze albo w Jellyfin, są oznaczone „✓ pobrane” lub „✓ w Jellyfin”.
+
+## Obserwowane seriale
+
+Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliotece. Gdy wyjdzie nowy odcinek, ekran „Seriale” pokaże go z dobranym źródłem, a liczba przy nazwie ekranu w menu powie, ile odcinków czeka. Nic nie pobiera się samo: kliknij „Pobierz” przy odcinku albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła, a „Pomiń” usuwa odcinek z listy.
+
+Aplikacja zaczyna od ostatniego odcinka, który już masz na dysku albo w Jellyfin. Jeśli nie masz żadnego albo brakuje Ci więcej niż 26, pokazuje tylko odcinki, które wyjdą od tej pory. Pobrany odcinek nie wraca na listę, gdy usuniesz go po obejrzeniu. Odcinki specjalne są pomijane.
+
+Daty premier pochodzą z katalogu Stremio (Cinemeta) i są sprawdzane co kilka godzin. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
 
 ## Jellyfin
 

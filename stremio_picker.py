@@ -566,15 +566,37 @@ def anime_episodes(sid):
     except anime.BladAnime as e:
         raise AppError(str(e))
     more = anime.szczegoly(sid) if d else {}
+    if d and d["name"]:
+        NAMES[sid] = d["name"], d["year"]
     return [{"id": f"{sid}:{ep}", "season": s, "episode": ep, "runtime": minutes(d["runtime"]), "released": day, "at": day,
              "name": name, "overview": "", "thumb": "", **more.get(ep, {})}
             for s, ep, name, day in (d or {}).get("episodes", [])]
 
 
+def more_seasons(sid):
+    """Sezony anime, ktorych nie ma jeszcze Cinemeta. Zrodla nadal szukamy po ich wlasnym numerze."""
+    out = []
+    for vid, season, offset in anime.dodatkowe(sid):
+        try:
+            out += [{**e, "season": season, "episode": e["episode"] + offset} for e in anime_episodes(vid)]
+        except AppError as e:
+            print("Dodatkowy sezon:", e)
+    return out
+
+
+NAMES = {}      # numer serialu -> (nazwa, rok) z katalogu
+
+
 def episodes(sid):
+    return sorted(own_episodes(sid) + more_seasons(sid), key=lambda v: (v["season"] == 0, v["season"], v["episode"]))
+
+
+def own_episodes(sid):
     if anime.KITSU.fullmatch(sid):
         return anime_episodes(sid)
     meta = get_json(f"{CINEMETA}/meta/series/{q(sid)}.json").get("meta") or {}
+    if meta.get("name"):
+        NAMES[sid] = str(meta["name"]), str(meta.get("releaseInfo") or meta.get("year") or "")
     m = re.search(r"\d+", str(meta.get("runtime") or ""))
     runtime = int(m.group(0)) if m else 0
     out = []
@@ -587,8 +609,7 @@ def episodes(sid):
                     "at": v.get("released") or v.get("firstAired") or "",
                     "name": v.get("name") or v.get("title") or f"Odcinek {ep}",
                     "overview": str(v.get("overview") or v.get("description") or "").strip(), "thumb": str(v.get("thumbnail") or "")})
-    # odcinki specjalne (sezon 0) na koncu
-    return sorted(out, key=lambda v: (v["season"] == 0, v["season"], v["episode"]))
+    return out
 
 
 def polish_overviews(sid, season):
@@ -720,7 +741,7 @@ def save_anime(body):
 def watching_now(x, busy):
     """Pozycja z „Oglądane” -> to samo z nastepnym odcinkiem: gdzie jest w katalogu, czy juz wyszedl i czy jest pobrany."""
     n = x["progress"] + 1
-    out = {**{k: x[k] for k in ("id", "kind", "name", "year", "poster", "progress", "total", "aired", "season", "next_at")}, "next": None, "state": ""}
+    out = {**{k: x[k] for k in ("id", "kind", "name", "year", "poster", "progress", "total", "aired", "season", "next_at", "show")}, "next": None, "state": ""}
     if x["kind"] != "series" or x["total"] and n > x["total"]:
         return out
     eps, today = postep.z_katalogu(x["id"], episodes), time.strftime("%Y-%m-%d")
@@ -1057,10 +1078,11 @@ def owned_episodes(show, eps):
     items = [{"id": show["id"], "kind": "series", "title": show["name"], "year": show["year"],
               "season": e["season"], "episode": e["episode"]} for e in eps]
     series_dir(cfg["series_dir"], items, cfg)
-    have = {(x["season"], x["episode"]) for x in items if on_disk(cfg["series_dir"], x)}
+    have = {(e["season"], e["episode"]) for e, x in zip(eps, items) if on_disk(cfg["series_dir"], x)}
     if cfg["jellyfin"].get("url") and items:
         try:
-            have |= jellyfin.odcinki(cfg["jellyfin"], items[0])
+            owned = jellyfin.odcinki(cfg["jellyfin"], items[0])
+            have |= {(e["season"], e["episode"]) for e, x in zip(eps, items) if (x["season"], x["episode"]) in owned}
         except jellyfin.BladJellyfin:
             pass
     return have
@@ -1155,14 +1177,42 @@ def in_library(items, cfg=None):
         return {"have": have, "error": str(e)}
 
 
+def whole_show(x):
+    """Jeden tytul na caly serial. Listy (AniList, historia, Jellyfin) podaja czasem tytul samego sezonu albo inny jezyk,
+    a z tytulu powstaje nazwa folderu. Sezon anime z wlasnym numerem dostaje miejsce w glownym tytule."""
+    sid = str(x.get("id") or "")
+    if x.get("season") is not None and x.get("episode") is not None:
+        x["id"], x["season"], x["episode"] = anime.w_serialu(sid, int(x["season"]), int(x["episode"]))
+    name, year = biblioteka.nazwa(x.get("id")) or NAMES.get(x.get("id")) or ("", "")
+    if x.get("id") != sid and not name:
+        try:
+            episodes(x["id"])
+        except (AppError, OSError, ValueError):
+            pass
+        name, year = NAMES.get(x["id"], ("", ""))
+    if name:
+        x.update(title=name, year=year or x.get("year") or "")
+    return x
+
+
 def series_dir(folder, items, cfg):
     """Nowe odcinki trafiaja do folderu, w ktorym biblioteka trzyma juz ten serial."""
+    for x in items:
+        if x.get("kind") == "series":
+            whole_show(x)
     shows = {}
     for x in items:
         x.pop("dir", None)
         if x.get("kind") == "series":
             shows.setdefault((x.get("id"), x.get("title")), []).append(x)
-    for eps in shows.values() if cfg["jellyfin"].get("url") else ():
+    for eps in shows.values():
+        name = biblioteka.folder_serialu(folder, eps[0].get("id")) if eps[0].get("id") else ""
+        if name and clean(name) == name:
+            for x in eps:
+                x["dir"] = name
+            continue
+        if not cfg["jellyfin"].get("url"):
+            continue
         try:
             name = jellyfin.folder_serialu(cfg["jellyfin"], folder, eps[0])
         except jellyfin.BladJellyfin:
@@ -2368,6 +2418,10 @@ def new_batches(body):
     if not load_config()["addons"]:
         raise AppError("Najpierw dodaj przynajmniej jeden dodatek w ustawieniach.")
     model = body.get("model")
+    place = [whole_show({"kind": "series", "id": str(info["id"]), "title": str(info["title"]), "year": info.get("year") or "",
+                         "season": int(body["season"]), "episode": int(x["episode"])}) for x in body["items"]]
+    if place:
+        info, body = place[0], {**body, "season": place[0]["season"], "items": [{**x, "episode": p["episode"]} for x, p in zip(body["items"], place)]}
     b = {"id": uuid.uuid4().hex, "info": {"kind": "series", "id": str(info["id"]), "title": str(info["title"]), "year": info.get("year") or ""},
          "season": int(body["season"]), "folder": folder, "sub": sub, "size": min(20, max(1, int(body["size"]))),
          "prefs": partie.ustawienia(body.get("prefs") or {}), "group": "", "ids": [], "now": "", "ok": 0, "skipped": [],
@@ -2894,7 +2948,8 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/open"):
             if not re.fullmatch(r"[\w:.-]+", body["id"]) or not re.fullmatch(r"[\w:.-]*", body.get("video", "")):
                 raise AppError("Nieprawidłowy identyfikator.")
-            open_stremio(f"stremio:///detail/{kind}/{body['id']}/{body.get('video') or ''}")
+            own = re.match(r"kitsu:\d+(?=:)", body.get("video") or "")      # sezon spoza Cinemeta ma w Stremio osobna strone
+            open_stremio(f"stremio:///detail/{kind}/{own[0] if own else body['id']}/{body.get('video') or ''}")
             return {}
         raise AppError("Nieznana operacja")
 
@@ -3363,7 +3418,7 @@ function wnow(){$('wnow').replaceChildren(...(wall.now.length?[el('table',{},el(
  got=x.state==='disk'?'pobrany':x.state==='jellyfin'?'w Jellyfin':x.state==='busy'?'pobiera się':'';
  return el('tr',{},el('td',{},el('label',{style:'cursor:default'},...thumb(x.poster),el('span',{textContent:x.name}))),el('td',{className:'n'},x.progress+(all?' z '+all:''),...(all?[p]:[])),el('td',{className:'m2'},what,...(got?[el('span',{className:x.state==='busy'?'dim s':'own',style:'display:block',textContent:got})]:[])),
  el('td',{},...(n&&x.state==='disk'?[el('button',{type:'button',className:'main',textContent:'Otwórz odcinek '+(x.progress+1),onclick:guard(()=>openFile('series',n.sid,n))}),' ']:n&&!x.state?[el('button',{type:'button',className:'main',textContent:'Pobierz odcinek '+(x.progress+1),onclick:guard(()=>pickEp(n))}),' ']:[]),
-  ...(x.id?[el('button',{type:'button',textContent:x.kind==='movie'?'Źródła':'Odcinki',onclick:guard(()=>pick(x.kind,{id:x.id,name:n?.name||x.name,year:x.year,poster:x.poster,season:n?.season??x.season}))})]:[])))})))]:[]))}
+  ...(x.id?[el('button',{type:'button',textContent:x.kind==='movie'?'Źródła':'Odcinki',onclick:guard(()=>pick(x.kind,{id:x.id,name:x.show||x.name,year:x.year,poster:x.poster,season:n?.season??x.season}))})]:[])))})))]:[]))}
 const thumb=u=>/^https?:/.test(u)?[el('img',{src:u,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[];
 function wtable(){const l=wopen(),all=wview(),v=all.slice(0,wmax),picks=[...wsel].map(i=>wpick(l.find(f=>f.id===i))).filter(Boolean),focus=document.activeElement?.id;$('ww').hidden=!wl.linked||wtabsrc==='now';
  $('wtabs').replaceChildren(...[['all','Wszystkie',wl.films.length],['open','Do pobrania',l.length],['have','Masz już',wl.films.length-l.length]].map(([k,t,n])=>{const b=el('button',{type:'button',id:'t_'+k,className:'chip',textContent:t+' '+n,onclick:()=>{wtab=k;wmax=10;wtable();wfind()}});b.setAttribute('aria-pressed',wtab===k);return b}));

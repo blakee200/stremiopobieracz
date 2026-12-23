@@ -39,6 +39,7 @@ import odtwarzacz_strona
 import partie
 import postep
 import powiadomienia
+import przesylanie
 import skrot
 import tmdb
 import zdalny
@@ -1922,7 +1923,7 @@ def check_update(timeout=15):
 
 def nobody_uses():
     """Nic sie nie pobiera i od pol godziny nikt nic nie kliknal, wiec restart nikomu nie przeszkodzi."""
-    return not busy() and time.monotonic() - LIFE["used"] > IDLE
+    return not busy() and not przesylanie.trwa() and time.monotonic() - LIFE["used"] > IDLE
 
 
 def announce_update():
@@ -2445,7 +2446,7 @@ def pick_folder(initial):
 
 # ---------- HTTP ----------
 PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
-           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny")}     # o to strona pyta sama
+           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan")}     # o to strona pyta sama
 
 # okna i programy otwieraja sie na komputerze z aplikacja, a wylaczenie z daleka odcieloby dostep
 ONLY_HERE = {"/api/open", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny"}
@@ -2630,6 +2631,16 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/odtwarzacz/zapomnij"):
             odtwarzacz.zapomnij(str(body.get("key")))
             return odtwarzacz.ostatnie()
+        if key == ("GET", "/api/tv/stan"):
+            return przesylanie.stan()
+        if key == ("POST", "/api/tv/szukaj"):
+            if body.get("s"):       # napisy z duzego pliku czyta sie dlugo, wiec zaczynamy, zanim ktos wybierze telewizor
+                przesylanie.przygotuj_napisy(player_file(body.get("path")), str(body["s"]))
+            return przesylanie.dodaj_adres(str(body["ip"])) if body.get("ip") else przesylanie.szukaj()
+        if key == ("POST", "/api/tv/start"):
+            return przesylanie.zacznij({**body, "path": player_file(body.get("path"))})
+        if key == ("POST", "/api/tv/rozkaz"):
+            return przesylanie.rozkaz(body)
         if key == ("POST", "/api/library"):
             return in_library(body.get("items") or [])
         if key == ("POST", "/api/tmdb"):

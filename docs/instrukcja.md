@@ -72,6 +72,8 @@ Na ekranie „Szukaj” wybierz „Anime” i wpisz tytuł po angielsku, po japo
 
 Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego mają jednak tylko dodatki, które znają numery Kitsu, np. Torrentio, a odcinki nie mają tytułów.
 
+**Źródła tylko od grup fansubowych:** przy anime (seriale i filmy) aplikacja pokazuje i dobiera tylko wydania podpisane nazwą grupy w nawiasie na początku, np. `[SubsPlease] Tytuł - 05`. Znane grupy fansubowe dostają dodatkowe punkty, więc wygrywają przy podobnej jakości. Ukryte są grupy repackowe, które zmniejszają cudze wydania (np. Judas, ASW, EMBER, Anime Time, DKB), wydania „raw” bez tłumaczenia i pliki bez podpisu. Gdy odcinek nie ma żadnego wydania grupy fansubowej, nic nie dobierze się samo. W panelu źródeł możesz wtedy zaznaczyć „Pokaż też repacki i inne” i wybrać plik ręcznie. Listy grup są w pliku `grupy.py`.
+
 Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
 
 **Twoja lista:** ekran Watchlista ma zakładki Oglądane, AniList i Letterboxd. W Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList, a w jego zakładce pojawi się anime, które oglądasz albo planujesz. Zakładka „Oglądane” pokazuje to, co masz teraz na AniList w „Watching”: ile odcinków obejrzano i który jest następny. Ten odcinek otworzysz albo pobierzesz jednym przyciskiem. Profil musi być publiczny, chyba że zalogujesz się do AniList w „Obejrzane”. Aplikacja tylko odczytuje listę i niczego w niej nie zmienia.

@@ -348,6 +348,15 @@ def zapisz_pozycje(sciezka, pos, dur, koniec=False):
         zapisz()
 
 
+def przenies(stara, nowa):
+    """Plik ma nową ścieżkę, a miejsce oglądania i openingi zostają."""
+    with LOCK:
+        for v in DANE.values():
+            if stara in v:
+                v[nowa] = v.pop(stara)
+        zapisz()
+
+
 def pozycja(sciezka):
     with LOCK:
         p = DANE["pozycje"].get(sciezka) or {}

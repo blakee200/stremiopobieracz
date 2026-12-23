@@ -883,6 +883,8 @@ def uzupelnij(i):
 # ---------- synchronizacja ----------
 
 _LAPSE = None
+TEKSTOWE = ("subrip", "ass", "ssa", "webvtt", "mov_text", "text")
+W_DZWIEKU = ("subrip", "ass", "ssa", "webvtt", "mov_text", "hdmv_pgs_subtitle", "dvd_subtitle")     # te napisy trafiają do małego pliku z dźwiękiem
 ODCZYT = threading.Lock()       # dysk czyta naraz jeden film
 WOLNY_DYSK = threading.Event()  # bieżący film jest już przeczytany, można czytać następny
 WOLNY_DYSK.set()
@@ -984,9 +986,12 @@ def dzwiek(wideo, stop=None):
         a = next((x for x in audio if not re.search(r"(?i)comment|komentarz|audiodeskrypcja|descri", opis(x))), audio[0])
         cmd = [ffmpeg()[0], "-v", "error", "-y", "-i", wideo, "-map", f"0:{a['index']}"]
         for x in st:
-            if x.get("codec_type") == "subtitle" and x.get("codec_name") in ("subrip", "ass", "ssa", "webvtt", "hdmv_pgs_subtitle", "dvd_subtitle"):
+            if x.get("codec_type") == "subtitle" and x.get("codec_name") in W_DZWIEKU:
                 cmd += ["-map", f"0:{x['index']}"]
         cmd += ["-c", "copy"]
+        for n, x in enumerate(x for x in st if x.get("codec_type") == "subtitle" and x.get("codec_name") in W_DZWIEKU):
+            if x["codec_name"] == "mov_text":       # MKV nie przyjmuje napisów w formacie z MP4
+                cmd += [f"-c:s:{n}", "srt"]
         if a.get("codec_name") not in ("aac", "ac3", "eac3", "mp3", "opus", "vorbis"):     # DTS i dźwięk bezstratny zajęłyby gigabajty
             cmd += ["-c:a", "ac3", "-b:a", "448k", "-ac", str(min(6, int(a.get("channels") or 2)))]
         r = od_nowa(lambda: ffmpeg_z_postepem(cmd + ["-f", "matroska", czesc], czesc, float((o.get("format") or {}).get("duration") or 0),
@@ -1005,13 +1010,14 @@ def dzwiek(wideo, stop=None):
             pass
 
 
-def z_wyprzedzeniem(wideo, jezyk, stop):
-    """W tle, gdy poprzedni film jest dopasowywany: czyta dźwięk następnego i szuka w nim mowy. Nic nie zgłasza."""
+def z_wyprzedzeniem(wideo, jezyk, stop, zawsze=False):
+    """W tle, gdy poprzedni film jest dopasowywany: czyta dźwięk następnego i szuka w nim mowy. Nic nie zgłasza.
+    zawsze: także wtedy, gdy film ma własne napisy, bo właśnie je będziemy sprawdzać."""
     try:
         while not WOLNY_DYSK.wait(0.5):
             if stop():
                 return
-        if next(sciezki_napisow(wideo, jezyk, stop), None):
+        if not zawsze and next(sciezki_napisow(wideo, jezyk, stop), None):
             return      # film ma własne napisy, dźwięk nie będzie potrzebny
         wzor = dzwiek(wideo, stop)
         with tempfile.TemporaryDirectory() as t:
@@ -1036,8 +1042,9 @@ def posprzataj(wideo=None):
         pass
 
 
-def dopasuj(wideo, srt, tmp):
-    """Dopasowuje napisy do dźwięku. -> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność)"""
+def dopasuj(wideo, srt, tmp, wbudowane=True):
+    """Dopasowuje napisy do dźwięku. -> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność)
+    wbudowane: czy napisy z filmu mogą być wzorcem; nie, gdy to właśnie one są złe."""
     a, b, c = (tmp / f"{srt.stem}.{x}.srt" for x in ("la", "em", "ff"))
     wzor = dzwiek(wideo)
     WOLNY_DYSK.set()
@@ -1052,7 +1059,7 @@ def dopasuj(wideo, srt, tmp):
     if ocena == "solid":
         return plik, ocena, pewnosc
     # druga szansa: wzorzec z innych napisów wbudowanych w film
-    if "subtitle" in info(ffmpeg()[1], wzor)[0]:
+    if wbudowane and "subtitle" in info(ffmpeg()[1], wzor)[0]:
         p2, o2, s2 = lapsem(wzor, srt, b, wbudowane=True)
         if p2 and o2 == "solid":
             return p2, o2, s2
@@ -1063,6 +1070,35 @@ def dopasuj(wideo, srt, tmp):
             return plik, "solid", pewnosc
     # bez dokładnego wykrywacza mowy „nothing” nie dowodzi, że napisy są obce
     return plik, ocena if lapse()[2] else "unsure", pewnosc
+
+
+def sprawdz(wzor, plik, tmp):
+    """Czy te napisy (.srt albo .ass) pasują do dźwięku. wzor: wynik dzwiek().
+    -> (ocena: 'dobre' | 'przesuniete' | 'niepewne' | 'obce', o ile sekund spóźnione (minus = za wcześnie), poprawiony plik|None)"""
+    prog, srod, dokladny = lapse()
+    wyj, srt, po = tmp / f"{plik.stem}.popr{plik.suffix}", tmp / f"{plik.stem}.przed.srt", tmp / f"{plik.stem}.po.srt"
+    r = od_nowa(lambda: uruchom([prog, wzor, plik, "--output", wyj, "--no-backup", "--no-embedded", "--encoding", "utf8", "--json"],
+                                limit=LIMIT_S, srod=srod))
+    o = next((json.loads(l) for l in reversed(r.stdout.splitlines()) if l.startswith("{")), None)
+    if o is None:
+        raise BladApi("silnik nie odczytał tych napisów: " + r.stderr.strip()[-200:])
+    ocena, wynik = o.get("verdict") or "nothing", Path(o.get("output") or wyj)
+    if not wynik.is_file():
+        wynik = plik        # nic by się nie przesunęło
+    srt.write_text(na_srt(plik.read_bytes()), encoding="utf-8")
+    po.write_text(na_srt(wynik.read_bytes()), encoding="utf-8")
+    roznica = rozjazd(srt, po)
+    if ocena != "solid" and (ocena == "unsure" or not dokladny):
+        ocena = "unsure"
+        ff = ffsubsync(wzor, srt, tmp / f"{plik.stem}.ff.srt")
+        if ff and rozjazd(po, ff) <= ZGODNOSC_S:
+            ocena = "solid"
+    if roznica <= ZGODNOSC_S and ocena != "nothing":
+        return "dobre", 0.0, None       # przypadek nie trafiłby akurat w obecne miejsce
+    if ocena == "solid":
+        a, b = czasy(srt), czasy(po)
+        return "przesuniete", statistics.median(x - y for x, y in zip(a, b)), wynik
+    return "niepewne" if ocena == "unsure" or roznica <= ZGODNOSC_S else "obce", 0.0, None
 
 
 # ---------- pobieranie z linku i eksport ----------
@@ -1192,6 +1228,22 @@ def sciezki_napisow(p, jezyk, stop=None):
             yield st["index"], float(o.get("format", {}).get("duration") or 0) / 60
 
 
+def sciezki(p, stop=None):
+    """Ścieżki dźwięku i napisów w pliku -> (długość w s, [(numer, 'audio' | 'subtitle', format, język, tytuł, czy wymuszone)])"""
+    r = uruchom([ffmpeg()[1], "-v", "error", "-show_entries", "stream=index,codec_type,codec_name:stream_tags=language,title"
+                 ":stream_disposition=forced:format=duration", "-of", "json", p], limit=LIMIT_S, stop=stop)
+    o, wynik = json.loads(r.stdout or "{}"), []
+    if not o.get("streams"):
+        raise BladApi("nie mogę odczytać tego pliku, może być uszkodzony")
+    for st in o["streams"]:
+        if st.get("codec_type") in ("audio", "subtitle"):
+            t = {k.lower(): str(v) for k, v in (st.get("tags") or {}).items()}
+            tytul = t.get("title", "")
+            wynik.append((st["index"], st["codec_type"], st.get("codec_name") or "", t.get("language", "").lower(), tytul,
+                          bool((st.get("disposition") or {}).get("forced")) or bool(re.search(r"(?i)forced|wymuszone", tytul))))
+    return float(o.get("format", {}).get("duration") or 0), wynik
+
+
 def z_pliku(p, jezyk, dokad):
     """Pełne napisy w tym języku, które już są w pliku wideo: mają właściwe czasy i nie zużywają limitu."""
     for nr, minuty in sciezki_napisow(p, jezyk):
@@ -1234,8 +1286,9 @@ def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos, stop=None):
             w.join()
 
 
-def wbuduj(p, srt, out, jezyk):
-    """Kopiuje obraz i dźwięk 1:1, usuwa wszystkie napisy i wstawia jedne nowe. out może być równe p."""
+def wbuduj(p, srt, out, jezyk, zostaw=()):
+    """Kopiuje obraz i dźwięk 1:1, usuwa napisy i wstawia jedne nowe (.srt albo .ass w UTF-8). out może być równe p.
+    zostaw: ścieżki napisów z filmu, które mają zostać, jako pary (numer, format); srt=None: bez nowych napisów."""
     out.parent.mkdir(parents=True, exist_ok=True)
     if p.stat().st_size * 1.02 > shutil.disk_usage(out.parent).free:
         raise BladApi("Za mało miejsca na dysku na plik z napisami.")
@@ -1244,15 +1297,28 @@ def wbuduj(p, srt, out, jezyk):
     mow("  tworzę plik z wbudowanymi napisami...")
     we = info(fp, p)
     try:
-        cmd = [ff, "-v", "error", "-y", "-fflags", "+genpts", "-i", p, "-sub_charenc", "UTF-8", "-i", srt,
-                     "-map", "0:v", "-map", "0:a?", "-map", "1:0", "-c", "copy", "-c:s", "srt",
-                     "-map_metadata", "0", "-map_chapters", "0", "-max_interleave_delta", "0",
-                     "-metadata:s:s:0", f"language={KODY.get(jezyk, 'und')}", "-disposition:s:0", "default",
-                     "-f", "matroska", tmp]
+        ass, zostaw = bool(srt) and Path(srt).suffix.lower() in (".ass", ".ssa"), list(zostaw)
+        formaty = (["ass" if ass else "subrip"] if srt else []) + [f for _, f in zostaw]
+        cmd = [ff, "-v", "error", "-y", "-fflags", "+genpts", "-i", p]
+        if srt:
+            cmd += ([] if ass else ["-sub_charenc", "UTF-8"]) + ["-i", srt]
+        cmd += ["-map", "0:v", "-map", "0:a?"] + ["-map", "1:0"] * bool(srt)
+        for nr, _ in zostaw:
+            cmd += ["-map", f"0:{nr}"]
+        if any(f in ("ass", "ssa") for _, f in zostaw):
+            cmd += ["-map", "0:t?"]         # czcionki do ozdobnych napisów
+        cmd += ["-c", "copy"]
+        for n, f in enumerate(formaty):
+            if f in ("mov_text", "text") or f == "subrip" and srt and not n:
+                cmd += [f"-c:s:{n}", "srt"]
+        if srt:
+            cmd += ["-metadata:s:s:0", f"language={KODY.get(jezyk, 'und')}"]
+        cmd += ["-map_metadata", "0", "-map_chapters", "0", "-max_interleave_delta", "0"]
+        cmd += ["-disposition:s:0", "default"] * bool(formaty) + ["-f", "matroska", tmp]
         r = od_nowa(lambda: ffmpeg_z_postepem(cmd, tmp, we[1], p.stat().st_size, postep))
         mow("  sprawdzam gotowy plik...")
         wy = info(fp, tmp) if tmp.exists() else ([], 0)
-        if not (r.returncode == 0 and wy[0].count("subtitle") == 1
+        if not (r.returncode == 0 and wy[0].count("subtitle") == len(formaty)
                 and all(wy[0].count(t) == we[0].count(t) for t in ("video", "audio"))
                 and wy[1] >= we[1] - max(30, 0.01 * we[1])):    # obce napisy bywają dłuższe niż film
             raise BladApi(f"Nie udało się utworzyć pliku z napisami: {r.stderr.strip()[-300:]}")
@@ -1361,18 +1427,19 @@ def zrob(p, k, api, nadpisz=False, wlasne=None, eksport=True):
     return w
 
 
-def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None):
+def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None, wbudowane=True):
     """bazy: lista źródeł, sprawdzane po kolei. -> 'ok' | 'niepewne' | 'brak' | 'pominiete'
+    wbudowane=False: napisy z filmu są złe, więc ich nie używa.
     Przy 'niepewne' k["ocena"] mówi, jak bardzo: 'unsure' (mogą pasować) albo 'nothing' (raczej nie pasują)."""
     WOLNY_DYSK.clear()
     try:
-        return _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku)
+        return _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane)
     finally:
         WOLNY_DYSK.set()
         posprzataj(p)
 
 
-def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku):
+def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
     jezyk = k["jezyk"]
     mow(f"\n> {p.name}")
     if not nadpisz and ma_napisy(p, jezyk):
@@ -1383,7 +1450,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku):
         t = Path(t)
         najlepszy, bledy, limit, licznik = None, [], None, 0
         if not wlasne:
-            if z_pliku(p, jezyk, t / "wbudowane.srt"):
+            if wbudowane and z_pliku(p, jezyk, t / "wbudowane.srt"):
                 shutil.copyfile(t / "wbudowane.srt", out)
                 mow("  OK: użyte napisy, które były już w pliku wideo")
                 return "ok"
@@ -1414,7 +1481,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku):
                     if not czasy(srt):
                         mow("      to nie są poprawne napisy, pomijam")
                         continue
-                    wynik, ocena, pewnosc = dopasuj(p, srt, t)
+                    wynik, ocena, pewnosc = dopasuj(p, srt, t, wbudowane)
                     if hash_ok and ocena != "nothing" and (ocena == "unsure" or rozjazd(srt, wynik) <= BEZ_ZMIAN_S):
                         shutil.copyfile(srt, out)
                         mow(f"  OK: napisy zrobione dokładnie pod ten plik -> {out.name}")

@@ -128,6 +128,21 @@ Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o 
 
 Pliki na odłączonym dysku zostają w bibliotece.
 
+### Sprawdzanie napisów
+
+Przycisk „Napisy” w Bibliotece otwiera ekran, który sprawdza wszystkie filmy i odcinki, także te pobrane dawno. Najpierw szybko przegląda, jakie napisy są w plikach i obok nich, a potem porównuje je z dźwiękiem. Przy dużej bibliotece trwa to kilka godzin, ale działa w tle, możesz je zatrzymać, a wyniki są zapamiętywane, więc następnym razem sprawdzane są tylko nowe i zmienione pliki. Samo sprawdzanie niczego nie zmienia.
+
+| Co znajduje | Co robi „Napraw zaznaczone” |
+|---|---|
+| Napisy przesunięte względem dźwięku | przesuwa je na miejsce i wbudowuje |
+| Napisy niepasujące do filmu albo ich brak | szuka nowych w Twoich źródłach i wbudowuje tylko takie, których jest pewna |
+| Napisy w osobnym pliku | wbudowuje je, a osobny plik przenosi do Kosza |
+| Napisy w innych językach w środku pliku | usuwa je, ale tylko gdy film ma już dobre napisy w Twoim języku albo dźwięk w tym języku |
+
+Filmu nie trzeba pobierać od nowa: obraz i dźwięk są kopiowane bez zmian, a plik jest podmieniany dopiero po sprawdzeniu gotowej kopii. Plik MP4 lub AVI staje się przy tym plikiem MKV, a poprzedni trafia do Kosza. Usuniętych ścieżek napisów nie da się przywrócić.
+
+Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie zaznacza. Obejrzyj wtedy fragment i kliknij „Są dobre” albo zaznacz go, żeby poszukać innych napisów. Napisów zapisanych jako obrazki (PGS, VobSub) nie da się w ten sposób sprawdzić, więc aplikacja zostawia je bez zmian.
+
 ### Odtwarzacz
 
 „Oglądaj” włącza film albo odcinek w przeglądarce, prosto z pliku na dysku. Działa z MKV, MP4, AVI i innymi, także z dźwiękiem AC3 i DTS, którego przeglądarki nie znają. Obraz idzie bez zmian, a gdy przeglądarka nie zna jego formatu, aplikacja przekodowuje go na bieżąco (kartą graficzną, jeśli to możliwe). Niczego nie zapisuje na dysku i nie zmienia pliku. Potrzebuje ffmpeg: jeśli jeszcze go nie ma, zainstaluje go przy pierwszym filmie, co potrwa kilka minut.

@@ -60,6 +60,12 @@ Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o 
 
 Pliki na odłączonym dysku zostają w bibliotece.
 
+## Miejsce na dysku
+
+W menu z boku widać wolne miejsce na dyskach, na które pobierasz, i to, ile zostanie po całej kolejce. Przed pobraniem aplikacja pokazuje, ile miejsca zostanie, i oznacza jakości sezonu, które się nie zmieszczą. Gdy brakuje miejsca, pyta, czy pobrać tylko tyle plików, ile się zmieści. Rozmiary pochodzą z opisów źródeł, więc są przybliżone.
+
+Wbudowanie napisów wymaga przez chwilę dodatkowego miejsca na drugą kopię pliku i aplikacja to uwzględnia. Dokładny rozmiar sprawdza jeszcze raz na początku pobierania. Gdy plik się nie zmieści, nie zaczyna go pobierać. Zwolnij wtedy miejsce i kliknij „Ponów”.
+
 ## Przerwane pobieranie i niedziałające źródła
 
 Kolejka jest zapisywana na dysku. Po zamknięciu aplikacji albo restarcie komputera pobierania wznawiają się same przy następnym uruchomieniu, od miejsca przerwania (cofają się o 32 MB na wypadek uszkodzonej końcówki pliku). Linki w zapisanej kolejce są zaszyfrowane tak samo jak ustawienia.

@@ -55,6 +55,17 @@ def _wyraznie(tablica):
     return (s[0] - statistics.fmean(s[1:])) / (statistics.pstdev(s[1:]) or 1.0)
 
 
+def ustaw(kwestie, wzorzec, od, do, tempa=(1.0,)):
+    """Gdzie najlepiej pasuje kawałek napisów liczony od zera, np. druga płyta filmu. -> (przesunięcie z zakresu od-do, tempo)"""
+    def wynik(x):
+        return sum(wzorzec.trafienie(a * x[1] + x[0], b * x[1] + x[0]) for a, b in probka)
+    probka = kwestie[::len(kwestie) // 150 + 1]
+    zgrubnie = [(od + n * .25, r) for r in tempa for n in range(int((do - od) / .25) + 1)]
+    d, r = max(zgrubnie, key=wynik)
+    probka = kwestie
+    return max(((d + n * .05, r) for n in range(-8, 9)), key=wynik)
+
+
 def zmierz(kwestie, odcinki):
     """kwestie, odcinki: [(początek, koniec)]. -> (wyrazistość, jaka część filmu to potwierdza)"""
     kwestie = [(a, b) for a, b in kwestie if b - a > 0.2]

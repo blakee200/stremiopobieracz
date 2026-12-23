@@ -116,7 +116,7 @@ Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oce
 
 Pobrane tytuły są podzielone na podpisane rzędy, np. „Akcja – filmy”, „Thriller – filmy” i „Akcja – seriale”. Tytuł z kilkoma gatunkami jest w każdym z nich, a „Zobacz wszystko” otwiera cały rząd. Zamiast gatunków możesz wybrać podział na dekady albo „Wszystkie razem”.
 
-Nad rzędami są tagi: rodzaj, gatunki i dekady, z liczbą tytułów. Możesz je łączyć, np. „Filmy”, „Horror” i „Lata 70.”. Dwa gatunki naraz pokazują tytuły, które mają oba.
+Z lewej są filtry: rodzaj, gatunki i dekady, z liczbą tytułów. Przycisk „Filtry” chowa i pokazuje ten panel, a na telefonie jest on na początku schowany. Możesz je łączyć, np. „Filmy”, „Horror” i „Lata 70.”. Dwa gatunki naraz pokazują tytuły, które mają oba.
 
 Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz przyciskiem „Foldery”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 

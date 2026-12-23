@@ -166,9 +166,11 @@ def lista(kind="movie", gatunek="", lata="", ocena=0, kolejnosc="popularne", od=
 
 CSS = r"""
 #rs:empty{display:none}#pgf select{height:40px}#pgh,.rows{display:flex;flex-direction:column;gap:26px;padding-top:2px}.pgr{flex:none}#pgh .pgr{min-height:328px}
-.tag{min-height:34px;padding:4px 12px;font-size:14px}.tag i{font-style:normal;color:var(--dim);margin-left:7px}#ltg{gap:8px 22px}#ltg .chips{gap:6px}.pgr header{display:flex;align-items:center;gap:8px;padding:0 4px}.pgr h2{font-size:21px}.pgr .ar{width:36px;height:36px;padding:0;border-radius:50%;display:grid;place-items:center}
+#lb{flex:1;display:flex;gap:22px;overflow:hidden}#lc{display:flex;flex-direction:column;gap:14px}#lc>*{flex:none}#ltg{flex:0 0 186px;overflow:auto;scrollbar-width:thin;padding:0 4px 18px 0;display:flex;flex-direction:column;gap:14px}#ltg>*{flex:none}#ltg h2{font-size:13px;color:var(--dim);padding:0 10px 4px}#ltb[aria-expanded=true]{border-color:var(--acc2)}
+.tag{display:flex;width:100%;min-height:30px;padding:3px 10px;border-radius:8px;font-size:14px;align-items:center;border-color:transparent}.tag i{font-style:normal;color:var(--dim);margin-left:auto;padding-left:8px}.tag[aria-pressed=true] i{color:var(--fg)}
+.pgr header{display:flex;align-items:center;gap:8px;padding:0 4px}.pgr h2{font-size:21px}.pgr .ar{width:36px;height:36px;padding:0;border-radius:50%;display:grid;place-items:center}
 .pgl{display:flex;gap:16px;overflow:auto hidden;padding:10px 4px 6px;scrollbar-width:none}.pgl .tile{flex:none;width:158px}.pgl .tile b,.pgl .tile [lang]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.pgl .tile [lang]{-webkit-line-clamp:1}.pgl>p{min-height:237px}
-@media(max-width:760px){#ltg .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}.tag{flex:none}#pgh .pgr{min-height:250px}.pgl .tile{width:112px}.pgr .ar{display:none}#pgf select{flex:1 1 130px}}
+@media(max-width:760px){#lb{display:block;overflow:visible;flex:none}#ltg{padding:0 0 16px;overflow:visible}#ltg>div{display:flex;flex-wrap:wrap;gap:6px}#ltg h2{width:100%;padding:0}.tag{width:auto;border-color:var(--line)}#pgh .pgr{min-height:250px}.pgl .tile{width:112px}.pgr .ar{display:none}#pgf select{flex:1 1 130px}}
 """
 
 HTML = r"""<div class="row" id="pgf"><button type="button" id="pgb" hidden>Wróć</button><span class="row" id="pgs"><select id="pgg" aria-label="Gatunek"></select><select id="pgy" aria-label="Lata"></select>

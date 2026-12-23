@@ -231,3 +231,47 @@ def przetlumacz(dane, klucz, tytul, przerwij=lambda: None, postep=lambda ile, z_
         if any(n not in polskie for n in moje):
             raise Blad("Gemini oddało niepełne tłumaczenie", True)
     return zloz(wpisy, numery, polskie), ze_wzoru(polskie.values(), wzor) if wzor else 0.0
+
+
+# ---------- próba w Ustawieniach ----------
+# Dialog napisany na potrzeby próby: rodzaj gramatyczny, -san, idiomy, zdania dzielone na dwa wiersze, żart słowny i zmiana tonu.
+PRZYKLAD = """Haruka-senpai! You're late again!
+Sorry, sorry. I overslept, and then I missed the train.
+That's what you said yesterday.
+And the day before yesterday.
+<i>I knew she wouldn't believe me.</i>
+Never mind that. Did Kenji-kun bring the festival money?
+I did, but... you're not going to like this.
+Spit it out already.
+When I woke up this morning,
+the envelope was empty.
+Empty?! That was three months of club fees!
+Don't look at me like that. I'm telling you the truth!
+- You lost it, didn't you?<br>- I said I didn't!
+Calm down, both of you.
+Whoever took it must have known
+where Kenji-kun was hiding it.
+And only four of us knew.
+Are you saying one of us is a thief?
+I'm not saying anything. I'm just counting.
+Give me a break. You couldn't find your own shoes yesterday, detective.
+That was a different case.
+Mr. Tanaka, forgive the intrusion. May we ask you something?
+Make it quick. I have a class in five minutes.
+Did you see anyone near the club room last night?
+Now that you mention it... I saw a girl with a red umbrella.
+But it wasn't raining last night.
+Exactly.
+If you had told me sooner, I would have gone with you.
+I was scared, okay? I didn't want you to hate me.
+Idiot. As if I could ever hate you."""
+
+
+def proba(klucz, tekst="", wzor=""):
+    """Krótki dialog tą samą drogą co prawdziwy odcinek -> [(angielski, polski)]. tekst: jedna kwestia w wierszu."""
+    wiersze = [w.strip() for w in (tekst or PRZYKLAD).splitlines() if w.strip()][:150]
+    srt = lambda w: "\n".join(f"{n}\n{formaty.czas(4 * n)} --> {formaty.czas(4 * n + 3)}\n{x.replace('<br>', chr(10))}\n" for n, x in enumerate(w, 1)).encode()
+    pl = przetlumacz(srt(wiersze), klucz, "sample scene", wzor=srt([w for w in wzor.splitlines() if w.strip()][:500]))[0]
+    czysty = lambda t: re.sub(r"</?i>", "", t)
+    polskie = {round(a / 4): " ".join(czysty(t).split("\n")) for a, _, t, _ in formaty.odczytaj(pl.encode())}
+    return [(czysty(x).replace("<br>", " "), polskie.get(n, "")) for n, x in enumerate(wiersze, 1)]

@@ -502,7 +502,9 @@ def anime_episodes(sid):
         d = anime.opis(sid)
     except anime.BladAnime as e:
         raise AppError(str(e))
-    return [{"id": f"{sid}:{ep}", "season": s, "episode": ep, "runtime": minutes(d["runtime"]), "released": day, "at": day, "name": name}
+    more = anime.szczegoly(sid) if d else {}
+    return [{"id": f"{sid}:{ep}", "season": s, "episode": ep, "runtime": minutes(d["runtime"]), "released": day, "at": day,
+             "name": name, "overview": "", "thumb": "", **more.get(ep, {})}
             for s, ep, name, day in (d or {}).get("episodes", [])]
 
 
@@ -520,9 +522,21 @@ def episodes(sid):
         out.append({"id": v["id"], "season": v["season"], "episode": ep, "runtime": runtime,
                     "released": str(v.get("released") or v.get("firstAired") or "")[:10],
                     "at": v.get("released") or v.get("firstAired") or "",
-                    "name": v.get("name") or v.get("title") or f"Odcinek {ep}"})
+                    "name": v.get("name") or v.get("title") or f"Odcinek {ep}",
+                    "overview": str(v.get("overview") or v.get("description") or "").strip(), "thumb": str(v.get("thumbnail") or "")})
     # odcinki specjalne (sezon 0) na koncu
     return sorted(out, key=lambda v: (v["season"] == 0, v["season"], v["episode"]))
+
+
+def polish_overviews(sid, season):
+    """Polskie opisy odcinkow z TMDB. To dodatek, wiec przy kazdym klopocie zostaja angielskie."""
+    key = load_config()["tmdb"].get("klucz", "")
+    if not key or not biblioteka.IMDB.fullmatch(sid):
+        return []
+    try:
+        return tmdb.odcinki(key, sid, season)
+    except tmdb.BladTMDB:
+        return []
 
 
 def read_manifest(url):
@@ -2151,6 +2165,8 @@ class Handler(BaseHTTPRequestHandler):
             return search_anime(a["q"]) if a.get("kind") == "anime" else search(kind, a["q"])
         if key == ("GET", "/api/episodes"):
             return episodes(a["id"])
+        if key == ("GET", "/api/opisy"):
+            return polish_overviews(a["id"], int(a["season"]))
         if key == ("GET", "/api/streams"):
             return find_streams(kind, a["id"])
         if key == ("GET", "/api/watchlist"):
@@ -2313,6 +2329,13 @@ main{overflow:hidden}.view{height:100%;display:flex;flex-direction:column;gap:14
 .bdg{position:absolute;top:8px;left:8px;width:22px;height:22px;border-radius:50%;background:var(--ok);color:#191406;display:grid;place-items:center;font-size:13px;font-weight:700;line-height:1}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}th{font-weight:400;color:var(--dim);text-align:left;position:sticky;top:0;background:#110f19;z-index:1;height:32px}th,td{padding:4px 12px 4px 0;border-bottom:1px solid #ffffff12}td{height:44px}td:last-child{text-align:right;padding-right:4px;white-space:nowrap}.n{white-space:nowrap;font-variant-numeric:tabular-nums}
 td label{display:flex;align-items:center;gap:11px;cursor:pointer}td label img{width:24px;height:36px;object-fit:cover;border-radius:4px;flex:none;background:var(--up)}
+#alb{background:var(--card);border-radius:12px;padding:6px 14px;min-height:48px}#alb b{font-weight:600}
+#et{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:10px;align-content:start;padding:3px 3px 18px}
+.ep{display:grid;grid-template:1fr auto/176px minmax(0,1fr);gap:4px 14px;padding:10px;background:var(--card);border:1px solid transparent;border-radius:12px}.ep:hover{border-color:var(--line)}.ep.on{background:var(--up);border-color:var(--acc2)}
+.ep label{display:contents;cursor:pointer}.ep .tx{display:grid;gap:2px;align-content:start;font-size:14px}.ep b{font-size:15px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.ep .ds{line-height:1.4;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.th{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--line);display:grid;place-items:center;font-size:26px;font-weight:700;color:var(--dim)}.th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.ep.off .th{opacity:.5}
+.ep .pc{position:relative;grid-row:1/3;align-self:start}.ep .pc input{position:absolute;z-index:1;top:7px;left:7px;width:20px;height:20px;box-shadow:0 0 0 3px #0f0e15b3;border-radius:4px}.ep .bdg{left:auto;right:7px;top:7px}
+.ep .ft{display:flex;align-items:center;gap:10px;font-size:14px}.ep.on button{background:var(--line)}.ep .ft>span{flex:1;overflow-wrap:anywhere}.ep .ft small{display:block;font-size:13px;color:var(--dim)}
 .chip{height:auto;min-height:40px;padding:6px 14px;text-align:left;line-height:1.3;background:none;border-color:var(--line)}.chip[aria-pressed=true]{background:var(--up);border-color:var(--acc2)}.chip small{display:block;font-size:13px;font-weight:400;color:var(--dim)}.tabs{display:flex;gap:4px}.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--dim)}.tabs button:hover{color:var(--fg)}.tabs button[aria-selected=true]{color:var(--fg);border-color:var(--acc2);font-weight:600}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 -26px;padding:12px 26px;background:var(--card)}
@@ -2331,7 +2354,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 #msg{position:fixed;z-index:20;top:16px;left:50%;transform:translateX(-50%);max-width:min(720px,92vw);padding:11px 18px;border-radius:12px;background:#f4f2fa;color:#17141f;box-shadow:0 12px 34px #000b;font-size:14px;cursor:pointer}#msg.err{background:#ffd9d9;color:#4a0d12}#msg:empty{display:none}
 #up{position:fixed;z-index:15;top:16px;right:16px;width:min(340px,calc(100vw - 32px));padding:18px;background:var(--up);border:1px solid var(--acc);border-radius:14px;box-shadow:0 16px 40px #000a}#up p{margin:8px 0 0;overflow-wrap:anywhere}#up .row{margin-top:14px}
 @media(max-width:1050px){.cols{grid-template-columns:1fr}.hide{display:none}}
-@media(max-width:760px){body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
+@media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
 </style></head><body>
@@ -2350,14 +2373,15 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 
 <section class="view" id="title" hidden><div class="row"><button id="back" type="button">Wróć</button><h1 id="tn"></h1><span class="gap"></span><button type="button" id="tfo"></button><button type="button" id="os">Otwórz w Stremio</button></div>
 <p class="dim" id="es" role="status"></p>
-<div class="stack" id="sn" hidden style="flex:1;overflow:hidden"><div class="row" id="stb"><span class="chips" id="season"></span><button class="bare" type="button" id="all">Zaznacz cały sezon</button><button class="bare" type="button" id="none">Odznacz</button><span class="dim s" id="fs" role="status"></span><span class="gap"></span>
+<div class="stack" id="sn" hidden style="flex:1;overflow:hidden"><div class="row" id="stb"><span class="chips" id="season"></span><span class="gap"></span>
 <details id="pf"><summary id="ps"></summary><div class="pop stack"><h2>Jak dobierać źródła</h2><label class="fld">Wybieraj <select id="ws"><option value="mid">złoty środek</option><option value="pic">najlepszy obraz</option><option value="small">małe pliki</option></select></label>
 <label class="fld">Jakość do <select id="wq"><option value="">bez limitu</option><option>2160p</option><option>1080p</option><option>720p</option></select></label>
 <label class="fld">Najmniej seedów <input id="wm" type="number" min="0" max="999" value="5"></label>
 <label class="fld" id="wpl">Pobieraj odcinki naraz <select id="wp"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
 <label class="ln"><input type="checkbox" id="wl"> Tylko polskie</label></div></details><button class="main" type="button" id="find">Znajdź źródła</button></div>
 <div class="chips" id="qs"></div><p class="s" id="ms" role="status" hidden></p>
-<div class="fill"><table><thead><tr><th style="width:36%">Odcinek</th><th>Jakość</th><th>Rozmiar</th><th class="m2">Seedy</th><th class="hide">Dźwięk</th><th class="m2">Źródło</th><th></th></tr></thead><tbody id="et"></tbody></table></div>
+<div class="row" id="alb"><label class="ln"><input type="checkbox" id="all"><b id="alt"></b></label><span class="dim s" id="aln"></span><button class="bare sm" type="button" id="none">Odznacz</button><span class="gap"></span><span class="dim s" id="fs" role="status"></span></div>
+<div class="fill" id="et"></div>
 <div class="act" id="go"></div></div></section>
 
 <section class="view" id="lbx" hidden aria-label="Watchlista"><div class="row" id="wtb"><h1>Watchlista</h1><span class="tabs" id="wsrcs" role="tablist" aria-label="Skąd jest watchlista"></span><span class="gap"></span><button type="button" id="wr">Odśwież</button></div>
@@ -2510,10 +2534,10 @@ let serial=false,from='',back=null,epId='',sNo=null;
 async function pick(k,m){if(k!=='series'){back=cur?.kind==='series'&&!cur.ep?cur:back;cur={kind:k,...m};return openDr()}
  const n=++req;cur={kind:k,...m};back=null;eps=[];reset();if(location.hash.length>1){from=location.hash;location.hash=''}else if(!serial)from='';serial=true;view();$('tn').textContent=yr(m);followBtn();
  owned(k,[m]).then(o=>{if(o.has(m.id)&&cur.id===m.id&&!$('tn').querySelector('.own'))$('tn').append(' ',mark())});
- $('es').textContent='Wczytuję odcinki…';let r;try{r=await api('episodes?id='+encodeURIComponent(m.id))}catch(e){if(n===req)$('es').textContent='';throw e}if(n!==req)return;eps=r;
+ $('es').textContent='Wczytuję odcinki…';let r;try{r=await api('episodes?id='+encodeURIComponent(m.id))}catch(e){if(n===req)$('es').textContent='';throw e}if(n!==req)return;eps=r;soon();
  $('es').textContent=eps.length?'':'Brak listy odcinków dla tego serialu.';if(!eps.length)return;sNo=eps.some(e=>e.season===m.season)?m.season:eps[0].season;fillEps()}
 function fillEps(){$('season').replaceChildren(...[...new Set(eps.map(e=>e.season))].map(s=>{const b=el('button',{className:'chip',type:'button',textContent:s?'Sezon '+s:'Specjalne',onclick:()=>{if(s===sNo)return;sNo=s;fillEps()}});b.setAttribute('aria-pressed',s===sNo);return b}));
- reset();$('sn').hidden=false;target($('go'),'series_dir',goSeason,have);table();have()}
+ reset();$('sn').hidden=false;target($('go'),'series_dir',goSeason,have);table();have();polish()}
 $('back').onclick=()=>{req++;serial=false;if(from)location.hash=from;else view()};
 const vid=()=>cur.ep?cur.ep.id:cur.kind==='series'?epId:cur.id,curEp=()=>cur.ep||eps.find(e=>e.id===epId);
 const stremio=guard(()=>api('open',{kind:cur.kind,id:cur.id,video:vid()}));$('os').onclick=$('ds').onclick=stremio;
@@ -2589,7 +2613,19 @@ let sel=new Set,found={},own={},here=new Set,lib=new Set,wantQ=null,model=null,r
 function reset(){run++;sel=new Set;found={};own={};here=new Set;lib=new Set;wantQ=null;model=null;busy=new Set;$('sn').hidden=true;$('fs').textContent='';$('find').disabled=false}
 const had=e=>lib.has(e.id)?'już w Jellyfin':'już na dysku';
 const season=()=>eps.filter(e=>e.season===sNo);
-const future=e=>e.released>new Date().toISOString().slice(0,10);
+const today=()=>new Date().toISOString().slice(0,10),future=e=>e.released?e.released>today():e.soon;
+// odcinek bez daty i opisu, po ktorym nic jeszcze nie wyszlo, to zapowiedz (jesli katalog w ogole zna daty tego serialu)
+function soon(){thumbs.clear();const nr=e=>e.season*1e5+e.episode,last=Math.max(-1,...eps.filter(e=>e.season&&e.released&&!future(e)).map(nr)),dated=eps.some(e=>e.season&&e.released);
+ for(const e of eps)e.soon=!e.released&&!e.overview&&e.season>0&&dated&&nr(e)>last}
+// obrazki przezywaja przerysowanie listy, zeby nie migaly; bez kadru z odcinka zostaje plakat serialu, a bez plakatu numer
+const thumbs=new Map;
+function thumb(e){let d=thumbs.get(e.id);if(!d){d=el('div',{className:'th',textContent:e.episode});const l=[e.thumb,cur.poster].filter(u=>/^https?:/.test(u));
+ if(l.length){const i=el('img',{alt:'',loading:'lazy',onerror:()=>{const u=l.shift();if(u)i.src=u;else i.remove()}});i.src=l.shift();d.append(i)}thumbs.set(e.id,d)}return d}
+// polskie opisy z TMDB; numeracja bywa tam inna niz w Stremio, wiec musi sie zgadzac tez data
+async function polish(){const c=cur,s=sNo,l=season();if(!st.tmdb||l.some(e=>e.pl))return;l.forEach(e=>e.pl=true);let r;try{r=await api(`opisy?season=${s}&id=`+encodeURIComponent(c.id))}catch{return}
+ for(const[n,d,t]of r){const e=l.find(e=>e.episode===n);if(e?.released&&Math.abs(Date.parse(e.released)-Date.parse(d))<=2*864e5)e.overview=t}if(cur===c&&sNo===s&&r.length)table()}
+const day_=d=>d?new Date(d+'T12:00').toLocaleDateString('pl',{day:'numeric',month:'short',year:'numeric'}):'';
+const free_=()=>season().filter(e=>!future(e)&&!here.has(e.id));
 const fits=(e,l=found[e.id]||[])=>l.filter(s=>s.ok&&!s.pack&&(!$('wl').checked||s.polish)&&(!$('wq').value||(QP[s.quality]||0)<=QP[$('wq').value])&&(s.ready||s.seeds_n===null||s.seeds_n>=+$('wm').value));
 // ---------- to samo wydanie w innych odcinkach ----------
 const EP=/\bs\d+[ ._]?e\d+(?:v\d)?\b|\b\d{1,2}x\d{2,3}\b|\bs\d+ - \d{1,4}(?:v\d)?\b|\s-\s\d{1,4}(?:v\d)?(?=[\s.[(]|$)|\be(?:p|pisode)?[ ._]?\d{1,4}(?:v\d)?\b/i;
@@ -2603,7 +2639,7 @@ function same(e){if(!model)return null;const m=model,l=(found[e.id]||[]).filter(
  const rel=release(m),tm=team(m);
  return near(l.filter(s=>m.torrent&&s.torrent===m.torrent&&s.quality===m.quality))||near(l.filter(s=>rel&&release(s)===rel))||near(l.filter(s=>tm&&team(s)===tm&&s.quality===m.quality))||null}
 function follow(id,s){model=s;own={[id]:s.id};wantQ=null;sel.add(id);
- if(sel.size===1)season().forEach(e=>{if(!future(e)&&!here.has(e.id))sel.add(e.id)});return find()}
+ if(sel.size===1)free_().forEach(e=>sel.add(e.id));return find()}
 function plan(){const es=season().filter(e=>sel.has(e.id)),fit=new Map(es.map(e=>[e.id,fits(e)])),cover={};
  for(const l of fit.values())for(const g of new Set(l.map(s=>s.group)))if(g)cover[g]=(cover[g]||0)+1;
  // to samo wydanie w wielu odcinkach dostaje do 0,08 punktu, zeby sezon byl jednolity
@@ -2615,18 +2651,23 @@ const low=l=>{const n=l.filter(s=>!s.ready&&s.seeds_n!==null).map(s=>s.seeds_n);
 function table(){if($('sn').hidden)return;const{es,best,pick}=plan(),got=es.filter(e=>found[e.id]),focus=document.activeElement?.id,picks=es.map(e=>pick.get(e.id)).filter(Boolean);
  $('et').replaceChildren(...season().map(e=>{const s=pick.get(e.id),c=el('input',{type:'checkbox',id:'c_'+e.id,checked:sel.has(e.id),onchange:()=>{c.checked?sel.add(e.id):sel.delete(e.id);table()}}),
  why=busy.has(e.id)?'szukam…':s?(own[e.id]===s.id?'Twój wybór · ':model?(same(e)===s?'to samo wydanie · ':'inne wydanie · '):'')+s.addon+(s.ready||!s.note?'':' · '+s.note):sel.has(e.id)&&found[e.id]?(found[e.id].length?'nic nie spełnia warunków':'brak źródeł'):future(e)?'jeszcze nie wyszedł':here.has(e.id)?had(e):'';
- return el('tr',{className:sel.has(e.id)?'on':''},el('td',{},el('label',{},c,el('span',{textContent:e.episode+'. '+e.name+(s&&here.has(e.id)?' ('+had(e)+')':'')}))),
- ...[s?s.quality||'nieznana':'',s?(s.bytes?sz(s.bytes):'?'):'',s?seedTxt(s):''].map((x,i)=>el('td',{className:'n'+(i>1?' m2':''),textContent:x})),el('td',{className:'hide',textContent:s?s.audio||'nie podano':''}),el('td',{className:'m2 '+(s?'':here.has(e.id)?'own':'dim'),textContent:(!s&&here.has(e.id)&&!sel.has(e.id)?'✓ ':'')+why}),
- el('td',{},el('button',{type:'button',textContent:s?'Zmień':'Źródła',onclick:guard(()=>{epId=e.id;return openDr()})})))}));
+ c.setAttribute('aria-label',e.episode+'. '+e.name);const mine=here.has(e.id),off=future(e);
+ return el('div',{className:'ep'+(sel.has(e.id)?' on':'')+(off?' off':'')},el('label',{},el('div',{className:'pc'},thumb(e),c,...(mine?[el('span',{className:'bdg',textContent:'✓'})]:[])),
+  el('div',{className:'tx'},el('b',{textContent:e.episode+'. '+e.name}),el('span',{className:'dim',textContent:[day_(e.released),e.runtime&&e.runtime+' min'].filter(Boolean).join(', ')}),...(e.overview?[el('span',{className:'ds',title:e.overview,textContent:e.overview})]:[]))),
+  el('div',{className:'ft'},s?el('span',{},[s.quality||'jakość nieznana',s.bytes?sz(s.bytes):'rozmiar nieznany',s.ready?'gotowy od ręki':'seedy: '+seedTxt(s),s.audio].filter(Boolean).join(', '),el('small',{textContent:why+(mine?' · '+had(e):'')})):el('span',{className:mine&&!sel.has(e.id)?'own':'dim',textContent:(mine&&!sel.has(e.id)?'✓ ':'')+why}),
+   el('button',{type:'button',className:'sm',textContent:s?'Zmień':'Źródła',onclick:guard(()=>{epId=e.id;return openDr()})})))}));
+ const all=season(),av=free_(),on=av.filter(e=>sel.has(e.id)).length,A=$('all'),own_n=all.filter(e=>here.has(e.id)).length,off_n=all.filter(e=>future(e)&&!here.has(e.id)).length;
+ A.checked=av.length>0&&on===av.length;A.indeterminate=!A.checked&&sel.size>0;$('alt').textContent=sNo?'Zaznacz cały sezon':'Zaznacz wszystkie specjalne';$('none').hidden=!sel.size;
+ $('aln').textContent=[sel.size?`zaznaczone: ${sel.size}`:`do pobrania: ${av.length}`,own_n&&`masz już: ${own_n}`,off_n&&`jeszcze nie wyszły: ${off_n}`].filter(Boolean).join(', ');
  const rows=QS.map(q=>[q,got.map(e=>best(e,q)).filter(Boolean)]).filter(([,l])=>l.length),chip=(q,n,l)=>{const s=low(l),r=room(st.series_dir,st.sub_ready?st.sub_mode:'nie',l),b=el('button',{className:'chip',type:'button',onclick:()=>{wantQ=q;model=null;own={};table()}},n,el('small',{textContent:`${l.length} z ${got.length}, ${about_(l)}`+(s==='gotowe'?', gotowe od ręki':s==='?'?'':', najmniej seedów: '+s)+(r?.left<0?', nie zmieści się':'')}));b.setAttribute('aria-pressed',!model&&wantQ===q);return b};
  $('qs').replaceChildren(...(rows.length?[chip(null,'Automatycznie',got.map(e=>best(e)).filter(Boolean)),...rows.map(([q,l])=>chip(q,q||'nieznana',l))]:[]));
  $('ms').hidden=!model;if(model){const ok=got.filter(e=>pick.get(e.id)===model||same(e)&&pick.get(e.id)===same(e)),bad=got.filter(e=>!ok.includes(e)),oth=bad.filter(e=>pick.get(e.id)),no=bad.filter(e=>!pick.get(e.id)),nr=l=>l.map(e=>e.episode).join(', ');
  $('ms').textContent=busy.size?'Sprawdzam, czy to samo wydanie jest w pozostałych odcinkach…':`Wybrane wydanie pasuje do ${ok.length} z ${es.length} odcinków.`+(oth.length?` Inne źródło dobrane dla: ${nr(oth)}.`:'')+(no.length?` Bez źródła: ${nr(no)}.`:'')}
  let b=$('dlb');if(!b){b=el('button',{id:'dlb',className:'main',onclick:()=>$('go').go()})}if(b.parentNode!==$('go'))$('go').append(b);
- $('go').hidden=!picks.length;$('go').say?.(picks);b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;$('find').disabled=busy.size>0||!es.length;$('all').disabled=$('none').disabled=busy.size>0;if(focus?.startsWith('c_'))$(focus)?.focus()}
+ $('go').hidden=!picks.length;$('go').say?.(picks);b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;$('find').disabled=busy.size>0||!es.length;$('find').textContent=es.length?`Znajdź źródła (${es.length})`:'Znajdź źródła';$('all').disabled=$('none').disabled=busy.size>0;if(focus?.startsWith('c_'))$(focus)?.focus()}
 async function have(){const n=run;try{const r=await api('season',{folder:st.series_dir,items:season().map(e=>({...about(e),video:e.id}))});if(n!==run)return;lib=new Set(r.library);here=new Set([...r.have,...r.library]);if(r.error)msg(r.error+' Pokazuję tylko odcinki, które są na dysku.',1)}catch{here=new Set;lib=new Set}table()}
-$('all').onclick=()=>{const l=season().filter(e=>!future(e)&&!here.has(e.id));sel=new Set(l.map(e=>e.id));table();if(!l.length)msg('Masz już wszystkie dostępne odcinki tego sezonu.')};
-$('none').onclick=()=>{sel=new Set;table()};
+$('all').onchange=()=>{const l=free_();sel=new Set($('all').checked?l.map(e=>e.id):[]);table();if(!l.length)msg('Masz już wszystkie dostępne odcinki tego sezonu.')};
+$('none').onclick=()=>{sel=new Set;table();$('all').focus()};
 const find=guard(async()=>{const n=run,todo=season().filter(e=>sel.has(e.id)&&!found[e.id]?.length&&!busy.has(e.id)),all=todo.length,errs=new Set;let done=0;msg();todo.forEach(e=>busy.add(e.id));table();
  const work=async()=>{for(let e;n===run&&(e=todo.shift());){$('fs').textContent=`Sprawdzone odcinki: ${done} z ${all}`;try{const r=await api('streams?kind=series&id='+encodeURIComponent(e.id));if(n!==run)return;found[e.id]=r.streams;r.errors.forEach(x=>errs.add(x))}catch(x){if(n!==run)return;errs.add(x.message)}
  done++;busy.delete(e.id);$('fs').textContent=`Sprawdzone odcinki: ${done} z ${all}`;table()}};

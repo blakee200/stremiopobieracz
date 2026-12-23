@@ -42,9 +42,9 @@ Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego
 
 Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
 
-**Twoje listy:** w Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList lub MyAnimeList. Anime, które oglądasz albo planujesz, dołączą do watchlisty. Profil musi być publiczny. AniList nie potrzebuje klucza, a MyAnimeList wymaga darmowego [Client ID](https://myanimelist.net/apiconfig). Aplikacja tylko odczytuje listy i niczego w nich nie zmienia.
+**Twoja lista:** ekran Watchlista ma dwie zakładki, AniList i Letterboxd. W Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList, a w jego zakładce pojawi się anime, które oglądasz albo planujesz. Profil musi być publiczny. Aplikacja tylko odczytuje listę i niczego w niej nie zmienia.
 
-**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane anime”, zaloguj się do AniList lub MyAnimeList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
+**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane anime”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
 
 Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
 

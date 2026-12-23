@@ -934,6 +934,11 @@ def powod(raport, i, jezyk, pominiete=()):
     return ". ".join(zdania) + "."
 
 
+W_FILMIE = {"niepewne": "w filmie są już napisy w tym języku, ale nie ma pewności, że pasują", "obce": "w filmie są już napisy w tym języku, ale nie pasują do dźwięku",
+            "niepelne": "w filmie są już napisy w tym języku, ale niepełne",
+            "obrazkowe": "w filmie są już napisy w tym języku, ale jako obrazki, których odtwarzacz Kinomatu nie pokaże"}
+
+
 def uzupelnij(i):
     """Gatunki (czy to anime) i numer TVDB z opisu serialu."""
     if i["typ"] == "episode" and str(i.get("imdb") or "").startswith("tt") and "gatunki" not in i:
@@ -1111,15 +1116,12 @@ def _dzwiek(wideo, stop, m):
             pass
 
 
-def z_wyprzedzeniem(wideo, jezyk, stop, zawsze=False):
-    """W tle, gdy poprzedni film jest dopasowywany: czyta dźwięk następnego i szuka w nim mowy. Nic nie zgłasza.
-    zawsze: także wtedy, gdy film ma własne napisy, bo właśnie je będziemy sprawdzać."""
+def z_wyprzedzeniem(wideo, stop):
+    """W tle, gdy poprzedni film jest dopasowywany: czyta dźwięk następnego i szuka w nim mowy. Nic nie zgłasza."""
     try:
         while not WOLNY_DYSK.wait(0.5):
             if stop():
                 return
-        if not zawsze and next(sciezki_napisow(wideo, jezyk, stop), None):
-            return      # film ma własne napisy, dźwięk nie będzie potrzebny
         wzor = dzwiek(wideo, stop)
         with tempfile.TemporaryDirectory() as t:
             proba = Path(t) / "proba.srt"
@@ -1439,20 +1441,6 @@ KODY = {"pl": "pol", "en": "eng", "de": "ger", "fr": "fre", "es": "spa", "it": "
         "cs": "cze", "uk": "ukr", "ja": "jpn"}
 
 
-def sciezki_napisow(p, jezyk, stop=None):
-    """Ścieżki pełnych napisów tekstowych w tym języku. -> (numer, długość filmu w minutach)"""
-    r = uruchom([ffmpeg()[1], "-v", "error", "-select_streams", "s", "-show_entries",
-                 "stream=index,codec_name:stream_tags=language,title:stream_disposition=forced:format=duration",
-                 "-of", "json", p], limit=LIMIT_S, stop=stop)
-    o = json.loads(r.stdout or "{}")
-    for st in o.get("streams", []):
-        t = {k.lower(): v for k, v in (st.get("tags") or {}).items()}
-        if (t.get("language", "").lower() in (jezyk, KODY.get(jezyk)) and not st["disposition"]["forced"]
-                and not re.search(r"(?i)forced|wymuszone", t.get("title", ""))
-                and st["codec_name"] in ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")):
-            yield st["index"], float(o.get("format", {}).get("duration") or 0) / 60
-
-
 def sciezki(p, stop=None):
     """Ścieżki dźwięku i napisów w pliku -> (długość w s, [(numer, 'audio' | 'subtitle', format, język, tytuł, czy wymuszone)])"""
     r = uruchom([ffmpeg()[1], "-v", "error", "-show_entries", "stream=index,codec_type,codec_name:stream_tags=language,title"
@@ -1469,14 +1457,72 @@ def sciezki(p, stop=None):
     return float(o.get("format", {}).get("duration") or 0), wynik
 
 
-def z_pliku(p, jezyk, dokad):
-    """Pełne napisy w tym języku, które już są w pliku wideo: mają właściwe czasy i nie zużywają limitu."""
-    for nr, minuty in sciezki_napisow(p, jezyk):
-        uruchom([ffmpeg()[0], "-v", "error", "-y", "-i", p, "-map", f"0:{nr}", "-c:s", "srt", dokad],
-                limit=LIMIT_S + czas_odczytu(p))
-        if dokad.exists() and len(czasy(dokad)) >= max(5, 3 * minuty):
-            return True
-    return False
+def moj_jezyk(kod, tytul, jezyk):
+    """Czy ścieżka jest podpisana jako mój język. None: nie ma podpisu, więc rozstrzyga treść."""
+    kod = re.split(r"[-_]", kod)[0]
+    if kod not in ("", "und", "mis", "mul", "zxx"):
+        return kod in (jezyk, KODY.get(jezyk))
+    return True if jezyk == "pl" and re.search(r"(?i)\b(pl|pol|polish|polski|polskie)\b", tytul) else None
+
+
+def wyjmij(wzor, napisy_filmu, nr, dokad):
+    """Jedna ścieżka napisów z małego pliku z dźwiękiem. napisy_filmu: [(numer w filmie, format)] po kolei. -> plik .srt albo .ass|None"""
+    formaty = [(n, f) for n, f in napisy_filmu if f in W_DZWIEKU]
+    ktora = [n for n, _ in formaty].index(nr)
+    ass = formaty[ktora][1] in ("ass", "ssa")
+    out = dokad / f"film{nr}{'.ass' if ass else '.srt'}"
+    uruchom([ffmpeg()[0], "-v", "error", "-y", "-copyts", "-i", wzor, "-map", f"0:s:{ktora}", "-c:s", "ass" if ass else "srt", out], limit=LIMIT_S)
+    return out if out.exists() else None
+
+
+def z_filmu(p, jezyk, tmp):
+    """Pełne napisy w moim języku, które już są w filmie, porównane z dźwiękiem. Nie zużywają limitu baz.
+    -> (ocena, plik|None, [(numer, format)]), ocena: 'dobre' | 'przesuniete' (plik jest już poprawiony) | 'niepewne' | 'obce' | 'niepelne'
+    | 'obrazkowe' | '' (nie ma ich). Przy 'dobre' na liście są ścieżki, które mają zostać w filmie, najpierw ta sprawdzona."""
+    sek, wszystkie = sciezki(p)
+    lista = [(nr, f, moj_jezyk(kod, tytul, jezyk), wymuszone) for nr, typ, f, kod, tytul, wymuszone in wszystkie if typ == "subtitle"]
+    kandydaci = [(nr, moj) for nr, f, moj, wymuszone in lista if f in TEKSTOWE and f in W_DZWIEKU and moj is not False and not wymuszone]
+    najlepszy = ("obrazkowe" if any(moj and f not in TEKSTOWE and not wymuszone for _, f, moj, wymuszone in lista) else "", None, [])
+    if not kandydaci:
+        return najlepszy
+    wzor, zle = dzwiek(p), set()
+    WOLNY_DYSK.set()
+    kolejnosc = ["", "obrazkowe", "niepelne", "obce", "niepewne", "przesuniete"]
+    for nr, moj in sorted(kandydaci, key=lambda x: not x[1]):       # najpierw podpisane
+        plik = wyjmij(wzor, [x[:2] for x in lista], nr, tmp)
+        srt = na_srt(plik.read_bytes()) if plik else ""
+        j = zgadnij(tresc(srt))
+        if j != jezyk and (j or not moj):
+            zle.add(nr)         # inny język albo nie wiadomo jaki
+            continue
+        if srt.count("-->") < max(5, 3 * sek / 60):     # same szyldy albo wstawki w obcym języku
+            ocena, wynik = "niepelne", None
+        else:
+            mow("  w filmie są już napisy, sprawdzam, czy pasują do dźwięku...")
+            try:
+                ocena, _, wynik = sprawdz(wzor, plik, tmp, jezyk)
+            except Zawieszone:
+                raise
+            except BladApi as e:        # np. nie słychać mowy
+                mow(f"      ! {e}")
+                ocena, wynik = "niepewne", None
+        if ocena == "dobre":
+            zostaw = [(n, f) for n, f, m, _ in lista if n == nr or m and n not in zle]
+            return ocena, plik, sorted(zostaw, key=lambda x: x[0] != nr)
+        if ocena != "niepelne":
+            zle.add(nr)
+        if kolejnosc.index(ocena) > kolejnosc.index(najlepszy[0]):
+            najlepszy = ocena, wynik or plik, []
+    return najlepszy
+
+
+def bez_przerobki(p, zostaw, jezyk):
+    """Czy film jest już taki, jaki ma być: tylko te ścieżki napisów, a pierwsza jest podpisana i włącza się sama."""
+    r = uruchom([ffmpeg()[1], "-v", "error", "-select_streams", "s", "-show_entries", "stream=index:stream_tags=language:stream_disposition=default", "-of", "json", p], limit=LIMIT_S)
+    st = json.loads(r.stdout or "{}").get("streams") or []
+    glowna = next((x for x in st if x["index"] == zostaw[0][0]), {})
+    kod = next((str(v).lower() for k, v in (glowna.get("tags") or {}).items() if k.lower() == "language"), "")
+    return {x["index"] for x in st} == {nr for nr, _ in zostaw} and bool(moj_jezyk(kod, "", jezyk)) and bool((glowna.get("disposition") or {}).get("default"))
 
 
 def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos, stop=None):
@@ -1511,9 +1557,10 @@ def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos, stop=None):
             w.join()
 
 
-def wbuduj(p, srt, out, jezyk, zostaw=()):
+def wbuduj(p, srt, out, jezyk, zostaw=(), podpisz=False):
     """Kopiuje obraz i dźwięk 1:1, usuwa napisy i wstawia jedne nowe (.srt albo .ass w UTF-8). out może być równe p.
-    zostaw: ścieżki napisów z filmu, które mają zostać, jako pary (numer, format); srt=None: bez nowych napisów."""
+    zostaw: ścieżki napisów z filmu, które mają zostać, jako pary (numer, format); srt=None: bez nowych napisów.
+    podpisz: pierwsza z tych ścieżek jest w moim języku, choć film może tego nie mówić."""
     out.parent.mkdir(parents=True, exist_ok=True)
     if p.stat().st_size * 1.02 > shutil.disk_usage(out.parent).free:
         raise BladApi("Za mało miejsca na dysku na plik z napisami.")
@@ -1536,7 +1583,7 @@ def wbuduj(p, srt, out, jezyk, zostaw=()):
         for n, f in enumerate(formaty):
             if f in ("mov_text", "text") or f == "subrip" and srt and not n:
                 cmd += [f"-c:s:{n}", "srt"]
-        if srt:
+        if srt or podpisz:
             cmd += ["-metadata:s:s:0", f"language={KODY.get(jezyk, 'und')}"]
         cmd += ["-map_metadata", "0", "-map_chapters", "0", "-max_interleave_delta", "0"]
         cmd += ["-disposition:s:0", "default"] * bool(formaty) + ["-f", "matroska", tmp]
@@ -1659,7 +1706,9 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None, wbudowane=Tr
     wbudowane=False: napisy z filmu są złe, więc ich nie używa.
     Przy 'niepewne' k["ocena"] mówi, jak bardzo: 'unsure' (mogą pasować) albo 'nothing' (raczej nie pasują).
     Przy 'brak' i 'niepewne' k["powod"] wyjaśnia, co było w każdej bazie. Limit i BladApi niosą to samo w treści.
-    k["pominiete"]: nazwy źródeł bez klucza, tylko do tego wyjaśnienia."""
+    k["pominiete"]: nazwy źródeł bez klucza, tylko do tego wyjaśnienia.
+    k["z_filmu"] przy 'ok': napisy były już w filmie, 'dobre' albo 'przesuniete' (obok filmu leżą poprawione).
+    k["zostaw"] przy 'dobre': ścieżki napisów dla wbuduj()."""
     WOLNY_DYSK.clear()
     try:
         return _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane)
@@ -1677,14 +1726,18 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
     out = cel(p, jezyk)
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        najlepszy, raport, licznik = None, [], 0
+        najlepszy, raport, licznik, moje = None, [], 0, ""
         if not wlasne:
-            with mierz("plik"):
-                mam = wbudowane and z_pliku(p, jezyk, t / "wbudowane.srt")
-            if mam:
-                shutil.copyfile(t / "wbudowane.srt", out)
-                mow("  OK: użyte napisy, które były już w pliku wideo")
-                return "ok"
+            if wbudowane:
+                moje, plik, zostaw = z_filmu(p, jezyk, t)
+                if moje in ("dobre", "przesuniete"):
+                    out.write_text(na_srt(plik.read_bytes()), encoding="utf-8")
+                    k.update(z_filmu=moje, zostaw=zostaw)
+                    mow("  OK: napisy, które były już w filmie, " + ("pasują" if moje == "dobre" else "są przesunięte na właściwe miejsce"))
+                    return "ok"
+                if moje == "niepewne":      # wygrywają z niepewnymi z baz, bo są z tego samego wydania
+                    (t / "z_filmu.srt").write_text(na_srt(plik.read_bytes()), encoding="utf-8")
+                    najlepszy = t / "z_filmu.srt", (True, float("inf"))
             with mierz("bazy"):
                 i = uzupelnij(opis_pliku or rozpoznaj(p))
             mow("  rozpoznane jako: " + i["tytul"] + (f" S{i['sezon']:02}E{i['odcinek']:02}" if i["typ"] == "episode"
@@ -1750,6 +1803,8 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                 mow(f"  ! {e}")
         if not wlasne:
             k["powod"] = powod(raport, i, jezyk, k.get("pominiete") or ())
+            if moje:
+                k["powod"] = f"{W_FILMIE[moje]}. {k['powod']}"
         if najlepszy:
             shutil.copyfile(najlepszy[0], out)
             k["ocena"] = "unsure" if najlepszy[1][0] else "nothing"

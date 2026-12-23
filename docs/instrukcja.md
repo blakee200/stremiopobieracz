@@ -299,7 +299,15 @@ Przy pobieraniu wybierasz:
 - **Napisy w osobnym pliku:** film i `.srt` o tej samej nazwie.
 - **Bez napisów.**
 
-Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich i nie zużyje limitu. Pozostałe dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwponaco-org/lapse) z pakietu [AutoSubSync](https://github.com/denizsafak/AutoSubSync), który poprawia przesunięcie, inną liczbę klatek na sekundę i wycięte sceny oraz podaje, jak bardzo jest pewny wyniku. Gdy jest pewny, na tym koniec. Gdy nie jest, pozostałe dwa silniki ruszają jednocześnie: ffsubsync też słucha dźwięku, a trzeci dopasowuje polskie napisy do angielskich z filmu (tekstowych albo obrazkowych z Blu-ray; gdy ich nie ma, do innych obcych). Potem wspólny miernik (`miernik.py`) sprawdza, jak dobrze każdy wynik pokrywa się z mową i z obcymi napisami, i wybiera najlepszy. Od 7 punktów napisy pasują, obce mają do 5. Dopiero potem aplikacja próbuje kolejnych napisów z baz. Tak samo działa sprawdzanie biblioteki. Niepewnych nie wbudowuje bez pytania: zapisuje najlepsze z nich obok filmu i pisze, czy mogą nie pasować, czy raczej są do innego filmu.
+Jeśli pobrany film ma już w sobie pełne napisy w Twoim języku (także bez podpisu, bo język poznaje po treści), aplikacja najpierw sprawdza, czy zgadzają się z dźwiękiem:
+
+- **Pasują:** zostają, a bazy napisów nie są w ogóle pytane, więc nie zużywa się dzienny limit. Napisy w innych językach znikają, a gdy ich nie ma, plik zostaje bez zmian.
+- **Są przesunięte:** aplikacja je poprawia, też bez pobierania nowych.
+- **Nie pasują, są niepełne albo nie ma pewności:** szuka w bazach, a powód widać przy filmie.
+
+Polskie napisy zapisane jako obrazki (z Blu-ray albo DVD) nie wystarczają, bo odtwarzacz Kinomatu ich nie pokaże, więc aplikacja szuka wtedy tekstowych.
+
+Napisy z baz dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwponaco-org/lapse) z pakietu [AutoSubSync](https://github.com/denizsafak/AutoSubSync), który poprawia przesunięcie, inną liczbę klatek na sekundę i wycięte sceny oraz podaje, jak bardzo jest pewny wyniku. Gdy jest pewny, na tym koniec. Gdy nie jest, pozostałe dwa silniki ruszają jednocześnie: ffsubsync też słucha dźwięku, a trzeci dopasowuje polskie napisy do angielskich z filmu (tekstowych albo obrazkowych z Blu-ray; gdy ich nie ma, do innych obcych). Potem wspólny miernik (`miernik.py`) sprawdza, jak dobrze każdy wynik pokrywa się z mową i z obcymi napisami, i wybiera najlepszy. Od 7 punktów napisy pasują, obce mają do 5. Dopiero potem aplikacja próbuje kolejnych napisów z baz. Tak samo działa sprawdzanie biblioteki. Niepewnych nie wbudowuje bez pytania: zapisuje najlepsze z nich obok filmu i pisze, czy mogą nie pasować, czy raczej są do innego filmu.
 
 Gdy film zostaje bez napisów, przy nim samym (w „Pobieraniu”, w Bibliotece i na ekranie „Napisy”) jest powód: które źródła sprawdzono i czy napisów tam nie ma, są, ale nie pasują, czy źródło nie odpowiedziało albo skończył się dzienny limit.
 

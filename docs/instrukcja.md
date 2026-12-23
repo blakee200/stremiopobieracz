@@ -271,7 +271,7 @@ Przy pobieraniu wybierasz:
 - **Napisy w osobnym pliku:** film i `.srt` o tej samej nazwie.
 - **Bez napisów.**
 
-Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich i nie zużyje limitu. Pozostałe dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwponaco-org/lapse) z pakietu [AutoSubSync](https://github.com/denizsafak/AutoSubSync), który poprawia przesunięcie, inną liczbę klatek na sekundę i wycięte sceny oraz podaje, jak bardzo jest pewny wyniku. Gdy nie jest pewny, wynik sprawdza drugi silnik (ffsubsync), a potem aplikacja próbuje kolejnych napisów. Niepewnych nie wbudowuje bez pytania: zapisuje najlepsze z nich obok filmu i pisze, czy mogą nie pasować, czy raczej są do innego filmu.
+Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich i nie zużyje limitu. Pozostałe dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwponaco-org/lapse) z pakietu [AutoSubSync](https://github.com/denizsafak/AutoSubSync), który poprawia przesunięcie, inną liczbę klatek na sekundę i wycięte sceny oraz podaje, jak bardzo jest pewny wyniku. Gdy nie jest pewny, wynik sprawdza drugi silnik (ffsubsync). Ostatni jest trzeci: jeśli film ma w sobie angielskie napisy (tekstowe albo obrazkowe z Blu-ray), polskie są dopasowywane do nich zamiast do dźwięku, a gdy angielskich nie ma, do napisów w innym języku. Dopiero potem aplikacja próbuje kolejnych napisów z baz. Tak samo działa sprawdzanie biblioteki. Niepewnych nie wbudowuje bez pytania: zapisuje najlepsze z nich obok filmu i pisze, czy mogą nie pasować, czy raczej są do innego filmu.
 
 Film jest czytany z dysku raz. Dźwięk następnego filmu w kolejce aplikacja odczytuje, gdy poprzedni jest jeszcze dopasowywany.
 

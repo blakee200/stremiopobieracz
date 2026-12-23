@@ -25,12 +25,8 @@ NAPRAWY, STOP = [], [False]
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
 OBRAZKI = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 DOBRE = ("dobre", "obrazkowe", "dubbing")   # film da się oglądać, więc obce języki są zbędne
+SILNIKI = 3                                 # ile silników brało udział w ocenie
 SZUKAJ = ("brak", "obce", "niepewne", "niepelne")       # potrzebne są nowe napisy
-SLOWA = {"pl": "nie to się jest że na do co jak ale tak czy mnie już tylko jestem żeby", "en": "the you and is it that what this are have not with for your was",
-         "de": "ich nicht das ist und der die sie wir ein haben mit was auf", "es": "que no es una por los para está pero qué las como con",
-         "fr": "je vous est pas que les une dans pour des c'est nous mais", "it": "che non è una per sono cosa mi ho il di come",
-         "cs": "že je to se jsem jak ale není co tak jsi být", "pt": "que não uma você para com está isso mas ele por"}
-SLOWA = {k: set(v.split()) for k, v in SLOWA.items()}
 NAZWY = {"polski": "pl", "polskie": "pl", "polish": "pl", "english": "en", "angielski": "en", "angielskie": "en", "german": "de", "deutsch": "de",
          "french": "fr", "spanish": "es", "italian": "it", "czech": "cs"}
 
@@ -97,21 +93,10 @@ def kod(x):
     return NAZWY.get(x, "" if x in ("und", "mis", "mul", "zxx") else x)
 
 
-def zgadnij(tekst):
-    """Język napisów po najczęstszych słowach. "" = nie wiadomo"""
-    s = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", tekst.lower())
-    wynik = sorted(((sum(x in v for x in s) / max(1, len(s)), k) for k, v in SLOWA.items()), reverse=True)
-    return wynik[0][1] if len(s) > 60 and wynik[0][0] > 0.08 and wynik[0][0] > 1.5 * wynik[1][0] else ""
-
-
 def na_pewno_obcy(tekst, moj):
     """Długi tekst bez zwykłych słów mojego języka, np. węgierski, którego zgadnij() nie zna."""
     s = re.findall(r"[^\W\d_]+", tekst.lower())
-    return moj in SLOWA and len(s) > 300 and sum(x in SLOWA[moj] for x in s) / len(s) < 0.05
-
-
-def tresc(srt):
-    return re.sub(r"(?m)^\s*\d+\s*$|^.*-->.*$|<[^>]*>|\{[^}]*\}", "", srt)
+    return moj in napisy.SLOWA and len(s) > 300 and sum(x in napisy.SLOWA[moj] for x in s) / len(s) < 0.05
 
 
 def napisy_obok(p, folder):
@@ -145,7 +130,7 @@ def zawartosc(p, folder=None):
     """Szybki przegląd jednego pliku: ścieżki, napisy obok i to, czego nie trzeba sprawdzać z dźwiękiem."""
     moj, obok = jezyk(), napisy_obok(p, folder if folder is not None else list(p.parent.iterdir()))
     sek, sciezki = napisy.sciezki(p, lambda: STOP[0])
-    e = {"odcisk": odcisk(p, obok), "jezyk": moj, "minuty": sek / 60, "obok": [], "napisy": [], "ocena": "", "o_ile": 0, "skad": None, "blad": "",
+    e = {"odcisk": odcisk(p, obok), "jezyk": moj, "silniki": SILNIKI, "minuty": sek / 60, "obok": [], "napisy": [], "ocena": "", "o_ile": 0, "skad": None, "blad": "",
          "audio": sorted({kod(j) for _, typ, _, j, *_ in sciezki if typ == "audio"})}
     for nr, typ, format_, j, tytul, wymuszone in sciezki:
         if typ == "subtitle":
@@ -159,7 +144,7 @@ def zawartosc(p, folder=None):
         ile = len(re.findall("-->", srt))
         if ile >= 5:
             podpis = next((k for k in map(kod, czlon.split(".")) if k in biblioteka.JEZYKI), "")
-            e["obok"].append({"plik": q.name, "jezyk": zgadnij(tresc(srt)) or podpis or moj, "pewne": pewne, "ile": ile})
+            e["obok"].append({"plik": q.name, "jezyk": napisy.zgadnij(napisy.tresc(srt)) or podpis or moj, "pewne": pewne, "ile": ile})
     if not kandydaci(e):
         e["ocena"] = bez_kandydatow(e)
     return e
@@ -176,7 +161,7 @@ def wyjmij(wzor, e, n, dokad):
     ktora = [x["nr"] for x in e["napisy"] if x["format"] in napisy.W_DZWIEKU].index(n["nr"])
     ass = n["format"] in ("ass", "ssa")
     out = dokad / f"film{n['nr']}{'.ass' if ass else '.srt'}"
-    napisy.uruchom([napisy.ffmpeg()[0], "-v", "error", "-y", "-i", wzor, "-map", f"0:s:{ktora}", "-c:s", "ass" if ass else "srt", out], limit=napisy.LIMIT_S)
+    napisy.uruchom([napisy.ffmpeg()[0], "-v", "error", "-y", "-copyts", "-i", wzor, "-map", f"0:s:{ktora}", "-c:s", "ass" if ass else "srt", out], limit=napisy.LIMIT_S)
     return out if out.exists() else None
 
 
@@ -192,8 +177,8 @@ def dokladnie(p, e):
         for skad, n in lista:       # ścieżki bywają bez podpisu albo podpisane źle, więc najpierw wszystkie rozpoznajemy
             if skad == "film" and (plik := wyjmij(wzor, e, n, t)):
                 teksty[n["nr"]] = plik, napisy.na_srt(plik.read_bytes())
-                tekst = tresc(teksty[n["nr"]][1])
-                n["jezyk"] = zgadnij(tekst) or n["jezyk"] or ("nierozpoznany" if na_pewno_obcy(tekst, e["jezyk"]) else "")
+                tekst = napisy.tresc(teksty[n["nr"]][1])
+                n["jezyk"] = napisy.zgadnij(tekst) or n["jezyk"] or ("nierozpoznany" if na_pewno_obcy(tekst, e["jezyk"]) else "")
         for nr, (skad, n) in enumerate(lista):
             if skad == "film":
                 plik, srt = teksty.get(n["nr"], (None, ""))
@@ -203,14 +188,14 @@ def dokladnie(p, e):
                 if ile < max(5, 3 * e["minuty"]):       # same szyldy albo wstawki w obcym języku
                     wynik = ("niepelne", 0.0, None)
                 else:
-                    wynik = napisy.sprawdz(wzor, plik, t)
+                    wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"])
             else:
                 zrodlo = p.with_name(n["plik"])
                 ass = zrodlo.suffix.lower() in (".ass", ".ssa")
                 plik = t / f"obok{nr}{'.ass' if ass else '.srt'}"
                 b = zrodlo.read_bytes()
                 plik.write_text(czysty_tekst(b) if ass else napisy.na_srt(b, napisy.obraz(p)[0]), encoding="utf-8")
-                wynik = napisy.sprawdz(wzor, plik, t)
+                wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"])
                 if not n["pewne"] and wynik[0] not in ("dobre", "przesuniete"):
                     continue        # plik o innej nazwie, najwyraźniej do czegoś innego
             if najlepszy is None or kolejnosc[wynik[0]] > kolejnosc[najlepszy[0][0]]:
@@ -353,8 +338,13 @@ def folder_plikow(p, pamiec):
     return pamiec[p.parent]
 
 
+def do_powtorki(e):
+    """Wynik sprzed trzeciego silnika, który może go teraz rozstrzygnąć, bo w filmie są napisy w innym języku."""
+    return e["ocena"] in ("niepewne", "obce") and e.get("silniki", 2) < SILNIKI and any(n["jezyk"] != e["jezyk"] and not n["wymuszone"] for n in e["napisy"])
+
+
 def aktualny(e, p, folder):
-    return bool(e) and e["jezyk"] == jezyk() and json.loads(json.dumps(odcisk(p, napisy_obok(p, folder)))) == e["odcisk"]
+    return bool(e) and e["jezyk"] == jezyk() and not do_powtorki(e) and json.loads(json.dumps(odcisk(p, napisy_obok(p, folder)))) == e["odcisk"]
 
 
 def przeniesiony(p):

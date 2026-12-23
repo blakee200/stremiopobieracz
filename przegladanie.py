@@ -165,10 +165,10 @@ def lista(kind="movie", gatunek="", lata="", ocena=0, kolejnosc="popularne", od=
 
 
 CSS = r"""
-#rs:empty{display:none}#pgf select{height:40px}#pgh{display:flex;flex-direction:column;gap:26px;padding-top:2px}
-.pgr{flex:none;min-height:328px}.pgr header{display:flex;align-items:center;gap:8px;padding:0 4px}.pgr h2{font-size:21px}.pgr .ar{width:36px;height:36px;padding:0;border-radius:50%;display:grid;place-items:center}
+#rs:empty{display:none}#pgf select{height:40px}#pgh,.rows{display:flex;flex-direction:column;gap:26px;padding-top:2px}.pgr{flex:none}#pgh .pgr{min-height:328px}
+.tag{min-height:34px;padding:4px 12px;font-size:14px}.tag i{font-style:normal;color:var(--dim);margin-left:7px}#ltg{gap:8px 22px}#ltg .chips{gap:6px}.pgr header{display:flex;align-items:center;gap:8px;padding:0 4px}.pgr h2{font-size:21px}.pgr .ar{width:36px;height:36px;padding:0;border-radius:50%;display:grid;place-items:center}
 .pgl{display:flex;gap:16px;overflow:auto hidden;padding:10px 4px 6px;scrollbar-width:none}.pgl .tile{flex:none;width:158px}.pgl .tile b,.pgl .tile [lang]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.pgl .tile [lang]{-webkit-line-clamp:1}.pgl>p{min-height:237px}
-@media(max-width:760px){.pgr{min-height:250px}.pgl .tile{width:112px}.pgr .ar{display:none}#pgf select{flex:1 1 130px}}
+@media(max-width:760px){#ltg .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}.tag{flex:none}#pgh .pgr{min-height:250px}.pgl .tile{width:112px}.pgr .ar{display:none}#pgf select{flex:1 1 130px}}
 """
 
 HTML = r"""<div class="row" id="pgf"><button type="button" id="pgb" hidden>Wróć</button><span class="row" id="pgs"><select id="pgg" aria-label="Gatunek"></select><select id="pgy" aria-label="Lata"></select>
@@ -203,11 +203,13 @@ const pgRows=k=>{const g=x=>({kind:k,g:x}),y=x=>({kind:k,y:x});return k==='movie
  :k==='series'?[{kind:k},g('Crime'),g('Drama'),g('Horror'),g('Thriller'),g('Comedy'),g('Sci-Fi'),y('2000-2009'),y('1990-1999'),g('Fantasy'),g('Animation'),g('Documentary')]
  :[{kind:k},g('Action'),g('Horror'),g('Psychological'),g('Romance'),y('2000-2009'),y('1990-1999'),g('Slice of Life'),g('Sci-Fi'),g('Fantasy')]};
 const pgEye=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){pgEye.unobserve(x.target);x.target.pgLoad()}});
-function pgRow(f){const box=el('div',{className:'pgl'},el('p',{className:'dim',textContent:'Wczytuję…'})),name=pgTitle(f),go=d=>box.scrollBy({left:d*box.clientWidth*.85,behavior:'smooth'}),
+// podpisany rzad plakatow ze strzalkami; tak samo wyglada biblioteka
+function rowBox(name,all){const box=el('div',{className:'pgl'}),go=d=>box.scrollBy({left:d*box.clientWidth*.85,behavior:'smooth'}),
   ar=(d,t,p)=>{const b=el('button',{type:'button',className:'ar',title:t,hidden:true,onclick:()=>go(d)});b.setAttribute('aria-label',t+': '+name);b.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${p}"/></svg>`;return b},
-  l=ar(-1,'Wstecz','M10 3L5 8l5 5'),r=ar(1,'Dalej','M6 3l5 5-5 5'),all=el('button',{type:'button',className:'bare sm',textContent:'Zobacz wszystko ›',onclick:()=>location.hash=pgHash(f)}),
-  s=el('section',{className:'pgr'},el('header',{},el('h2',{textContent:name}),el('span',{className:'gap'}),l,r,all),box);all.setAttribute('aria-label','Zobacz wszystko: '+name);s.setAttribute('aria-label',name);
- box.onscroll=()=>{l.hidden=box.scrollLeft<4;r.hidden=box.scrollLeft+box.clientWidth>box.scrollWidth-4};
+  l=ar(-1,'Wstecz','M10 3L5 8l5 5'),r=ar(1,'Dalej','M6 3l5 5-5 5'),a=all?[el('button',{type:'button',className:'bare sm',textContent:'Zobacz wszystko ›',ariaLabel:'Zobacz wszystko: '+name,onclick:all})]:[],
+  s=el('section',{className:'pgr',ariaLabel:name},el('header',{},el('h2',{textContent:name}),el('span',{className:'gap'}),l,r,...a),box);
+ box.onscroll=()=>{l.hidden=box.scrollLeft<4;r.hidden=box.scrollLeft+box.clientWidth>box.scrollWidth-4};s.box=box;return s}
+function pgRow(f){const s=rowBox(pgTitle(f),()=>location.hash=pgHash(f)),box=s.box;box.append(el('p',{className:'dim',textContent:'Wczytuję…'}));
  s.pgLoad=async()=>{try{const t=(await pgApi(f)).items.slice(0,30);if(!t.length)return s.remove();tiles(box,t,f.kind==='anime');box.onscroll()}
   catch(e){box.replaceChildren(el('p',{className:'row'},el('span',{className:'dim',textContent:'Nie udało się wczytać tej listy: '+e.message}),el('button',{type:'button',className:'sm',textContent:'Spróbuj ponownie',onclick:()=>{box.replaceChildren(el('p',{className:'dim',textContent:'Wczytuję…'}));s.pgLoad()}})))}};return s}
 async function pgMore(first){if(pgBusy&&!first)return;const n=first?++pgRun:pgRun,f=pgRead();pgBusy=true;$('pgd').hidden=true;$('pgm').className='dim';$('pgm').textContent=f.y&&first?'Wczytuję wszystkie tytuły z tych lat…':'Wczytuję…';

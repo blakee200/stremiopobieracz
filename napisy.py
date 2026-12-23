@@ -47,6 +47,7 @@ from pathlib import Path
 
 import formaty
 import miernik
+import obrazki
 import tlumacz
 
 MAC = sys.platform == "darwin"
@@ -1679,6 +1680,43 @@ def angielskie_z_filmu(p, tmp):
     return b""
 
 
+def angielskie_z_obrazkow(p, k):
+    """Angielskie napisy z Blu-ray są w pliku jako obrazki. Są zgrane z obrazem, a tekst odczytuje z nich Gemini. -> SRT albo b\"\""""
+    sek, wszystkie = sciezki(p)
+    lista = [x for x in wszystkie if x[1] == "subtitle"]
+    pasuja = [x for x in lista if x[2] == "hdmv_pgs_subtitle" and not x[5] and moj_jezyk(x[3], "", "en")
+              and not re.search(r"(?i)\bsigns?\b|\bsongs?\b|comment|komentarz", x[4])]
+    if not pasuja:
+        return b""
+    wzor = dzwiek(p)
+    WOLNY_DYSK.set()
+
+    def przerwij():
+        if przerwano():
+            raise Przerwane
+    for x in sorted(pasuja, key=lambda x: bool(re.search(r"(?i)\b(sdh|cc|dub\w*|closed)\b", x[4]))):
+        ktora = [y[0] for y in lista if y[2] in W_DZWIEKU].index(x[0])
+        with tempfile.TemporaryDirectory() as t:
+            sup = Path(t) / "film.sup"
+            uruchom([ffmpeg()[0], "-v", "error", "-y", "-copyts", "-i", wzor, "-map", f"0:s:{ktora}", "-c", "copy", sup], limit=LIMIT_S)
+            klatki = obrazki.z_pgs(sup.read_bytes(), przerwij) if sup.exists() else []
+        if len(klatki) < max(5, 3 * sek / 60):
+            continue
+        mow("  odczytuję angielskie napisy z obrazków...")
+        krok = [0]
+
+        def ruch(ile, z_ilu):
+            if (nowy := min(99, 100 * ile // z_ilu) // 5) > krok[0]:
+                krok[0] = nowy
+                sprawdzone()
+                mow(f"  odczytuję angielskie napisy z obrazków, gotowe {5 * nowy}%")
+        with mierz("tlumaczenie"):
+            srt = tlumacz.przepisz(klatki, k["gemini"], przerwij, ruch)
+        if zgadnij(tresc(srt)) == "en":
+            return srt.encode()
+    return b""
+
+
 def angielskie_z_baz(p, i, bazy, tmp):
     """Gdy film nie ma angielskich napisów: z baz, ale tylko pewnie dopasowane do dźwięku. -> zawartość pliku albo b\"\""""
     for nr, baza in enumerate(b for b in bazy if (b.jezyki is None or "en" in b.jezyki) and b.dotyczy(i)):
@@ -1705,7 +1743,7 @@ def angielskie_z_baz(p, i, bazy, tmp):
 def z_angielskiego(p, i, k, bazy, tmp, odrzucone):
     """Ostatnia deska ratunku dla anime. odrzucone: polskie napisy pod inną wersję odcinka [(baza, plik)], ich tekst jest wzorem.
     -> polski SRT albo "", gdy nie ma z czego tłumaczyć. k["tlumaczenie"]: skąd są te napisy"""
-    angielskie = angielskie_z_filmu(p, tmp) or angielskie_z_baz(p, i, bazy, tmp)
+    angielskie = angielskie_z_filmu(p, tmp) or angielskie_z_obrazkow(p, k) or angielskie_z_baz(p, i, bazy, tmp)
     if not angielskie:
         return ""
     wzor, skad = b"", ""

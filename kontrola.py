@@ -1,0 +1,597 @@
+"""Sprawdzanie napisów w całej bibliotece: czy są, czy siedzą w pliku i czy pasują do dźwięku. Naprawa na życzenie.
+
+Najpierw szybki przegląd (same nagłówki plików), potem dokładny: dźwięk każdego filmu porównany z napisami.
+Wyniki są zapamiętane, więc następnym razem sprawdzane są tylko nowe i zmienione pliki.
+Obraz i dźwięk nigdy nie są zmieniane, a film jest podmieniany dopiero po sprawdzeniu gotowej kopii."""
+import contextlib
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import biblioteka
+import napisy
+
+LOCK = threading.RLock()
+DANE = {"pliki": {}, "w_toku": False}       # ścieżka -> wynik; w_toku: sprawdzanie przerwane zamknięciem aplikacji
+STAN = {"plik": None, "trwa": "", "nr": 0, "ile": 0, "sciezka": "", "blad": "", "wersja": 1, "praca": None, "czas": 0.0, "zrobione": 0}
+NAPRAWY, STOP = [], [False]
+OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
+OBRAZKI = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
+DOBRE = ("dobre", "obrazkowe", "dubbing")   # film da się oglądać, więc obce języki są zbędne
+SZUKAJ = ("brak", "obce", "niepewne", "niepelne")       # potrzebne są nowe napisy
+SLOWA = {"pl": "nie to się jest że na do co jak ale tak czy mnie już tylko jestem żeby", "en": "the you and is it that what this are have not with for your was",
+         "de": "ich nicht das ist und der die sie wir ein haben mit was auf", "es": "que no es una por los para está pero qué las como con",
+         "fr": "je vous est pas que les une dans pour des c'est nous mais", "it": "che non è una per sono cosa mi ho il di come",
+         "cs": "že je to se jsem jak ale není co tak jsi být", "pt": "que não uma você para com está isso mas ele por"}
+SLOWA = {k: set(v.split()) for k, v in SLOWA.items()}
+NAZWY = {"polski": "pl", "polskie": "pl", "polish": "pl", "english": "en", "angielski": "en", "angielskie": "en", "german": "de", "deutsch": "de",
+         "french": "fr", "spanish": "es", "italian": "it", "czech": "cs"}
+
+# podstawia aplikacja
+jezyk = lambda: "pl"
+zrodla = lambda: []
+zmieniono = lambda stara, nowa: None                # plik ma nową zawartość albo nazwę
+zajety = lambda sciezka: False                      # czy plik jest właśnie pobierany albo przerabiany
+po_pracy = lambda: None                             # biblioteka powinna odczytać pliki na nowo
+
+
+@contextlib.contextmanager
+def kolej(praca):
+    """Aplikacja wpuszcza tu na zmianę z napisami nowych pobrań. Oddaje False, gdy anulowano."""
+    yield True
+
+
+class Blad(Exception):
+    """Błąd z komunikatem dla użytkownika."""
+
+
+# ---------- zapamiętane wyniki ----------
+def otworz(plik):
+    with LOCK:
+        STAN["plik"] = Path(plik)
+        DANE.update(pliki={}, w_toku=False)
+        try:
+            d = json.loads(STAN["plik"].read_text("utf-8"))
+            if isinstance(d.get("pliki"), dict):
+                DANE.update(pliki=d["pliki"], w_toku=bool(d.get("w_toku")))
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+def zapisz(teraz=True):
+    with LOCK:
+        STAN["wersja"] += 1
+        if not teraz and time.monotonic() - STAN["czas"] < 5:
+            return
+        STAN["czas"] = time.monotonic()
+        STAN["plik"].parent.mkdir(parents=True, exist_ok=True)
+        tmp = STAN["plik"].with_suffix(".tmp")
+        tmp.write_text(json.dumps(DANE, ensure_ascii=False), "utf-8")
+        os.replace(tmp, STAN["plik"])
+
+
+def poprawione(sciezka, rozszerzenie):
+    """Tu czekają napisy już przesunięte na miejsce, żeby naprawa nie liczyła wszystkiego drugi raz."""
+    f = STAN["plik"].with_name("napisy_poprawione")
+    f.mkdir(parents=True, exist_ok=True)
+    return f / (hashlib.sha1(str(sciezka).encode()).hexdigest()[:20] + rozszerzenie)
+
+
+def wyrzuc_poprawione(e):
+    if e and e.get("poprawione"):
+        with contextlib.suppress(OSError):
+            Path(e["poprawione"]).unlink(missing_ok=True)
+
+
+# ---------- co jest w pliku i obok niego ----------
+def kod(x):
+    x = re.split(r"[-_]", x.lower())[0]
+    x = biblioteka.KODY.get(x, x)
+    return NAZWY.get(x, "" if x in ("und", "mis", "mul", "zxx") else x)
+
+
+def zgadnij(tekst):
+    """Język napisów po najczęstszych słowach. "" = nie wiadomo"""
+    s = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", tekst.lower())
+    wynik = sorted(((sum(x in v for x in s) / max(1, len(s)), k) for k, v in SLOWA.items()), reverse=True)
+    return wynik[0][1] if len(s) > 60 and wynik[0][0] > 0.08 and wynik[0][0] > 1.5 * wynik[1][0] else ""
+
+
+def na_pewno_obcy(tekst, moj):
+    """Długi tekst bez zwykłych słów mojego języka, np. węgierski, którego zgadnij() nie zna."""
+    s = re.findall(r"[^\W\d_]+", tekst.lower())
+    return moj in SLOWA and len(s) > 300 and sum(x in SLOWA[moj] for x in s) / len(s) < 0.05
+
+
+def tresc(srt):
+    return re.sub(r"(?m)^\s*\d+\s*$|^.*-->.*$|<[^>]*>|\{[^}]*\}", "", srt)
+
+
+def napisy_obok(p, folder):
+    """Pliki z napisami do tego filmu. folder: lista plików z tego samego folderu.
+    -> [(plik, człon nazwy z językiem, czy nazwa zgadza się z filmem)]"""
+    filmy = [x for x in folder if x.suffix.lower() in napisy.WIDEO]
+    wynik, i = [], napisy.rozpoznaj(p)
+    for q in folder:
+        if q.suffix.lower() not in OBOK or q.suffix.lower() == ".sub" and q.with_suffix(".idx") in folder:
+            continue
+        moj = max((v for v in filmy if q.name.startswith(v.stem + ".")), key=lambda v: len(v.stem), default=None)
+        if moj:
+            if moj.stem == p.stem:
+                wynik.append((q, q.name[len(p.stem):-len(q.suffix)].strip(".").lower(), True))
+        elif q.suffix.lower() != ".txt":
+            # stare napisy często mają inną nazwę niż film; dopasowanie i tak sprawdzi dźwięk
+            j = napisy.rozpoznaj(q)
+            ten_odcinek = i["typ"] == j["typ"] == "episode" and (i["sezon"], i["odcinek"]) == (j["sezon"], j["odcinek"]) \
+                and sum((r["sezon"], r["odcinek"]) == (i["sezon"], i["odcinek"]) for r in map(napisy.rozpoznaj, filmy)) == 1
+            if ten_odcinek or len(filmy) == 1 and i["typ"] == "movie":
+                wynik.append((q, "", False))
+    return [x for x in wynik if not re.search(r"forced|wymuszone", x[1])]
+
+
+def odcisk(p, obok):
+    st = p.stat()
+    return [st.st_size, st.st_mtime, sorted([q.name, q.stat().st_size, q.stat().st_mtime] for q, *_ in obok)]
+
+
+def zawartosc(p, folder=None):
+    """Szybki przegląd jednego pliku: ścieżki, napisy obok i to, czego nie trzeba sprawdzać z dźwiękiem."""
+    moj, obok = jezyk(), napisy_obok(p, folder if folder is not None else list(p.parent.iterdir()))
+    sek, sciezki = napisy.sciezki(p, lambda: STOP[0])
+    e = {"odcisk": odcisk(p, obok), "jezyk": moj, "minuty": sek / 60, "obok": [], "napisy": [], "ocena": "", "o_ile": 0, "skad": None, "blad": "",
+         "audio": sorted({kod(j) for _, typ, _, j, *_ in sciezki if typ == "audio"})}
+    for nr, typ, format_, j, tytul, wymuszone in sciezki:
+        if typ == "subtitle":
+            j = kod(j) or next((NAZWY[s] for s in re.findall(r"\w+", tytul.lower()) if s in NAZWY), "")
+            e["napisy"].append({"nr": nr, "format": format_, "jezyk": j, "wymuszone": wymuszone})
+    for q, czlon, pewne in obok:
+        try:
+            srt = napisy.na_srt(q.read_bytes()) if q.stat().st_size < 10_000_000 else ""
+        except (OSError, ValueError, IndexError):
+            continue
+        ile = len(re.findall("-->", srt))
+        if ile >= 5:
+            podpis = next((k for k in map(kod, czlon.split(".")) if k in biblioteka.JEZYKI), "")
+            e["obok"].append({"plik": q.name, "jezyk": zgadnij(tresc(srt)) or podpis or moj, "pewne": pewne, "ile": ile})
+    if not kandydaci(e):
+        e["ocena"] = bez_kandydatow(e)
+    return e
+
+
+def kandydaci(e):
+    """Napisy, które mogą być tymi właściwymi: najpierw z filmu, potem z plików obok."""
+    return ([("film", n) for n in e["napisy"] if n["format"] in napisy.TEKSTOWE and not n["wymuszone"] and n["jezyk"] in (e["jezyk"], "")]
+            + [("obok", o) for o in sorted(e["obok"], key=lambda o: not o["pewne"]) if o["jezyk"] == e["jezyk"]])
+
+
+def wyjmij(wzor, e, n, dokad):
+    """Jedna ścieżka napisów z małego pliku z dźwiękiem."""
+    ktora = [x["nr"] for x in e["napisy"] if x["format"] in napisy.W_DZWIEKU].index(n["nr"])
+    ass = n["format"] in ("ass", "ssa")
+    out = dokad / f"film{n['nr']}{'.ass' if ass else '.srt'}"
+    napisy.uruchom([napisy.ffmpeg()[0], "-v", "error", "-y", "-i", wzor, "-map", f"0:s:{ktora}", "-c:s", "ass" if ass else "srt", out], limit=napisy.LIMIT_S)
+    return out if out.exists() else None
+
+
+def dokladnie(p, e):
+    """Porównuje napisy z dźwiękiem i zapisuje w e najlepszy wynik."""
+    wzor, najlepszy = napisy.dzwiek(p), None
+    napisy.WOLNY_DYSK.set()
+    napisy.mow("sprawdzam, czy napisy pasują do dźwięku...")
+    kolejnosc = {"dobre": 4, "przesuniete": 3, "niepewne": 2, "obce": 1, "niepelne": 0}
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        lista, teksty = kandydaci(e), {}
+        for skad, n in lista:       # ścieżki bywają bez podpisu albo podpisane źle, więc najpierw wszystkie rozpoznajemy
+            if skad == "film" and (plik := wyjmij(wzor, e, n, t)):
+                teksty[n["nr"]] = plik, napisy.na_srt(plik.read_bytes())
+                tekst = tresc(teksty[n["nr"]][1])
+                n["jezyk"] = zgadnij(tekst) or n["jezyk"] or ("nierozpoznany" if na_pewno_obcy(tekst, e["jezyk"]) else "")
+        for nr, (skad, n) in enumerate(lista):
+            if skad == "film":
+                plik, srt = teksty.get(n["nr"], (None, ""))
+                if n["jezyk"] not in (e["jezyk"], "") or not srt:
+                    continue
+                ile = srt.count("-->")
+                if ile < max(5, 3 * e["minuty"]):       # same szyldy albo wstawki w obcym języku
+                    wynik = ("niepelne", 0.0, None)
+                else:
+                    wynik = napisy.sprawdz(wzor, plik, t)
+            else:
+                zrodlo = p.with_name(n["plik"])
+                ass = zrodlo.suffix.lower() in (".ass", ".ssa")
+                plik = t / f"obok{nr}{'.ass' if ass else '.srt'}"
+                b = zrodlo.read_bytes()
+                plik.write_text(czysty_tekst(b) if ass else napisy.na_srt(b, napisy.obraz(p)[0]), encoding="utf-8")
+                wynik = napisy.sprawdz(wzor, plik, t)
+                if not n["pewne"] and wynik[0] not in ("dobre", "przesuniete"):
+                    continue        # plik o innej nazwie, najwyraźniej do czegoś innego
+            if najlepszy is None or kolejnosc[wynik[0]] > kolejnosc[najlepszy[0][0]]:
+                najlepszy = wynik, skad, n
+            if wynik[0] == "dobre":
+                break
+        if not najlepszy:
+            e.update(ocena=bez_kandydatow(e), o_ile=0, skad=None)
+            return
+        (ocena, o_ile, popr), skad, n = najlepszy
+        e.update(ocena=ocena, o_ile=round(o_ile, 1) if abs(o_ile) < 900 else 0, skad=[skad, n["nr"] if skad == "film" else n["plik"]])
+        if popr:
+            cel = poprawione(p, popr.suffix)
+            shutil.copyfile(popr, cel)
+            e["poprawione"] = str(cel)
+
+
+def bez_kandydatow(e):
+    wlasne = [n for n in e["napisy"] if n["jezyk"] == e["jezyk"] and n["format"] in OBRAZKI and not n["wymuszone"]]
+    return "obrazkowe" if wlasne else "dubbing" if e["jezyk"] in e["audio"] else "brak"
+
+
+def czysty_tekst(b):
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        b = b.decode("utf-16", "replace").encode("utf-8")
+    return napisy.na_tekst(b)
+
+
+# ---------- wnioski ----------
+def zbedne(e):
+    """Ścieżki napisów w innych językach. Nieznany język nie jest zbędny."""
+    return [n for n in e["napisy"] if n["jezyk"] not in (e["jezyk"], "")]
+
+
+def osobne(e):
+    """Pliki obok filmu, które znikną, gdy napisy będą w środku."""
+    uzyty = e["skad"][1] if e["skad"] and e["skad"][0] == "obok" else ""
+    return [o["plik"] for o in e["obok"] if o["jezyk"] == e["jezyk"] and (o["pewne"] or o["plik"] == uzyty)]
+
+
+def problemy(e):
+    if e["blad"]:
+        return ["blad"]
+    w = [e["ocena"]] if e["ocena"] and e["ocena"] not in DOBRE else []
+    if osobne(e):
+        w.append("osobno")
+    if e["ocena"] in DOBRE and zbedne(e):
+        w.append("zbedne")
+    return w
+
+
+# ---------- naprawa ----------
+def napraw(p, e):
+    """Jeden film. Zmienia tylko napisy; obraz i dźwięk są kopiowane 1:1. -> (nowa ścieżka, uwaga)"""
+    swiezy = odcisk(p, napisy_obok(p, list(p.parent.iterdir())))
+    if json.loads(json.dumps(swiezy)) != json.loads(json.dumps(e["odcisk"])):
+        raise Blad("ten plik zmienił się od sprawdzenia, sprawdź bibliotekę jeszcze raz")
+    with tempfile.TemporaryDirectory() as t:
+        t, nowe = Path(t), None
+        if e["ocena"] in SZUKAJ:
+            nowe = szukaj(p, t)
+        elif e["ocena"] == "przesuniete":
+            nowe = Path(e.get("poprawione") or "")
+            if not nowe.is_file():
+                raise Blad("brakuje przygotowanych napisów, sprawdź bibliotekę jeszcze raz")
+        elif e["skad"] and e["skad"][0] == "obok":
+            b, ass = p.with_name(e["skad"][1]).read_bytes(), Path(e["skad"][1]).suffix.lower() in (".ass", ".ssa")
+            nowe = t / ("napisy.ass" if ass else "napisy.srt")
+            nowe.write_text(czysty_tekst(b) if ass else napisy.na_srt(b, napisy.obraz(p)[0]), encoding="utf-8")
+        # zostają: napisy w moim języku (przy nowych tylko wymuszone i obrazkowe) i te, których języka nie znamy
+        glowne = e["skad"][1] if e["skad"] and e["skad"][0] == "film" else None
+        zostaw = [n for n in e["napisy"] if n["jezyk"] in (e["jezyk"], "") and not
+                  (nowe and (n["nr"] == glowne or n["jezyk"] == e["jezyk"] and n["format"] in napisy.TEKSTOWE and not n["wymuszone"]))]
+        zostaw.sort(key=lambda n: (n["nr"] != glowne, n["wymuszone"], n["nr"]))
+        niepotrzebne, out = osobne(e), p
+        if nowe or len(zostaw) != len(e["napisy"]):
+            out, n = p.with_suffix(".mkv"), 2
+            while out != p and out.exists():
+                out, n = p.with_name(f"{p.stem} - wersja {n}.mkv"), n + 1
+            napisy.wbuduj(p, nowe, out, e["jezyk"], [(x["nr"], x["format"]) for x in zostaw])
+    uwagi = []
+    if out != p:
+        with biblioteka.SKAN:
+            try:
+                biblioteka.do_kosza(p)
+            except OSError:
+                out.unlink()
+                raise Blad("film jest otwarty w innym programie, zamknij go i spróbuj ponownie")
+            zmieniono(str(p), str(out))
+    elif nowe or len(zostaw) != len(e["napisy"]):
+        zmieniono(str(p), str(p))
+    for n in niepotrzebne:
+        try:
+            if p.with_name(n).exists():
+                biblioteka.do_kosza(p.with_name(n))
+        except OSError:
+            uwagi.append(f"nie udało się usunąć {n}")
+    return out, "; ".join(uwagi)
+
+
+def szukaj(p, t):
+    """Nowe napisy z baz, dopasowane do dźwięku. Pliki obok filmu zostają takie, jakie były."""
+    bazy = zrodla()
+    if not bazy:
+        raise Blad("żadne źródło napisów nie jest gotowe, uzupełnij je w Ustawieniach")
+    with biblioteka.LOCK:
+        w = biblioteka.DANE["pliki"].get(str(p))
+        if not w:
+            raise Blad("tego pliku nie ma już w bibliotece")
+        vid, serial = biblioteka.numer(w), w["kind"] == "series"
+        o = biblioteka.DANE["opisy"].get(vid) or {}
+        sezon, odcinek = biblioteka.miejsce(w)
+        tytul, rok = o.get("name") or w["title"], re.match(r"\d{4}", o.get("year") or w["year"] or "")
+    co = {"typ": "episode" if serial else "movie", "tytul": tytul, "rok": int(rok[0]) if rok else None, "sezon": sezon, "odcinek": odcinek,
+          "imdb": vid, "wydanie": p.stem}
+    if o.get("genres"):
+        co["gatunki"] = o["genres"]
+    cel, k = napisy.cel(p, jezyk()), {"jezyk": jezyk()}
+    zapas = cel.read_bytes() if cel.exists() else None
+    czas = (cel.stat().st_atime, cel.stat().st_mtime) if zapas is not None else None
+    try:
+        wynik = napisy.obsluz(p, k, bazy, nadpisz=True, opis_pliku=co, wbudowane=False)
+        if wynik == "ok":
+            shutil.copyfile(cel, t / "nowe.srt")
+            return t / "nowe.srt"
+    finally:
+        if zapas is not None:
+            cel.write_bytes(zapas)
+            os.utime(cel, czas)
+        else:
+            cel.unlink(missing_ok=True)
+    raise Blad("nie ma pewnych napisów w Twoich źródłach" if wynik == "niepewne" else "nie znalazłem napisów w Twoich źródłach")
+
+
+# ---------- praca w tle ----------
+def folder_plikow(p, pamiec):
+    if p.parent not in pamiec:
+        pamiec[p.parent] = [x for x in p.parent.iterdir() if x.suffix.lower() in OBOK | napisy.WIDEO | {".idx"}]
+    return pamiec[p.parent]
+
+
+def aktualny(e, p, folder):
+    return bool(e) and e["jezyk"] == jezyk() and json.loads(json.dumps(odcisk(p, napisy_obok(p, folder)))) == e["odcisk"]
+
+
+def przeniesiony(p):
+    """Wynik pliku, który ktoś przeniósł do innego folderu: rozmiar i data zostają te same."""
+    st = p.stat()
+    for s, e in DANE["pliki"].items():
+        if e["odcisk"][:2] == [st.st_size, st.st_mtime] and not os.path.exists(s):
+            return s
+    return None
+
+
+def szybki_przeglad():
+    """-> pliki do porównania z dźwiękiem"""
+    with biblioteka.LOCK:
+        spis = sorted(biblioteka.DANE["pliki"].items(), key=lambda x: (napisy.norm(x[1]["title"]), x[1]["season"] or 0, x[1]["episode"] or 0))
+    pamiec, dalej = {}, []
+    STAN.update(ile=len(spis), nr=0)
+    for nr, (s, _) in enumerate(spis, 1):
+        if STOP[0]:
+            raise napisy.Przerwane
+        p = Path(s)
+        STAN.update(nr=nr, sciezka=s)
+        if not p.is_file() or zajety(s):
+            continue        # odłączony dysk albo plik w trakcie pobierania
+        try:
+            with LOCK:
+                stary = s if s in DANE["pliki"] else przeniesiony(p)
+                e = DANE["pliki"].pop(stary) if stary else None
+                if e:
+                    DANE["pliki"][s] = e
+            if not aktualny(e, p, folder_plikow(p, pamiec)) or e["blad"]:
+                wyrzuc_poprawione(e)
+                e = zawartosc(p, folder_plikow(p, pamiec))
+            with LOCK:
+                DANE["pliki"][s] = e
+            if not e["ocena"]:
+                dalej.append(s)
+        except (OSError, ValueError, napisy.BladApi) as x:
+            st = p.stat() if p.exists() else None
+            with LOCK:
+                DANE["pliki"][s] = pusty([st.st_size, st.st_mtime, []] if st else [0, 0, []], str(x))
+        zapisz(False)
+    with LOCK:
+        for s in set(DANE["pliki"]) - {s for s, _ in spis}:       # usunięte z biblioteki
+            wyrzuc_poprawione(DANE["pliki"].pop(s))
+    zapisz()
+    return dalej
+
+
+def pusty(slad, blad):
+    return {"odcisk": slad, "jezyk": jezyk(), "minuty": 0, "obok": [], "napisy": [], "ocena": "", "o_ile": 0, "skad": None, "blad": blad, "audio": []}
+
+
+def nowa_praca():
+    p = {"status": "przegląd", "cancel": STOP[0], "step": "", "check": "", "plan": [], "at": 0, "p_done": 0, "p_total": 0, "speed": 0, "since": time.time(), "path": ""}
+    STAN["praca"] = p
+    return p
+
+
+def sprawdz_jeden(s, nastepny):
+    praca, p = nowa_praca(), Path(s)
+    praca["path"] = s
+    with kolej(praca) as moge:
+        if not moge:
+            raise napisy.Przerwane
+        with LOCK:
+            e = DANE["pliki"].get(s)
+        if not e or not p.is_file():
+            return
+        if nastepny:
+            threading.Thread(target=napisy.z_wyprzedzeniem, args=(Path(nastepny), jezyk(), lambda: STOP[0], True), daemon=True).start()
+        napisy.WOLNY_DYSK.clear()
+        try:
+            dokladnie(p, e)
+        except (napisy.BladApi, OSError, ValueError) as x:
+            e["blad"] = str(x)
+        finally:
+            napisy.WOLNY_DYSK.set()
+            napisy.posprzataj(p)
+        zapisz(False)
+
+
+def napraw_jeden(s):
+    praca, p = nowa_praca(), Path(s)
+    praca["path"] = s
+    with LOCK:
+        e = DANE["pliki"].get(s)
+    if not e:
+        return
+    with kolej(praca) as moge:
+        if not moge:
+            raise napisy.Przerwane
+        try:
+            if zajety(s):
+                raise Blad("ten plik jest jeszcze w pobieraniu")
+            if not p.is_file():
+                raise Blad("nie widzę tego pliku, może dysk jest odłączony")
+            out, uwaga = napraw(p, e)
+            nowy = zawartosc(out)
+            if nowy["ocena"] == "":         # napisy właśnie przeszły sprawdzenie, nie trzeba drugiego
+                nowy.update(ocena="dobre", skad=["film", kandydaci(nowy)[0][1]["nr"]] if kandydaci(nowy)[0][0] == "film" else ["obok", kandydaci(nowy)[0][1]["plik"]])
+            nowy.update(naprawione=time.time(), nieudane=uwaga)
+            wyrzuc_poprawione(e)
+            with LOCK:
+                DANE["pliki"].pop(s, None)
+                DANE["pliki"][str(out)] = nowy
+        except napisy.Limit:
+            e["nieudane"] = "dzienny limit pobrań w bazie napisów wyczerpany, spróbuj jutro"
+        except (Blad, napisy.BladApi, OSError, ValueError) as x:
+            e["nieudane"] = "plik jest otwarty w innym programie" if isinstance(x, PermissionError) else str(x)
+        zapisz()
+
+
+def pracuj():
+    """Jeden wątek na wszystko. Naprawa ma pierwszeństwo przed dalszym sprawdzaniem."""
+    koniec = False
+    try:
+        dalej, przejrzane = [], not DANE["w_toku"]
+        while True:
+            with LOCK:
+                s = NAPRAWY.pop(0) if NAPRAWY else None
+                if not s and przejrzane and not dalej:
+                    STAN.update(trwa="", sciezka="", praca=None)
+                    DANE["w_toku"], koniec = False, True
+                    break
+                STAN["wersja"] += 1
+                STAN["trwa"] = "naprawa" if s else "sprawdzanie" if przejrzane else "przeglad"
+            if STOP[0]:
+                raise napisy.Przerwane
+            if s:
+                STAN["sciezka"] = s
+                napraw_jeden(s)
+                STAN["zrobione"] += 1
+            elif not przejrzane:
+                nowa_praca()
+                with kolej(STAN["praca"]) as moge:
+                    if not moge:
+                        raise napisy.Przerwane
+                    napisy.przygotuj_silnik()       # razem z nim jest ffmpeg
+                    napisy.ffmpeg()
+                dalej, przejrzane = szybki_przeglad(), True
+                STAN.update(nr=0, ile=len(dalej))
+            else:
+                s = dalej.pop(0)
+                STAN.update(nr=STAN["nr"] + 1, sciezka=s)
+                sprawdz_jeden(s, dalej[0] if dalej else None)
+    except napisy.Przerwane:
+        pass
+    except Exception as e:
+        STAN["blad"] = f"Sprawdzanie się przerwało: {e or type(e).__name__}"
+        print("Kontrola napisów:", type(e).__name__, e)
+    finally:
+        with LOCK:
+            if not koniec:
+                NAPRAWY.clear()
+                DANE["w_toku"] = False
+                STAN.update(trwa="", sciezka="", praca=None)
+        zapisz()
+        if STOP[0]:
+            napisy.posprzataj()
+        po_pracy()
+
+
+def uruchom():
+    with LOCK:
+        if STAN["trwa"]:
+            return
+        STOP[0] = False
+        STAN.update(trwa="zaczynam", blad="", nr=0, ile=0, zrobione=0)
+    threading.Thread(target=pracuj, daemon=True).start()
+
+
+def rozkaz(co, sciezki=()):
+    with LOCK:
+        if co == "sprawdz":
+            if STAN["trwa"]:
+                raise Blad("Poczekaj, aż skończy się to, co trwa.")
+            DANE["w_toku"] = True
+            zapisz()
+            uruchom()
+        elif co == "stop":
+            STOP[0] = True
+            NAPRAWY.clear()
+            if STAN["praca"]:
+                STAN["praca"]["cancel"] = True
+        elif co == "napraw":
+            if STOP[0] and STAN["trwa"]:
+                raise Blad("Poczekaj chwilę, kończę poprzednią pracę.")
+            for s in sciezki:
+                e = DANE["pliki"].get(s)
+                if e and s not in NAPRAWY and problemy(e) and not e["blad"]:
+                    e["nieudane"] = ""
+                    NAPRAWY.append(s)
+            STAN["wersja"] += 1
+            if NAPRAWY:
+                uruchom()
+        elif co == "dobre":         # użytkownik obejrzał i napisy pasują
+            for s in sciezki:
+                e = DANE["pliki"].get(s)
+                if e and e["ocena"] in ("przesuniete", "niepewne", "obce", "niepelne"):
+                    wyrzuc_poprawione(e)
+                    e.pop("poprawione", None)
+                    e.update(ocena="dobre", o_ile=0, nieudane="")
+            zapisz()
+
+
+def naprawia():
+    return bool(NAPRAWY) or STAN["trwa"] == "naprawa"
+
+
+def wznow():
+    """Po ponownym uruchomieniu aplikacji kończy sprawdzanie, które ktoś zaczął."""
+    if DANE["w_toku"]:
+        uruchom()
+
+
+def spis(wersja=0):
+    """Dane dla strony. Lista tylko wtedy, gdy zmieniła się od podanej wersji."""
+    with LOCK, biblioteka.LOCK:
+        praca = STAN["praca"] or {}
+        out = {"version": STAN["wersja"], "state": STAN["trwa"], "n": STAN["nr"], "of": STAN["ile"], "error": STAN["blad"], "todo": len(NAPRAWY), "done": STAN["zrobione"],
+               "file": Path(STAN["sciezka"]).name, "step": praca.get("step", ""), "p_done": praca.get("p_done", 0), "p_total": praca.get("p_total", 0), "stopping": bool(STAN["trwa"]) and STOP[0]}
+        if wersja == STAN["wersja"]:
+            return out
+        items, dobre, czeka, czekaja = [], 0, 0, set(NAPRAWY) | ({STAN["sciezka"]} if STAN["trwa"] == "naprawa" else set())
+        for klucz, pliki in biblioteka.grupy().items():
+            o = biblioteka.DANE["opisy"].get(biblioteka.numer(pliki[0][1])) or {}
+            for s, w in pliki:
+                e = DANE["pliki"].get(s)
+                if not e:
+                    czeka += 1
+                    continue
+                kto, sezon_odc = problemy(e), biblioteka.miejsce(w)
+                if not kto:
+                    dobre, czeka = dobre + bool(e["ocena"]), czeka + (not e["ocena"])
+                    continue
+                items.append({"path": s, "key": klucz, "name": o.get("name") or w["title"], "season": sezon_odc[0], "episode": sezon_odc[1], "poster": o.get("poster", ""),
+                              "kinds": kto, "shift": e["o_ile"], "langs": sorted({biblioteka.JEZYKI.get(n["jezyk"], n["jezyk"]) for n in zbedne(e)}), "extra": len(zbedne(e)),
+                              "side": osobne(e), "failed": e.get("nieudane", ""), "error": e["blad"], "mkv": s.lower().endswith(".mkv"), "waiting": s in czekaja,
+                              "checked": bool(e["ocena"])})
+        items.sort(key=lambda x: (napisy.norm(x["name"]), x["season"] or 0, x["episode"] or 0))
+        return {**out, "items": items, "good": dobre, "unchecked": czeka, "fixed": sum(bool(e.get("naprawione")) for e in DANE["pliki"].values()), "ever": bool(DANE["pliki"])}

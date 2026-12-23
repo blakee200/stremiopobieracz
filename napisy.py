@@ -41,7 +41,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import miernik
 
 MAC = sys.platform == "darwin"
 if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
@@ -56,6 +59,8 @@ AGENT = "NapisyAutomat v1.0"
 WIDEO = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".webm", ".wmv"}
 MAKS_PROB = 3            # ile różnych napisów wypróbować z jednej bazy
 ZGODA = 0.7              # taka część filmu musi potwierdzać wynik; przy wyciętych scenach mniej znaczy, że pasuje tylko kawałek
+PEWNE = 7.0              # od takiego wyniku wspólnego miernika napisy na pewno pasują; obce mają do 5, dobre od 7,5
+PEWNA_CZESC = 0.8        # i taka część filmu musi to potwierdzać
 ZGODNOSC_S = 0.5         # o tyle sekund mogą się różnić oba silniki
 BEZ_ZMIAN_S = 0.3        # napisy pod ten plik zostawiamy bez zmian, gdy silnik przesunąłby je o mniej
 MOWA = SILNIK.parent / "mowa"       # dźwięk z filmu na czas pracy i zapamiętane miejsca mowy
@@ -991,12 +996,21 @@ def lapse():
     return _LAPSE
 
 
+def pamiec_mowy(wzor):
+    """Tu LAPSE zapisuje miejsca mowy znalezione w tym filmie. Osobny folder, bo nazwy plików w nim wymyśla sam."""
+    return MOWA / wzor.stem if wzor.parent == MOWA else MOWA
+
+
+def silnikiem(wzor, *reszta, **opcje):
+    """Uruchamia LAPSE."""
+    prog, srod, _ = lapse()
+    return uruchom([prog, wzor, *reszta], limit=LIMIT_S, srod={**srod, "LAPSE_CACHE": str(pamiec_mowy(wzor))}, **opcje)
+
+
 def lapsem(wzor, wej, wyj, *tryb):
     """wzor: film, sam dźwięk albo inne napisy. -> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność, jaka część filmu to potwierdza)"""
     with mierz("dopasowanie"):
-        prog, srod, _ = lapse()
-        r = od_nowa(lambda: uruchom([prog, wzor, wej, *tryb, "--output", wyj, "--no-backup", "--no-embedded", "--encoding", "utf8", "--json"],
-                                    limit=LIMIT_S, srod=srod))
+        r = od_nowa(lambda: silnikiem(wzor, wej, *tryb, "--output", wyj, "--no-backup", "--no-embedded", "--encoding", "utf8", "--json"))
     for l in reversed(r.stdout.splitlines()):
         if l.startswith("{"):
             o = json.loads(l)
@@ -1007,12 +1021,10 @@ def lapsem(wzor, wej, wyj, *tryb):
     return None, "nothing", 0.0, 0.0
 
 
-def ffsubsync(wzor, wej, wyj):
+def ffsubsync(wzor, wej, wyj, stop=None):
     """Drugi silnik, przez AutoSubSync. -> plik|None"""
-    with mierz("dopasowanie") as m:
-        m["drugi"] = True
-        r = od_nowa(lambda: uruchom([assy(), "sync", wzor, wej, "-o", wyj, "-t", "ffsubsync", "--encoding", "utf_8", "--json",
-                                     "--no-embedded-subtitles"], limit=LIMIT_S))
+    r = od_nowa(lambda: uruchom([assy(), "sync", wzor, wej, "-o", wyj, "-t", "ffsubsync", "--encoding", "utf_8", "--json",
+                                 "--no-embedded-subtitles"], limit=LIMIT_S, stop=stop))
     for l in reversed(r.stdout.splitlines()):
         if l.startswith("{"):
             return wyj if json.loads(l).get("ok") and wyj.exists() and czasy(wyj) else None
@@ -1112,9 +1124,7 @@ def z_wyprzedzeniem(wideo, jezyk, stop, zawsze=False):
         with tempfile.TemporaryDirectory() as t:
             proba = Path(t) / "proba.srt"
             proba.write_text("".join(f"{n}\n00:{n:02}:00,000 --> 00:{n:02}:02,000\nx\n\n" for n in range(1, 13)), encoding="utf-8")
-            prog, srod, _ = lapse()
-            uruchom([prog, wzor, proba, "nosplit", "--dry-run", "--no-embedded", "--json", "--threads", max(1, (os.cpu_count() or 2) // 2)],
-                    limit=LIMIT_S, stop=stop, srod=srod)
+            silnikiem(wzor, proba, "nosplit", "--dry-run", "--no-embedded", "--json", "--threads", max(1, (os.cpu_count() or 2) // 2), stop=stop)
     except (BladApi, Przerwane, OSError, ValueError):
         pass            # film i tak przejdzie zwykłą drogą
 
@@ -1126,7 +1136,7 @@ def posprzataj(wideo=None):
             plik_dzwieku(wideo).unlink(missing_ok=True)
         for q in MOWA.iterdir():
             if time.time() - q.stat().st_mtime > (1 if q.suffix in (".mkv", ".czesc") else MOWA_DNI) * 86400:
-                q.unlink()
+                shutil.rmtree(q) if q.is_dir() else q.unlink()
     except OSError:
         pass
 
@@ -1174,56 +1184,113 @@ def wzorce(wzor, jezyk, tmp):
     return [(x[3], x[4]) for x in sorted(wynik, key=lambda x: x[:3])]
 
 
-def z_napisow(wzor, wej, wyj, jezyk):
-    """Trzeci, ostateczny silnik: dopasowuje napisy do angielskich (albo innych obcych), które już są w filmie.
-    Pomaga, gdy dźwięk nie wystarcza: muzyka, hałas, śpiew, mało dialogów. -> (plik|None, pewność)"""
+def z_napisow(wzor, wej, wyj, jezyk, uzyte):
+    """Trzeci silnik: dopasowuje napisy do angielskich (albo innych obcych), które już są w filmie.
+    Pomaga, gdy dźwięk nie wystarcza: muzyka, hałas, śpiew, mało dialogów. uzyte: tu dopisuje wzorce. -> plik|None, gdy jest pewny"""
     if "subtitle" not in info(ffmpeg()[1], wzor)[0]:
-        return None, 0.0
+        return None
     tmp = wyj.parent
-    with mierz("dopasowanie") as m:
-        m["trzeci"] = True
-        for wzorzec, j in wzorce(wzor, jezyk, tmp)[:3]:
-            mow(f"      dopasowuję do napisów z filmu ({'angielskie' if j == 'en' else j or 'inny język'})...")
-            # napisy z filmu też bywają przesunięte; gdy dźwięk mówi to wyraźnie, najpierw poprawiamy je
-            popr, ocena, _, zgoda = lapsem(wzor, wzorzec, tmp / f"{wzorzec.stem}.popr.srt")
-            if popr and ocena == "solid" and zgoda >= ZGODA and rozjazd(wzorzec, popr) > ZGODNOSC_S:
-                wzorzec = popr
-            for tryb in ((), ("split",)):       # drugi raz tylko wtedy, gdy pasuje kawałek filmu: szukamy wyciętych scen
-                plik, ocena, pewnosc, zgoda = lapsem(wzorzec, wej, wyj, *tryb)
-                if ocena == "solid" and zgoda >= ZGODA:
-                    return plik, pewnosc
-                if ocena == "nothing":
-                    break
-    return None, 0.0
+    for wzorzec, j in wzorce(wzor, jezyk, tmp)[:3]:
+        mow(f"      dopasowuję do napisów z filmu ({'angielskie' if j == 'en' else j or 'inny język'})...")
+        # napisy z filmu też bywają przesunięte; gdy dźwięk mówi to wyraźnie, najpierw poprawiamy je
+        popr, ocena, _, zgoda = lapsem(wzor, wzorzec, tmp / f"{wzorzec.stem}.popr.srt")
+        if popr and ocena == "solid" and zgoda >= ZGODA and rozjazd(wzorzec, popr) > ZGODNOSC_S:
+            wzorzec = popr
+        uzyte.append(wzorzec)
+        for tryb in ((), ("split",)):       # drugi raz tylko wtedy, gdy pasuje kawałek filmu: szukamy wyciętych scen
+            plik, ocena, _, zgoda = lapsem(wzorzec, wej, wyj, *tryb)
+            if ocena == "solid" and zgoda >= ZGODA:
+                uzyte[:] = [wzorzec]
+                return plik
+            if ocena == "nothing":
+                break
+    return None
+
+
+def kwestie(p):
+    """-> [(początek, koniec)] w sekundach"""
+    s = lambda x: sum(float(a) * m for a, m in zip(x.replace(",", ".").split(":"), (3600, 60, 1)))
+    return [(s(a), s(b)) for a, b in re.findall(r"(?m)^\s*(\d+:\d\d:\d\d[,.]\d+)\s*-->\s*(\d+:\d\d:\d\d[,.]\d+)", na_srt(p.read_bytes()))]
+
+
+def porownaj(wzor, wej, srt, pierwszy, ocena, tmp, jezyk):
+    """Główny silnik nie jest pewny: pozostałe dwa ruszają jednocześnie, a wspólny miernik wybiera najlepszy wynik.
+    wej: napisy (.srt albo .ass), srt: to samo jako .srt, pierwszy: wynik głównego silnika albo None.
+    -> (plik, ocena: 'solid' | 'unsure' | 'nothing', wynik miernika)"""
+    mow("      wynik do potwierdzenia, sprawdzam dwoma pozostałymi...")
+    uzyte, pewny, czas = [], threading.Event(), {}
+
+    def drugi():
+        start = time.monotonic()
+        try:
+            return ffsubsync(wzor, srt, tmp / f"{srt.stem}.ff.srt", lambda: pewny.is_set() or przerwano())
+        except Przerwane:
+            if przerwano():
+                raise
+            return None         # trzeci jest już pewny, nie ma na co czekać
+        finally:
+            czas["drugi"] = time.monotonic() - start
+
+    def trzeci():
+        start = time.monotonic()
+        try:
+            p = z_napisow(wzor, wej, tmp / f"{wej.stem}.em{wej.suffix}", jezyk, uzyte)
+            if p:
+                pewny.set()
+            return p
+        finally:
+            if uzyte:
+                czas["trzeci"] = time.monotonic() - start
+
+    with mierz("dopasowanie") as m, ThreadPoolExecutor(2) as pula:
+        prace, wyniki, blad = [pula.submit(trzeci), pula.submit(drugi)], [], None
+        for x in prace:
+            try:
+                wyniki.append(x.result())
+            except (BladApi, OSError, ValueError) as e:       # jeden silnik może zawieść, dopóki jest wynik drugiego
+                wyniki.append(None)
+                blad = e
+        m.update(czas)
+        if isinstance(blad, Zawieszone) and not any(wyniki):
+            raise blad
+        z_filmu, ff = wyniki
+        odniesienia = [kwestie(x) for x in uzyte[:1]]
+        for x in sorted(pamiec_mowy(wzor).glob("*.spans"))[:1]:
+            odniesienia.append(miernik.z_pliku_mowy(x))
+        if pierwszy:
+            pierwszy_srt = tmp / f"{srt.stem}.pierwszy.srt"
+            pierwszy_srt.write_text(na_srt(pierwszy.read_bytes()), encoding="utf-8")
+        zgodne = bool(pierwszy and ff and ocena == "unsure" and rozjazd(pierwszy_srt, ff) <= ZGODNOSC_S)
+        lista = []
+        for nr, p in enumerate((z_filmu, pierwszy, ff if wej.suffix == ".srt" else None, wej)):       # na końcu napisy bez zmian
+            if p:
+                pomiary = [miernik.zmierz(kwestie(p), o) for o in odniesienia]
+                pewne = nr == 0 or nr == 1 and ocena == "solid" or zgodne and nr in (1, 2) or any(w >= PEWNE and c >= PEWNA_CZESC for w, c in pomiary)
+                lista.append((pewne, sum(w for w, _ in pomiary), -nr, p, max((w for w, _ in pomiary), default=0.0)))
+    pewne, _, nr, p, wynik = max(lista, key=lambda x: x[:3])
+    mow(f"      najlepszy wynik: {('napisy z filmu', 'silnik główny', 'silnik drugi', 'bez zmian')[-nr]}, miernik {wynik:.1f}")
+    if pewne:
+        return p, "solid", wynik
+    # bez dokładnego wykrywacza mowy „nothing” nie dowodzi, że napisy są obce
+    return p, "nothing" if ocena == "nothing" and wynik < PEWNE and lapse()[2] else "unsure", wynik
 
 
 def dopasuj(wideo, srt, tmp, jezyk):
-    """Dopasowuje napisy do dźwięku, a gdy to się nie uda, do obcych napisów z filmu.
+    """Dopasowuje napisy do dźwięku, a gdy główny silnik nie jest pewny, wybiera najlepszy z trzech wyników.
     -> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność)"""
-    a, b, c = (tmp / f"{srt.stem}.{x}.srt" for x in ("la", "em", "ff"))
     wzor = dzwiek(wideo)
     WOLNY_DYSK.set()
     mow("      dopasowuję napisy do dźwięku...")
     try:
-        plik, ocena, pewnosc, zgoda = lapsem(wzor, srt, a)
+        plik, ocena, pewnosc, zgoda = lapsem(wzor, srt, tmp / f"{srt.stem}.la.srt")
     except Zawieszone:
         raise
     except BladApi as e:        # bez głównego silnika zostaje drugi, ale jemu samemu nie ufamy
         mow(f"      ! {e}")
-        return ffsubsync(wzor, srt, c), "unsure", 0.0
-    if ocena == "solid":
-        p3, s3 = z_napisow(wzor, srt, b, jezyk) if zgoda < ZGODA else (None, 0.0)
-        return (p3, ocena, s3) if p3 else (plik, ocena, pewnosc)
-    if plik and (ocena == "unsure" or not lapse()[2]):
-        mow("      silnik nie jest pewny, sprawdzam drugim...")
-        ff = ffsubsync(wzor, srt, c)
-        if ff and rozjazd(plik, ff) <= ZGODNOSC_S:
-            return plik, "solid", pewnosc
-    p3, s3 = z_napisow(wzor, srt, b, jezyk)
-    if p3:
-        return p3, "solid", s3
-    # bez dokładnego wykrywacza mowy „nothing” nie dowodzi, że napisy są obce
-    return plik, ocena if lapse()[2] else "unsure", pewnosc
+        return ffsubsync(wzor, srt, tmp / f"{srt.stem}.ff.srt"), "unsure", 0.0
+    if ocena == "solid" and zgoda >= ZGODA:
+        return plik, ocena, pewnosc
+    return porownaj(wzor, srt, srt, plik, ocena, tmp, jezyk)
 
 
 def sprawdz(wzor, plik, tmp, jezyk):
@@ -1231,9 +1298,7 @@ def sprawdz(wzor, plik, tmp, jezyk):
     -> (ocena: 'dobre' | 'przesuniete' | 'niepewne' | 'obce', o ile sekund spóźnione (minus = za wcześnie), poprawiony plik|None)"""
     wyj, srt, po = tmp / f"{plik.stem}.popr{plik.suffix}", tmp / f"{plik.stem}.przed.srt", tmp / f"{plik.stem}.po.srt"
     with mierz("dopasowanie"):
-        prog, srod, dokladny = lapse()
-        r = od_nowa(lambda: uruchom([prog, wzor, plik, "--output", wyj, "--no-backup", "--no-embedded", "--encoding", "utf8", "--json"],
-                                    limit=LIMIT_S, srod=srod))
+        r = od_nowa(lambda: silnikiem(wzor, plik, "--output", wyj, "--no-backup", "--no-embedded", "--encoding", "utf8", "--json"))
     o = next((json.loads(l) for l in reversed(r.stdout.splitlines()) if l.startswith("{")), None)
     glucho = o is None      # np. w dźwięku nie słychać mowy; zostają obce napisy z filmu
     o = o or {}
@@ -1242,21 +1307,14 @@ def sprawdz(wzor, plik, tmp, jezyk):
         wynik = plik        # nic by się nie przesunęło
     srt.write_text(na_srt(plik.read_bytes()), encoding="utf-8")
     po.write_text(na_srt(wynik.read_bytes()), encoding="utf-8")
-    roznica = rozjazd(srt, po)
-    if not glucho and ocena != "solid" and (ocena == "unsure" or not dokladny):
-        ocena = "unsure"
-        ff = ffsubsync(wzor, srt, tmp / f"{plik.stem}.ff.srt")
-        if ff and rozjazd(po, ff) <= ZGODNOSC_S:
-            ocena = "solid"
-    kawalek = ocena == "solid" and float(o.get("agreement", 1)) < ZGODA
-    if roznica <= ZGODNOSC_S and ocena != "nothing" and not kawalek:
+    roznica, zgoda = rozjazd(srt, po), float(o.get("agreement", 1))
+    if ocena == "unsure" and roznica <= ZGODNOSC_S:
         return "dobre", 0.0, None       # przypadek nie trafiłby akurat w obecne miejsce
-    if ocena != "solid" or kawalek:
-        p3, _ = z_napisow(wzor, plik, tmp / f"{plik.stem}.em{plik.suffix}", jezyk)
-        if p3:
-            ocena, wynik = "solid", p3
-            po.write_text(na_srt(wynik.read_bytes()), encoding="utf-8")
-            roznica = rozjazd(srt, po)
+    if ocena != "solid" or zgoda < ZGODA:
+        nowy, ocena, _ = porownaj(wzor, plik, srt, None if glucho else wynik, ocena, tmp, jezyk)
+        if ocena == "solid":
+            po.write_text(na_srt(nowy.read_bytes()), encoding="utf-8")
+            roznica, wynik = rozjazd(srt, po), nowy
         elif glucho:
             raise BladApi("w tym filmie nie słychać mowy, więc nie ma do czego porównać napisów" if "No speech" in r.stderr
                           else "silnik nie odczytał tych napisów: " + r.stderr.strip()[-200:])

@@ -2365,7 +2365,7 @@ def subs_turn(job):
 def read_ahead(job):
     """Nastepny w kolejce: jego dzwiek czytamy, gdy poprzedni film jest dopasowywany."""
     if (napisy.SILNIK / "gotowe.txt").exists() and os.path.isfile(job["path"]):
-        napisy.z_wyprzedzeniem(Path(job["path"]), load_config()["sub_lang"], lambda: job["cancel"])
+        napisy.z_wyprzedzeniem(Path(job["path"]), lambda: job["cancel"])
 
 
 def stage(job, name):
@@ -2399,14 +2399,14 @@ napisy.mierz, napisy.wybrana = wydajnosc.mierz, wydajnosc.wybrana
 napisy.przerwano = lambda: bool(SUBS_JOB["job"] and SUBS_JOB["job"]["cancel"])
 
 
-def embed(job, path, srt, lang):
-    """Zamienia pobrany plik na MKV, w ktorym sa tylko te napisy."""
+def embed(job, path, srt, lang, keep=()):
+    """Zamienia pobrany plik na MKV, w ktorym sa tylko te napisy. keep: dobre napisy sa juz w filmie, zostaja tylko te sciezki."""
     out, n = path.with_suffix(".mkv"), 2
     while out != path and out.exists():
         out = path.with_name(f"{path.stem} - wersja {n}.mkv")
         n += 1
     stage(job, "Wbudowanie")
-    napisy.wbuduj(path, srt, out, lang)
+    napisy.wbuduj(path, None if keep else srt, out, lang, keep, podpisz=bool(keep))
     job["path"] = str(out)
     save_queue()
     if out != path:
@@ -2465,14 +2465,21 @@ def match_subs(job, force, measured):
             "imdb": str(info.get("id") or ""), "wydanie": hints.get("filename") or (str(text or "").splitlines() or [""])[0]}
     opts = {"jezyk": lang, "pominiete": napisy.bez_klucza(cfg["napisy"], cfg["sub_src"], lang)}
     result = measured["wynik"] = napisy.obsluz(path, opts, sources, nadpisz=True, opis_pliku=what)
+    ours = opts.get("z_filmu")       # napisy byly juz w pobranym filmie
     if result == "brak":
         job.update(note="bez napisów", subs="brak", why=opts["powod"])
     elif result == "niepewne":
         how = "raczej nie pasują do tego filmu" if opts.get("ocena") == "nothing" else "mogą nie pasować"
         job.update(note=f"napisy {how}, sprawdź plik {srt.name}", subs="niepewne", why=opts["powod"])
+    elif ours == "dobre":
+        if job["sub"] != "mkv" or napisy.bez_przerobki(path, opts["zostaw"], lang):
+            srt.unlink()
+        else:       # obce napisy znikaja, a sprawdzone zostaja takie, jakie byly
+            embed(job, path, srt, lang, opts["zostaw"])
+        job["note"] = "napisy były już w filmie i pasują"
     elif job["sub"] == "mkv":
         embed(job, path, srt, lang)
-        job["note"] = "napisy wbudowane"
+        job["note"] = "napisy z filmu poprawione, bo były przesunięte" if ours else "napisy wbudowane"
     else:
         job["note"] = f"napisy obok: {srt.name}"
     return opts.get("ponow")

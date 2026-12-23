@@ -97,7 +97,7 @@ def ze_starej_wersji(w):
 def zapamietaj_powod(sciezka, tekst="", ponow=None, obok=None, niepewne=False):
     """Czemu ten plik nie ma napisów. Bez tekstu: napisy już są albo powód przestał być aktualny.
     ponow: przeszkoda jest przejściowa (patrz napisy.do_ponowienia), więc aplikacja sama spróbuje jeszcze raz.
-    obok: napisy mają być w osobnym pliku; niepewne: obok filmu leżą napisy, które mogą nie pasować."""
+    ponow["w_filmie"]: film ma własne napisy, ale nie są dobre. obok: napisy mają być w osobnym pliku; niepewne: obok filmu leżą napisy, które mogą nie pasować."""
     with LOCK:
         stary = DANE["powody"].pop(str(sciezka), None)
         if tekst:
@@ -105,7 +105,8 @@ def zapamietaj_powod(sciezka, tekst="", ponow=None, obok=None, niepewne=False):
             if ponow:
                 stare = stary if stary and stary.get("czeka") else {}
                 w.update(od=stare.get("od") or time.time(), proby=stare.get("proby", 0), bazy=ponow["limit"],
-                         obok=stare.get("obok", False) if obok is None else obok, niepewne=niepewne)
+                         obok=stare.get("obok", False) if obok is None else obok, niepewne=niepewne,
+                         w_filmie=ponow.get("w_filmie") or stare.get("w_filmie", False))
                 odloz(w, ponow["kiedy"])
         if tekst or stary:
             zapisz()
@@ -128,7 +129,7 @@ def czekajace():
     """-> {ścieżka: powód} plików, którym aplikacja sama poszuka napisów. Od najdłużej czekających."""
     with LOCK, biblioteka.LOCK:
         return {s: w for s, w in sorted(DANE["powody"].items(), key=lambda x: x[1].get("od", 0))
-                if w.get("czeka") and s in biblioteka.DANE["pliki"] and (DANE["pliki"].get(s) or {}).get("ocena") not in ("dobre", "obrazkowe")}
+                if w.get("czeka") and s in biblioteka.DANE["pliki"] and (DANE["pliki"].get(s) or {}).get("ocena") != "dobre"}
 
 
 def ponow_czekajace():
@@ -254,11 +255,7 @@ def kandydaci(e):
 
 def wyjmij(wzor, e, n, dokad):
     """Jedna ścieżka napisów z małego pliku z dźwiękiem."""
-    ktora = [x["nr"] for x in e["napisy"] if x["format"] in napisy.W_DZWIEKU].index(n["nr"])
-    ass = n["format"] in ("ass", "ssa")
-    out = dokad / f"film{n['nr']}{'.ass' if ass else '.srt'}"
-    napisy.uruchom([napisy.ffmpeg()[0], "-v", "error", "-y", "-copyts", "-i", wzor, "-map", f"0:s:{ktora}", "-c:s", "ass" if ass else "srt", out], limit=napisy.LIMIT_S)
-    return out if out.exists() else None
+    return napisy.wyjmij(wzor, [(x["nr"], x["format"]) for x in e["napisy"]], n["nr"], dokad)
 
 
 def dokladnie(p, e):
@@ -517,7 +514,7 @@ def sprawdz_jeden(s, nastepny):
         if not e or not p.is_file():
             return
         if nastepny:
-            threading.Thread(target=napisy.z_wyprzedzeniem, args=(Path(nastepny), jezyk(), lambda: STOP[0], True), daemon=True).start()
+            threading.Thread(target=napisy.z_wyprzedzeniem, args=(Path(nastepny), lambda: STOP[0]), daemon=True).start()
         napisy.WOLNY_DYSK.clear()
         try:
             with wydajnosc.plik("kontrola", p.stem):
@@ -537,8 +534,10 @@ def do_uzupelnienia(p, w):
     obok = [o for o in e["obok"] if o["jezyk"] == e["jezyk"]]
     if w.get("niepewne") and obok:
         e.update(ocena="niepewne", skad=["obok", next((o for o in obok if o["pewne"]), obok[0])["plik"]])
-    elif e["ocena"] in ("brak", "dubbing"):
+    elif e["ocena"] in DOBRE or e["ocena"] == "brak":      # DOBRE bez porównania z dźwiękiem to obrazkowe albo dubbing
         e["ocena"] = "brak"
+    elif w.get("w_filmie") and not obok:
+        e.update(ocena="obce", skad=["film", kandydaci(e)[0][1]["nr"]])
     else:
         return None
     return {**e, "osobno": w.get("obok", False)}

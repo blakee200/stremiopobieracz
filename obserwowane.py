@@ -1,4 +1,7 @@
-"""Obserwowane seriale: które odcinki już wyszły, a nie ma ich jeszcze na dysku. Niczego nie pobiera samo."""
+"""Obserwowane seriale: które odcinki już wyszły, a nie ma ich jeszcze na dysku.
+
+Sam niczego nie pobiera. Mówi tylko, które odcinki mają włączone autopobieranie; resztę robi stremio_picker.py.
+"""
 import json
 import os
 import threading
@@ -10,13 +13,17 @@ from pathlib import Path
 CO_ILE = 6 * 3600       # listy odcinków zmieniają się rzadko, a daty premier są w nich z góry
 PO_BLEDZIE = 300
 ZALEGLE = 26            # tyle brakujących odcinków pokazujemy od razu po dodaniu serialu
+DOBA = 86400
+AUTO_DNI = 14           # tak długo po premierze szukamy źródeł do autopobierania, potem odcinek czeka na kliknięcie
 
 LOCK = threading.RLock()
 STAN = {"plik": None, "trwa": False, "blad": "", "proba": 0.0}
 # numer IMDb -> {"name", "year", "poster", "od": [sezon, odcinek], "zalatwione": [[sezon, odcinek]], "odcinki": [...], "czas",
-#                 "glosno_od", "ogloszone": [[sezon, odcinek]]}
+#                 "glosno_od", "ogloszone": [[sezon, odcinek]], "auto_od", "zlecone": [[sezon, odcinek]], "dobor"}
 # od = ostatni odcinek sprzed obserwowania; zalatwione = pobrane albo pominięte, więc nie wracają po usunięciu pliku
 # glosno_od = powiadamiamy tylko o premierach od tej chwili; ogloszone = było już o nich powiadomienie
+# auto_od = odcinki od tej chwili pobierają się same (brak = wyłączone); zlecone = były już w kolejce, więc drugi raz same nie ruszą
+# dobor = jakość, seedy i reszta wyborów ze strony (partie.ustawienia)
 SERIALE = {}
 
 
@@ -98,6 +105,59 @@ def zalatw(vid, numery):
             zapisz()
 
 
+def ustaw_auto(vid, wlacz, dobor):
+    """Włączenie obejmuje też premiery z ostatniej doby, bo katalog często podaje samą datę. Starsze czekają na kliknięcie."""
+    with LOCK:
+        s = SERIALE.get(vid)
+        if not s:
+            return
+        if not wlacz:
+            s.pop("auto_od", None)
+        else:
+            s.setdefault("auto_od", time.time() - DOBA)
+            s.setdefault("zlecone", [])
+            s["dobor"] = dobor
+        zapisz()
+
+
+def ustaw_dobor(dobor):
+    with LOCK:
+        for s in SERIALE.values():
+            if "auto_od" in s:
+                s["dobor"] = dobor
+        zapisz()
+
+
+def samo(s, o):
+    """Czy ten odcinek ma się pobrać bez kliknięcia"""
+    return ("auto_od" in s and max(s["auto_od"], time.time() - AUTO_DNI * DOBA) <= o["at"] <= time.time()
+            and nr(o) not in s["zalatwione"] + s["zlecone"])
+
+
+def automatyczne():
+    """-> [(serial, odcinki, dobór)] do pobrania bez pytania"""
+    with LOCK:
+        out = [({"id": vid, "name": s["name"], "year": s.get("year", "")},
+                [dict(o) for o in wyszly(s["odcinki"]) if samo(s, o)], dict(s["dobor"])) for vid, s in SERIALE.items() if "auto_od" in s]
+    return [x for x in out if x[1]]
+
+
+def czeka_na_auto(vid, o):
+    with LOCK:
+        return vid in SERIALE and samo(SERIALE[vid], o)
+
+
+def zlecone(vid, numery):
+    """Odcinki trafiły do kolejki. O wyniku mówi powiadomienie z pobierania, więc „można pobrać” jest już zbędne."""
+    with LOCK:
+        s = SERIALE.get(vid)
+        if s:
+            for pole in ("zlecone", "ogloszone"):
+                s.setdefault(pole, [])
+                s[pole] += [list(n) for n in numery if list(n) not in s[pole]]
+            zapisz()
+
+
 def odswiez(pobierz, wymus=False):
     """Pobiera w tle listy odcinków starsze niż kilka godzin. Bez internetu zostają poprzednie."""
     with LOCK:
@@ -167,9 +227,9 @@ def spis(mam, w_toku):
         sa = mam(serial, czeka) if czeka else set()
         zalatw(vid, [nr(o) for o in czeka if tuple(nr(o)) in sa])
         czeka = [o for o in czeka if tuple(nr(o)) not in sa]
-        nowe += [{**serial, **o, "sid": vid, "state": "busy" if (vid, *nr(o)) in w_toku else ""} for o in czeka]
+        nowe += [{**serial, **o, "sid": vid, "state": "busy" if (vid, *nr(o)) in w_toku else "", "auto": samo(s, o)} for o in czeka]
         dalej = min((o for o in s["odcinki"] if o["at"] and o["at"] > teraz), key=lambda o: o["at"], default=None)
-        out.append({**serial, "new": len(czeka), "next": dalej and {k: dalej[k] for k in ("season", "episode", "at")}})
+        out.append({**serial, "new": len(czeka), "auto": "auto_od" in s, "next": dalej and {k: dalej[k] for k in ("season", "episode", "at")}})
     # najpierw seriale z najświeższą premierą, a w serialu odcinki po kolei
     swieze = {}
     for o in nowe:

@@ -93,13 +93,22 @@ Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło t
 
 ## Obserwowane seriale
 
-Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliotece. Gdy wyjdzie nowy odcinek, ekran „Seriale” pokaże go z dobranym źródłem, a liczba przy nazwie ekranu w menu powie, ile odcinków czeka. Nic nie pobiera się samo: kliknij „Pobierz” przy odcinku albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła, a „Pomiń” usuwa odcinek z listy.
+Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliotece. Gdy wyjdzie nowy odcinek, ekran „Seriale” pokaże go z dobranym źródłem, a liczba przy nazwie ekranu w menu powie, ile odcinków czeka. Domyślnie nic nie pobiera się samo: kliknij „Pobierz” przy odcinku albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła, a „Pomiń” usuwa odcinek z listy.
+
+**Autopobieranie wybranych seriali:** zaznacz „Pobieraj automatycznie” przy serialu na ekranie „Seriale” albo kliknij „Pobieraj nowe same” na liście jego odcinków. Nowy odcinek pobierze się wtedy bez klikania, razem z napisami. Pozostałe seriale dalej czekają na kliknięcie.
+
+- Dotyczy odcinków, które wyjdą od tej pory, i premier z ostatniej doby. Starsze zaległe odcinki czekają na kliknięcie.
+- Źródło jest dobierane według tych samych ustawień co na ekranie „Seriale” (kolejność, najwyższa jakość, seedy, tylko polskie).
+- Aplikacja szuka źródeł co pół godziny, a po pierwszej dobie co 6 godzin. Gdy na początku są tylko wydania gorsze niż 1080p, czeka na lepsze do 3 godzin od premiery. Po 14 dniach bez pasującego źródła odcinek zostaje na liście do ręcznego pobrania.
+- Gdy brakuje miejsca na dysku, odcinek czeka i pobiera się po jego zwolnieniu. Powód widać przy odcinku.
+- Pobranie anulowane, nieudane albo usunięte po obejrzeniu nie rusza samo drugi raz.
+- Komputer z aplikacją musi być włączony. Odcinki, które wyszły w międzyczasie, pobiorą się po jego uruchomieniu.
 
 Aplikacja zaczyna od ostatniego odcinka, który już masz na dysku albo w Jellyfin. Jeśli nie masz żadnego albo brakuje Ci więcej niż 26, pokazuje tylko odcinki, które wyjdą od tej pory. Pobrany odcinek nie wraca na listę, gdy usuniesz go po obejrzeniu. Odcinki specjalne są pomijane.
 
 Daty premier pochodzą z katalogu Stremio (Cinemeta) i są sprawdzane co kilka godzin. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
 
-Na Windowsie dostaniesz też powiadomienie, nawet przy zamkniętej karcie. Przychodzi, gdy odcinek ma już źródła i można go pobrać, a jego kliknięcie otwiera ekran „Seriale”. Kilka odcinków naraz ma jedno wspólne powiadomienie. Wyłączysz je razem z pozostałymi w Ustawieniach, w „Aplikacja i aktualizacje”.
+Na Windowsie dostaniesz też powiadomienie, nawet przy zamkniętej karcie. Przychodzi, gdy odcinek ma już źródła i można go pobrać, a jego kliknięcie otwiera ekran „Seriale”. Kilka odcinków naraz ma jedno wspólne powiadomienie. Przy autopobieraniu powiadomienie przychodzi, gdy odcinek jest już pobrany. Wyłączysz je razem z pozostałymi w Ustawieniach, w „Aplikacja i aktualizacje”.
 
 ## Jellyfin
 

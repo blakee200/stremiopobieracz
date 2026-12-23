@@ -1,8 +1,28 @@
-# stremiopobieracz
+![Kinomat](docs/baner.jpg)
 
-Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
+Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i otwiera się w przeglądarce. Wyszukuje filmy, seriale i anime w Twoich dodatkach Stremio, pobiera je do wybranego folderu, dodaje zsynchronizowane napisy i odtwarza.
 
-Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
+**[Pobierz (ZIP)](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip)** · [Jak uruchomić](#jak-uruchomić) · [Instrukcja](docs/instrukcja.md)
+
+![Biblioteka z plakatami pobranych filmów](docs/biblioteka.jpg)
+
+## Co potrafi
+
+- **[Całe sezony naraz](docs/instrukcja.md#cały-sezon-albo-kilka-odcinków-naraz):** zaznaczasz odcinki, a aplikacja sama dobiera źródła, ważąc jakość, seedy i rozmiar.
+- **[Napisy](docs/instrukcja.md#automatyczne-napisy):** szuka ich w ośmiu bazach, dopasowuje do dźwięku i wbudowuje w plik.
+- **[Odtwarzacz](docs/instrukcja.md#odtwarzacz):** gra pliki z dysku w przeglądarce, pomija openingi i endingi i włącza następny odcinek.
+- **[Telewizor](docs/instrukcja.md#przesyłanie-na-telewizor):** przesyła film na Samsunga, Android TV i Chromecasta.
+- **[Tryb telewizorowy](docs/instrukcja.md#tryb-telewizorowy-i-kontroler):** duża biblioteka obsługiwana z kanapy kontrolerem do gier.
+- **[Nowe odcinki](docs/instrukcja.md#obserwowane-seriale):** pilnuje obserwowanych seriali i daje znać, gdy odcinek można pobrać.
+- **[Anime](docs/instrukcja.md#anime) i [watchlista](docs/instrukcja.md#watchlista-z-letterboxd):** listy z AniList i Letterboxd.
+- **[Jellyfin](docs/instrukcja.md#jellyfin):** pokazuje, co już masz, i odświeża bibliotekę po pobraniu.
+- **[Dostęp zdalny](docs/instrukcja.md#dostęp-zdalny-z-laptopa):** filmy z domu na laptopie, przez Tailscale.
+
+| Wybór źródła | Cały sezon |
+|---|---|
+| ![Lista źródeł filmu](docs/zrodla.jpg) | ![Zaznaczony sezon z dobranymi źródłami](docs/sezon.jpg) |
+| **Odtwarzacz** | **Tryb telewizorowy** |
+| ![Odtwarzacz z polskimi napisami](docs/odtwarzacz.jpg) | ![Biblioteka w trybie telewizorowym](docs/tv.jpg) |
 
 ## Jak uruchomić
 
@@ -15,7 +35,7 @@ Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, 
 
 ### Windows, na co dzień
 
-Kliknij dwukrotnie ikonę **Stremio Picker** na pulpicie. Możesz też wejść w przeglądarce na `http://127.0.0.1:8765` i dodać ten adres do zakładek. Aplikacja włącza się sama razem z Windowsem i działa w tle, bez okna terminala.
+Kliknij dwukrotnie ikonę **Kinomat** na pulpicie. Możesz też wejść w przeglądarce na `http://127.0.0.1:8765` i dodać ten adres do zakładek. Aplikacja włącza się sama razem z Windowsem i działa w tle, bez okna terminala.
 
 ### Gdy coś nie działa
 
@@ -32,218 +52,7 @@ Kliknij dwukrotnie ikonę **Stremio Picker** na pulpicie. Możesz też wejść w
 
 Stremio na komputerze jest potrzebne tylko do torrentów bez Real-Debrid.
 
-## Działanie w tle i powiadomienia
-
-Na Windowsie możesz zamknąć kartę w każdej chwili, a pobierania dokończą się w tle. Start z Windowsem i przycisk „Wyłącz aplikację” są w Ustawieniach, w „Aplikacja i aktualizacje”. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
-
-Gdy film jest gotowy albo pobieranie się nie uda, Windows pokaże powiadomienie, a jego kliknięcie otworzy ekran „Pobieranie”. Odcinki jednego sezonu mają jedno wspólne powiadomienie, po ostatnim z nich. Anulowane pobrania są pomijane. Wyłączysz to w Ustawieniach, w „Aplikacja i aktualizacje”. W trybie „Nie przeszkadzać” powiadomienia trafiają od razu do centrum powiadomień.
-
-Na macOS nie zamykaj okna terminala podczas pobierania.
-
-Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska otwiera ekran „Pobieranie” ze szczegółami.
-
-## Cały sezon albo kilka odcinków naraz
-
-1. Wybierz sezon i zaznacz odcinki albo cały sezon jednym polem „Zaznacz cały sezon” nad listą (pomija odcinki, które już są na dysku lub jeszcze nie wyszły). Każdy odcinek ma kadr, datę i krótki opis. Opisy są po angielsku, a z kluczem TMDB z Ustawień po polsku, jeśli TMDB je ma.
-2. Kliknij „Znajdź źródła”. Aplikacja pokaże, jakie jakości są w sezonie, dla ilu odcinków i ile zajmą, a do każdego odcinka dobierze źródło.
-3. Kliknij „Pobierz zaznaczone”. Odcinki pobierają się po kolei, domyślnie 2 naraz.
-
-### Długi sezon partiami
-
-Gdy zaznaczysz więcej niż 5 odcinków, aplikacja domyślnie pobiera je partiami po 5: szuka źródeł dla pierwszych pięciu, pobiera je i dopiero wtedy szuka źródeł dla następnych. Dodatki nie dostają więc setki zapytań naraz, a pierwsze odcinki są szybko gotowe. Wielkość partii (od 5 do 10 albo „wszystkie naraz”) wybierasz nad listą odcinków.
-
-- „Sprawdź źródła” pokazuje tylko pierwszą partię. Wybrana w niej jakość albo wydanie obowiązuje też w następnych. Możesz też od razu kliknąć „Pobierz partiami”.
-- Reszta pobiera się sama, także po zamknięciu karty i po ponownym uruchomieniu aplikacji. Postęp jest na ekranie „Pobieranie”, gdzie możesz go wstrzymać i wznowić.
-- Odcinki bez źródła są pomijane i wypisane z powodem. Na końcu można poszukać ich jeszcze raz jednym przyciskiem. O kłopotach mówi też powiadomienie Windows.
-- Gdy dodatki nie odpowiadają, aplikacja ponawia pytanie po coraz dłuższej przerwie. Zatrzymuje się i podaje powód, gdy nie uda się cała partia, dwie partie z rzędu nie mają źródeł albo brakuje miejsca na dysku.
-
-„Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Ten wybór, limit jakości, najmniejsza liczba seedów i „Tylko polskie” są pod jednym przyciskiem obok „Znajdź źródła” i działają wspólnie dla sezonów i watchlisty. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie.
-
-Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, aplikacja poszuka tego samego wydania w pozostałych zaznaczonych odcinkach (albo w całym sezonie, jeśli nic więcej nie zaznaczono): najpierw tego samego torrenta, potem tej samej nazwy bez numeru i tytułu odcinka, a na końcu tej samej grupy i jakości. Wybrane ręcznie wydanie omija limit jakości i seedów. Odcinki, w których go nie ma, dostają źródło dobrane automatycznie i są oznaczone jako „inne wydanie”.
-
-Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, aplikacja nie wybiera sama, bo mogłaby pobrać zły odcinek.
-
-## Anime
-
-Na ekranie „Szukaj” wybierz „Anime” i wpisz tytuł po angielsku, po japońsku (`葬送のフリーレン`) albo w romaji (`Sousou no Frieren`). Wyniki pochodzą z bazy [AniList](https://anilist.co), bez konta i klucza. Wszystkie sezony serialu są pod jednym kafelkiem, a po wpisaniu tytułu konkretnego sezonu otwiera się od razu ten sezon.
-
-Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego mają jednak tylko dodatki, które znają numery Kitsu, np. Torrentio, a odcinki nie mają tytułów.
-
-Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
-
-**Twoja lista:** ekran Watchlista ma zakładki Oglądane, AniList i Letterboxd. W Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList, a w jego zakładce pojawi się anime, które oglądasz albo planujesz. Zakładka „Oglądane” pokazuje to, co masz teraz na AniList w „Watching”: ile odcinków obejrzano i który jest następny. Ten odcinek otworzysz albo pobierzesz jednym przyciskiem. Profil musi być publiczny, chyba że zalogujesz się do AniList w „Obejrzane”. Aplikacja tylko odczytuje listę i niczego w niej nie zmienia.
-
-**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
-
-Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
-
-## Watchlista z Letterboxd
-
-W Ustawieniach, w „Watchlista”, wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
-
-Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które masz już w wybranym folderze albo w Jellyfin, są oznaczone „✓ pobrane” lub „✓ w Jellyfin”.
-
-## Obserwowane seriale
-
-Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliotece. Gdy wyjdzie nowy odcinek, ekran „Seriale” pokaże go z dobranym źródłem, a liczba przy nazwie ekranu w menu powie, ile odcinków czeka. Nic nie pobiera się samo: kliknij „Pobierz” przy odcinku albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła, a „Pomiń” usuwa odcinek z listy.
-
-Aplikacja zaczyna od ostatniego odcinka, który już masz na dysku albo w Jellyfin. Jeśli nie masz żadnego albo brakuje Ci więcej niż 26, pokazuje tylko odcinki, które wyjdą od tej pory. Pobrany odcinek nie wraca na listę, gdy usuniesz go po obejrzeniu. Odcinki specjalne są pomijane.
-
-Daty premier pochodzą z katalogu Stremio (Cinemeta) i są sprawdzane co kilka godzin. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
-
-Na Windowsie dostaniesz też powiadomienie, nawet przy zamkniętej karcie. Przychodzi, gdy odcinek ma już źródła i można go pobrać, a jego kliknięcie otwiera ekran „Seriale”. Kilka odcinków naraz ma jedno wspólne powiadomienie. Wyłączysz je razem z pozostałymi w Ustawieniach, w „Aplikacja i aktualizacje”.
-
-## Jellyfin
-
-W Ustawieniach, w „Jellyfin”, wpisz adres serwera i klucz API (w Jellyfin: Kokpit → Klucze API → plus). Klucz jest zapisywany w postaci zaszyfrowanej. Potem aplikacja:
-
-- **pokazuje, co już masz:** filmy i seriale w wyszukiwarce, odcinki na liście sezonu i filmy z watchlisty. „Zaznacz cały sezon” pomija odcinki z biblioteki, a posiadane filmy są oznaczone na watchliście. Tytuły są porównywane po numerze IMDb, a gdy Jellyfin go nie zna, po tytule i roku.
-- **zapisuje pliki w folderach biblioteki:** jeśli są widoczne na tym komputerze, ustawiają się same. Nowe odcinki trafiają do folderu, w którym serial już jest.
-- **odświeża bibliotekę po pobraniu:** nowy plik pojawia się po około minucie.
-
-Gdy Jellyfin działa na innym komputerze, przy pobieraniu wybierz folder sieciowy, który on przegląda. Aplikacja zleca wtedy przejrzenie całej biblioteki.
-
-Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli masz już folder serialu bez roku, kolejne odcinki trafią do niego.
-
-## Biblioteka
-
-Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej obejrzeć film w przeglądarce („Oglądaj”), otworzyć plik w odtwarzaczu na komputerze, pokazać go w folderze (te przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku, chyba że włączysz polskie.
-
-**Polskie opisy:** załóż darmowe konto na [themoviedb.org](https://www.themoviedb.org/signup), w [Ustawienia → API](https://www.themoviedb.org/settings/api) poproś o klucz do użytku osobistego i wklej go w aplikacji w Ustawieniach, w „Polskie opisy”. Klucz jest zapisywany w postaci zaszyfrowanej. Tytuły i nazwy odcinków zostają bez zmian, a gdy TMDB nie ma polskiego opisu, widać angielski. This product uses the TMDB API but is not endorsed or certified by TMDB.
-
-Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz przyciskiem „Foldery”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
-
-Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
-
-Pliki na odłączonym dysku zostają w bibliotece.
-
-### Odtwarzacz
-
-„Oglądaj” włącza film albo odcinek w przeglądarce, prosto z pliku na dysku. Działa z MKV, MP4, AVI i innymi, także z dźwiękiem AC3 i DTS, którego przeglądarki nie znają. Obraz idzie bez zmian, a gdy przeglądarka nie zna jego formatu, aplikacja przekodowuje go na bieżąco (kartą graficzną, jeśli to możliwe). Niczego nie zapisuje na dysku i nie zmienia pliku. Potrzebuje ffmpeg: jeśli jeszcze go nie ma, zainstaluje go przy pierwszym filmie, co potrwa kilka minut.
-
-- **Ostatnio oglądane:** lista na górze Biblioteki. Film i odcinek zaczynają się tam, gdzie przerwano, a po skończonym odcinku czeka następny.
-- **Openingi i endingi:** są pomijane same, a „Cofnij” przywraca pominięty fragment. Aplikacja bierze je z rozdziałów zapisanych w pliku, a gdy ich nie ma, porównuje dźwięk z innymi odcinkami sezonu, więc potrzebne są co najmniej dwa pobrane odcinki. Wyniki pojawiają się po kilku-kilkunastu sekundach i są zapamiętywane. Jeśli po endingu jest jeszcze scena albo zapowiedź, zostanie odtworzona. Na pasku te fragmenty są fioletowe.
-- **Następny odcinek** włącza się sam po krótkim odliczaniu, jeśli jest pobrany.
-- **Jakość:** oryginał albo niższa, od 1080p do 360p, żeby zużyć mniej danych przy oglądaniu przez internet. Przy każdej podano, ile najwyżej zużyje na godzinę. Obraz jest przeliczany w trakcie oglądania, a plik na dysku się nie zmienia. Wybór jest pamiętany osobno w każdej przeglądarce.
-- **Pasek na dole** ma ikony jak na YouTubie: napisy (podkreślone, gdy są włączone), dźwięk i jakość otwierają menu z pełnymi nazwami, a suwak głośności wysuwa się po najechaniu na głośnik. Po najechaniu na ikonę widać jej nazwę i skrót.
-- **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
-- **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
-- **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Esc wraca.
-- **Ustawienia** w odtwarzaczu: o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka, wysokość i przesunięcie napisów w czasie, prędkość oraz wyłączniki trzech automatów powyżej.
-
-Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje. Obejrzane tutaj odcinki są oznaczone w Bibliotece, ale nie trafiają do Jellyfina, Stremio ani na AniList.
-
-### Tryb telewizorowy i kontroler
-
-„Tryb telewizorowy” w menu z boku otwiera na pełnym ekranie dużą, czytelną z kanapy bibliotekę. Są w nim tylko pobrane filmy i seriale oraz odtwarzacz, bez szukania i pobierania. Pobierania rozpoczęte wcześniej idą dalej w tle. Zwykły widok działa jak dotąd.
-
-Obsłużysz go kontrolerem do gier podłączonym do komputera, na którym otwarta jest strona (Xbox, PlayStation i inne, kablem albo przez Bluetooth). Naciśnięcie dowolnego przycisku w zwykłym widoku samo włącza ten tryb. Działają też strzałki, Enter i Esc na klawiaturze oraz mysz.
-
-| Przycisk (Xbox) | W bibliotece | W filmie |
-|---|---|---|
-| Krzyżak, lewa gałka | wybór | ← → przewijanie (przytrzymaj, żeby przyspieszyć), ↑ ↓ przyciski na ekranie |
-| A / B | otwórz / wróć | pauza / wróć |
-| X / Y | | pomiń opening lub ending, włącz następny odcinek / spis odcinków |
-| LB, RB | | 30 sekund w tył i w przód |
-| LT, RT | przeskocz o 6 plakatów | 5 minut w tył i w przód |
-| Prawa gałka | | głośność |
-| Menu / View | pauza filmu na telewizorze / spis przycisków | pełny ekran / spis przycisków |
-
-Wielkość liter i plakatów dopasowuje się do ekranu, a zmienisz ją w „Sterowanie”. Kontroler działa tylko wtedy, gdy okno przeglądarki jest na wierzchu, więc nie przeszkadza w grach. Najlepiej sprawdza się Chrome albo Edge.
-
-### Historia oglądania
-
-Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans i jest tylko do odczytu: aplikacja niczego nie zmienia w historii Jellyfina ani Stremio.
-
-### Sprzątanie obejrzanych
-
-Gdy Jellyfin jest połączony, biblioteka pokazuje, ile miejsca zajmują obejrzane pliki. Przycisk „Przejrzyj” otwiera ich listę: filmy i sezony (także te obejrzane w części), od największych. Nic nie znika samo: zaznaczasz, co usunąć, i potwierdzasz. Usuwanie działa tak samo jak w widoku filmu, czyli przez Kosz.
-
-Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki pobrane ponownie po obejrzeniu. „Zostaw” ukrywa pozycję na stałe, a „Pokaż je znowu” to cofa. Jeśli w Jellyfin jest kilka kont, najpierw wybierz to, na którym oglądasz. Aplikacja nie sprawdza, czy ktoś na innym koncie jest jeszcze w trakcie.
-
-## Dostęp zdalny z laptopa
-
-W Ustawieniach, w „Dostęp zdalny”, włączysz otwieranie aplikacji z innego urządzenia, np. z laptopa w bibliotece. Filmy zostają na komputerze w domu.
-
-1. Zainstaluj [Tailscale](https://tailscale.com/download) na komputerze z aplikacją i zaloguj się.
-2. W „Dostęp zdalny” kliknij „Włącz”. Za pierwszym razem Tailscale poprosi na swojej stronie o zgodę na adres HTTPS.
-3. Zainstaluj Tailscale na laptopie, zaloguj się na to samo konto i otwórz adres, który pokaże aplikacja.
-
-Komputer w domu musi być włączony, zalogowany i nie może się usypiać. Aplikacja nadal słucha tylko na `127.0.0.1`, a połączenia przekazuje jej Tailscale w Twojej prywatnej sieci. Wpuszcza tylko urządzenia zalogowane na to samo konto i odrzuca ruch z publicznego Tailscale Funnel. Certyfikat HTTPS sprawia, że nazwa komputera w Tailscale trafia do publicznego rejestru certyfikatów, ale sama nazwa nie daje dostępu.
-
-Z daleka nie widać przycisków, które otwierają coś na ekranie komputera w domu: „Otwórz plik”, „Pokaż w folderze”, „Wybierz folder”, „Otwórz w Stremio” i „Wyłącz aplikację”. Folder można wpisać ręcznie. Dostęp zdalny włącza się i wyłącza tylko na komputerze w domu.
-
-## Miejsce na dysku
-
-W menu z boku widać wolne miejsce na dyskach, na które pobierasz, i to, ile zostanie po całej kolejce. Przed pobraniem aplikacja pokazuje, ile miejsca zostanie, i oznacza jakości sezonu, które się nie zmieszczą. Gdy brakuje miejsca, pyta, czy pobrać tylko tyle plików, ile się zmieści. Rozmiary pochodzą z opisów źródeł, więc są przybliżone.
-
-Wbudowanie napisów wymaga przez chwilę dodatkowego miejsca na drugą kopię pliku i aplikacja to uwzględnia. Dokładny rozmiar sprawdza jeszcze raz na początku pobierania. Gdy plik się nie zmieści, nie zaczyna go pobierać. Zwolnij wtedy miejsce i kliknij „Ponów”.
-
-## Przerwane pobieranie i niedziałające źródła
-
-Kolejka jest zapisywana na dysku. Po zamknięciu aplikacji albo restarcie komputera pobierania wznawiają się same przy następnym uruchomieniu, od miejsca przerwania (cofają się o 32 MB na wypadek uszkodzonej końcówki pliku). Linki w zapisanej kolejce są zaszyfrowane tak samo jak ustawienia.
-
-Gdy źródło zwraca błąd, stoi w miejscu przez 3 minuty albo przez 10 minut nie jest gotowe w Real-Debrid, aplikacja przechodzi na następne najlepsze, najwyżej 5 razy. Zapasowe źródło nigdy nie ma wyższej jakości, a jeśli wybrane miało polski dźwięk lub napisy, zapasowe też musi je mieć. Gdy pobrana jest ponad połowa pliku, aplikacja czeka trzy razy dłużej. Bez internetu nic nie zmienia, tylko czeka na połączenie.
-
-## Aktualizacje
-
-Aplikacja przy uruchomieniu i potem co 5 minut sprawdza GitHuba. Gdy jest nowa wersja, na stronie pojawia się okienko z przyciskiem „Zainstaluj”, a na Windowsie także powiadomienie, nawet przy zamkniętej karcie. Bez Twojego kliknięcia nic się nie instaluje. „Później” chowa okienko do następnej wersji, a przycisk „Zaktualizuj” zostaje w menu. Podczas pobierania instalacja jest zablokowana. Jeśli wolisz, żeby nowe wersje instalowały się same, włącz „Instaluj nowe wersje bez pytania” w Ustawieniach. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.
-
-Repo jest publiczne, więc token nie jest potrzebny. Gdyby znów było prywatne, potrzebny będzie token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w Ustawieniach, w „Aplikacja i aktualizacje”.
-
-Aktualizuje się tylko kopia z ZIP-a. Folder sklonowany przez git zostaje nietknięty.
-
-## Automatyczne napisy
-
-W Ustawieniach, w „Napisy”, zaznaczasz źródła. Są sprawdzane w tej kolejności, aż napisy będą pasować do dźwięku:
-
-| Źródło | Co zawiera | Czego wymaga |
-|---|---|---|
-| AnimeSub.info | anime, polskie | niczego |
-| NapiProjekt | filmy i seriale, polskie | niczego |
-| Napisy24 | filmy i seriale, polskie | loginu i hasła |
-| [OpenSubtitles](https://www.opensubtitles.com/consumers) | wszystkie języki | klucza API, login zwiększa limit |
-| SubDL | wszystkie języki | klucza API |
-| SubSource | wiele języków, także polski | klucza API |
-| SubVault | seriale, głównie angielskie | niczego |
-| Jimaku | anime, japońskie | klucza API |
-
-Przy pobieraniu wybierasz:
-
-- **Jeden plik z napisami:** pobrany plik zostaje zamieniony na MKV z tym samym obrazem i dźwiękiem, w którym są tylko te napisy. Pozostałe ścieżki napisów znikają.
-- **Napisy w osobnym pliku:** film i `.srt` o tej samej nazwie.
-- **Bez napisów.**
-
-Jeśli film ma już w sobie pełne napisy w Twoim języku, aplikacja użyje ich i nie zużyje limitu. Pozostałe synchronizuje z dźwiękiem dwoma silnikami [AutoSubSync](https://github.com/denizsafak/AutoSubSync) (ffsubsync i LAPSE). Gdy wyniki się różnią, próbuje kolejnych napisów, a niepewnych nie wbudowuje bez pytania.
-
-Za pierwszym razem AutoSubSync instaluje się sam w folderze `.napisync` w katalogu domowym. Wymaga to Pythona 3.10-3.14 (najlepiej 3.13).
-
-Plik `napisy.py` pochodzi z repo NapiSync. Zmiany wprowadzaj tam i kopiuj tutaj.
-
-## Przesyłanie na telewizor
-
-W odtwarzaczu kliknij ikonę telewizora (albo klawisz T) i wybierz urządzenie z listy. Film gra od miejsca, w którym jesteś, a strona staje się pilotem: pauza, przewijanie, głośność, dźwięk, napisy i następny odcinek. Możesz ją zamknąć i oglądać dalej, ale komputer musi pozostać włączony.
-
-| Urządzenie | Jak | Co dostaje |
-|---|---|---|
-| Telewizor Samsung | DLNA | oryginalny plik z dysku; gdy dźwięk to DTS, TrueHD albo FLAC, oryginalny obraz z dźwiękiem Dolby Digital |
-| Android TV, np. dekodery Play, oraz Chromecast | Google Cast | oryginalny obraz z dźwiękiem AAC, do 5.1 |
-
-Obraz jest przeliczany (H.264, najwyżej 1080p, bez HDR) tylko wtedy, gdy urządzenie nie zna jego formatu, np. 10-bitowego H.264 z części anime. Strona wtedy o tym mówi. Napisy z dużego pliku trzeba najpierw z niego wyjąć, więc pierwszy start może potrwać do minuty. Na dekoderze przewijaj ze strony, bo jego pilot może tego nie umieć.
-
-Komputer i telewizor muszą być w tej samej sieci domowej. Za pierwszym razem Windows zapyta, czy przepuścić Pythona przez zaporę: wybierz „Zezwalaj”. Aplikacja otwiera wtedy osobny port (8766) tylko na czas przesyłania i podaje przez niego jeden film pod losowym adresem. Gdy telewizora nie ma na liście, wpisz jego adres IP w „Nie widać telewizora?”.
-
-## Oglądanie na telewizorze bez komputera
-
-W Ustawieniach, w „Telewizor”, wybierz pendrive albo dysk USB (sformatowany jako exFAT). Aplikacja kopiuje na niego gotowe filmy, automatycznie albo przyciskiem „Kopiuj na TV”. Dźwięk DTS, TrueHD i FLAC zamienia na Dolby Digital Plus, bo telewizory Samsung go nie odtwarzają. Obraz zostaje bez zmian, a oryginał na komputerze nietknięty.
-
-## Dźwięk i napisy na liście
-
-Dźwięk i napisy są rozpoznawane z opisu i nazwy pliku. „Nie podano” znaczy, że opis nic o tym nie mówi, a nie że ich brakuje. Pole „Tylko polskie” zostawia streamy, w których rozpoznano polski dźwięk lub napisy.
-
-## Real-Debrid
-
-Gdy pliku nie ma jeszcze w Real-Debrid, dodatek podsuwa krótki filmik zastępczy. Aplikacja go nie zapisuje, tylko sprawdza co 30 sekund (do godziny), czy prawdziwy plik jest gotowy, i wtedy zaczyna pobieranie.
+Wszystkie funkcje i ustawienia opisuje [instrukcja](docs/instrukcja.md).
 
 ## Ważne
 

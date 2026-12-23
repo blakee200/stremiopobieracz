@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Automat do napisów: znajduje film/odcinek w bibliotece, pobiera napisy
-z wybranych baz i synchronizuje je z dźwiękiem przez AutoSubSync.
+z wybranych baz i synchronizuje je z dźwiękiem silnikiem LAPSE (z AutoSubSync).
 
   python napisy.py "Dune"                 film
   python napisy.py "Dark s01e03"          jeden odcinek
@@ -55,6 +55,9 @@ AGENT = "NapisyAutomat v1.0"
 WIDEO = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".webm", ".wmv"}
 MAKS_PROB = 3            # ile różnych napisów wypróbować z jednej bazy
 ZGODNOSC_S = 0.5         # o tyle sekund mogą się różnić oba silniki
+BEZ_ZMIAN_S = 0.3        # napisy pod ten plik zostawiamy bez zmian, gdy silnik przesunąłby je o mniej
+MOWA = SILNIK.parent / "mowa"       # dźwięk z filmu na czas pracy i zapamiętane miejsca mowy
+MOWA_DNI = 7             # po tylu dniach zapamiętana mowa jest usuwana
 PONOW_PO_S = 24 * 3600   # po porażce tryb automatyczny czeka dobę
 CZUWAJ_S = float(os.environ.get("NAPISYNC_CZUWAJ", "180"))     # co tyle sekund sprawdzamy, czy krok się posuwa
 LIMIT_S = float(os.environ.get("NAPISYNC_LIMIT", "600"))       # dla programów, które nie podają postępu
@@ -83,12 +86,14 @@ postep = lambda ile, z_ilu: None    # postęp zapisu pliku w bajtach
 sprawdzone = lambda: None       # długi krok przeszedł kontrolę: posuwa się
 
 
-def uruchom(cmd, ruch=None, limit=None):
+def uruchom(cmd, ruch=None, limit=None, stop=None, srod=None):
     """Uruchamia program; po anulowaniu zamyka go razem z podprocesami.
     ruch() zwraca ślad postępu: wolna praca trwa dalej, a gdy ślad stoi przez CZUWAJ_S, program jest zamykany.
-    limit: najdłuższy czas w sekundach dla programu, który postępu nie podaje."""
+    limit: najdłuższy czas w sekundach dla programu, który postępu nie podaje.
+    stop: własny warunek przerwania dla pracy w tle, która nie należy do bieżącego filmu."""
+    koniec = stop or przerwano
     p = subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                         stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", env=srod,
                          start_new_session=os.name != "nt")
     # liczymy własne tyknięcia, a nie zegar, żeby uśpienie komputera nie wyglądało na zawieszenie
     trwa, kontrola, slad = 0.0, CZUWAJ_S, ruch and ruch()
@@ -102,9 +107,9 @@ def uruchom(cmd, ruch=None, limit=None):
             if ruch and trwa >= kontrola:
                 kontrola, nowy = trwa + CZUWAJ_S, ruch()
                 stoi, slad = stoi or nowy == slad, nowy
-                if not stoi:
+                if not stoi and not stop:
                     sprawdzone()
-            if not stoi and not przerwano():
+            if not stoi and not koniec():
                 continue
         if os.name == "nt":
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
@@ -114,7 +119,7 @@ def uruchom(cmd, ruch=None, limit=None):
             p.communicate(timeout=10)
         except subprocess.TimeoutExpired:
             pass        # program czeka na dysk, który nie odpowiada; nie czekamy razem z nim
-        if przerwano():
+        if koniec():
             raise Przerwane
         raise Zawieszone("program do dźwięku i napisów przestał odpowiadać, a dysk mógł być zajęty")
 
@@ -877,17 +882,56 @@ def uzupelnij(i):
 
 # ---------- synchronizacja ----------
 
-def synchronizuj(wideo, wej, wyj, silnik, wbudowane=False):
-    """-> None (nie udało się) | True (pewne) | False (silnik sam nie jest pewny)"""
-    r = od_nowa(lambda: uruchom([assy(), "sync", wideo, wej, "-o", wyj, "-t", silnik, "--encoding", "utf_8", "--json",
-                                 "--embedded-subtitles" if wbudowane else "--no-embedded-subtitles"],
-                                limit=LIMIT_S + czas_odczytu(wideo)))
+_LAPSE = None
+ODCZYT = threading.Lock()       # dysk czyta naraz jeden film
+WOLNY_DYSK = threading.Event()  # bieżący film jest już przeczytany, można czytać następny
+WOLNY_DYSK.set()
+
+
+def lapse():
+    """-> (program LAPSE, środowisko, czy ma dokładny wykrywacz mowy). Instaluje go AutoSubSync."""
+    global _LAPSE
+    if not _LAPSE:
+        r = uruchom([python_silnika(), "-c", "import os, sys, sysconfig;"
+                     "sys.path.insert(0, os.path.join(sysconfig.get_path('purelib'), 'main'));"
+                     "from resources import lapse_download as l; p = l.installed(None);"
+                     "p = p if l.current_version(p) else l.download();"
+                     "print(p); print(os.path.join(sysconfig.get_path('purelib'), 'PyQt6', 'Qt6', 'bin'))"], limit=LIMIT_S)
+        linie = r.stdout.strip().splitlines()
+        if r.returncode or len(linie) < 2 or not Path(linie[-2]).is_file():
+            raise BladApi("Nie udało się pobrać silnika LAPSE: " + (r.stderr or r.stdout).strip()[-200:])
+        prog, srod = linie[-2], {**os.environ, "LAPSE_CACHE": str(MOWA)}
+        dokladny = uruchom([prog, "--vad"], limit=60, srod=srod).returncode == 0
+        if not dokladny and os.name == "nt":    # bywa, że w Windowsie brakuje bibliotek, które są w Qt
+            z_qt = {**srod, "PATH": linie[-1] + os.pathsep + srod.get("PATH", "")}
+            if uruchom([prog, "--vad"], limit=60, srod=z_qt).returncode == 0:
+                srod, dokladny = z_qt, True
+        _LAPSE = prog, srod, dokladny
+    return _LAPSE
+
+
+def lapsem(wzor, wej, wyj, wbudowane=False):
+    """-> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność)"""
+    prog, srod, _ = lapse()
+    r = od_nowa(lambda: uruchom([prog, wzor, wej, "--output", wyj, "--no-backup", "--encoding", "utf8", "--json"]
+                                + ([] if wbudowane else ["--no-embedded"]), limit=LIMIT_S, srod=srod))
     for l in reversed(r.stdout.splitlines()):
         if l.startswith("{"):
             o = json.loads(l)
-            if o.get("ok") and wyj.exists() and czasy(wyj):
-                return not o.get("needs_review")
+            plik = Path(o.get("output") or wyj)     # niepewny wynik trafia do pliku obok
+            if plik.is_file() and plik != wej and czasy(plik) and (not wbudowane or o.get("reference") == "embedded"):
+                return plik, o.get("verdict") or "nothing", float(o.get("sigma") or 0)
             break
+    return None, "nothing", 0.0
+
+
+def ffsubsync(wzor, wej, wyj):
+    """Drugi silnik, przez AutoSubSync. -> plik|None"""
+    r = od_nowa(lambda: uruchom([assy(), "sync", wzor, wej, "-o", wyj, "-t", "ffsubsync", "--encoding", "utf_8", "--json",
+                                 "--no-embedded-subtitles"], limit=LIMIT_S))
+    for l in reversed(r.stdout.splitlines()):
+        if l.startswith("{"):
+            return wyj if json.loads(l).get("ok") and wyj.exists() and czasy(wyj) else None
     return None
 
 
@@ -910,34 +954,115 @@ def rozjazd(a, b):
     return max(statistics.median(r), r[int(0.8 * (len(r) - 1))])
 
 
-def dopasuj(wideo, srt, tmp):
-    """Synchronizuje dwoma niezależnymi silnikami. -> (plik|None, rozjazd)"""
-    a, b, c = (tmp / f"{srt.stem}.{x}.srt" for x in ("ff", "la", "em"))
-    # sam dźwięk: inaczej silnik mógłby wzorować się na obcych, przesuniętych napisach z pliku
-    wzor = tmp / "dzwiek.wav"
-    if not wzor.exists():
-        mow("      odczytuję dźwięk z filmu...")
-        cmd = [ffmpeg()[0], "-v", "error", "-y", "-i", wideo, "-map", "0:a:0", "-ac", "1",
-               "-ar", "16000", "-af", "aresample=async=1:first_pts=0", wzor]
-        dlugosc = info(ffmpeg()[1], wideo)[1]
-        try:
-            od_nowa(lambda: ffmpeg_z_postepem(cmd, wzor, dlugosc, wideo.stat().st_size, postep))
-        finally:
+def plik_dzwieku(wideo):
+    st = wideo.stat()
+    return MOWA / (hashlib.sha1(f"{wideo}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:20] + ".mkv")
+
+
+def dzwiek(wideo, stop=None):
+    """Mały plik z samym dźwiękiem i napisami z filmu. Film jest czytany raz i po kolei, bo to trwa najdłużej,
+    a silnik czyta z wielu miejsc naraz, co na dysku talerzowym byłoby wolne. stop: praca w tle."""
+    wzor, koniec = plik_dzwieku(wideo), stop or przerwano
+    while not ODCZYT.acquire(timeout=0.5):
+        if koniec():
+            raise Przerwane
+    czesc = wzor.with_suffix(".czesc")
+    try:
+        if wzor.exists():
+            return wzor
+        MOWA.mkdir(parents=True, exist_ok=True)
+        if not stop:
+            mow("      odczytuję dźwięk z filmu...")
+        r = uruchom([ffmpeg()[1], "-v", "error", "-show_entries", "stream=index,codec_type,codec_name,channels:stream_tags=title"
+                     ":format=duration", "-of", "json", wideo], limit=LIMIT_S, stop=stop)
+        o = json.loads(r.stdout or "{}")
+        st = o.get("streams") or []
+        audio = [x for x in st if x.get("codec_type") == "audio"]
+        if not audio:
+            raise BladApi("Ten plik nie ma dźwięku.")
+        opis = lambda x: " ".join(str(v) for v in (x.get("tags") or {}).values())
+        a = next((x for x in audio if not re.search(r"(?i)comment|komentarz|audiodeskrypcja|descri", opis(x))), audio[0])
+        cmd = [ffmpeg()[0], "-v", "error", "-y", "-i", wideo, "-map", f"0:{a['index']}"]
+        for x in st:
+            if x.get("codec_type") == "subtitle" and x.get("codec_name") in ("subrip", "ass", "ssa", "webvtt", "hdmv_pgs_subtitle", "dvd_subtitle"):
+                cmd += ["-map", f"0:{x['index']}"]
+        cmd += ["-c", "copy"]
+        if a.get("codec_name") not in ("aac", "ac3", "eac3", "mp3", "opus", "vorbis"):     # DTS i dźwięk bezstratny zajęłyby gigabajty
+            cmd += ["-c:a", "ac3", "-b:a", "448k", "-ac", str(min(6, int(a.get("channels") or 2)))]
+        r = od_nowa(lambda: ffmpeg_z_postepem(cmd + ["-f", "matroska", czesc], czesc, float((o.get("format") or {}).get("duration") or 0),
+                                              wideo.stat().st_size, (lambda *_: None) if stop else postep, stop))
+        if r.returncode or not czesc.exists():
+            raise BladApi("Nie udało się odczytać dźwięku z pliku wideo: " + r.stderr.strip()[-200:])
+        os.replace(czesc, wzor)
+        return wzor
+    finally:
+        ODCZYT.release()
+        if not stop:
             postep(0, 0)
-        if not wzor.exists():
-            raise BladApi("Nie udało się odczytać dźwięku z pliku wideo.")
-    mow("      dopasowuję napisy do dźwięku (silnik 1 z 2)...")
-    ff = synchronizuj(wzor, srt, a, "ffsubsync")
-    mow("      sprawdzam wynik drugim silnikiem (2 z 2)...")
-    la = synchronizuj(wzor, srt, b, "lapse")
-    if ff is None:
-        return (b if la is not None else None), 999.0
-    if la and rozjazd(a, b) <= ZGODNOSC_S:
-        return a, rozjazd(a, b)
-    # druga szansa: wzorzec z innych napisów wbudowanych w plik
-    if "subtitle" in info(ffmpeg()[1], wideo)[0] and synchronizuj(wideo, srt, c, "lapse", wbudowane=True):
-        return a, rozjazd(a, c)
-    return a, 999.0
+        try:
+            czesc.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def z_wyprzedzeniem(wideo, jezyk, stop):
+    """W tle, gdy poprzedni film jest dopasowywany: czyta dźwięk następnego i szuka w nim mowy. Nic nie zgłasza."""
+    try:
+        while not WOLNY_DYSK.wait(0.5):
+            if stop():
+                return
+        if next(sciezki_napisow(wideo, jezyk, stop), None):
+            return      # film ma własne napisy, dźwięk nie będzie potrzebny
+        wzor = dzwiek(wideo, stop)
+        with tempfile.TemporaryDirectory() as t:
+            proba = Path(t) / "proba.srt"
+            proba.write_text("".join(f"{n}\n00:{n:02}:00,000 --> 00:{n:02}:02,000\nx\n\n" for n in range(1, 13)), encoding="utf-8")
+            prog, srod, _ = lapse()
+            uruchom([prog, wzor, proba, "nosplit", "--dry-run", "--no-embedded", "--json", "--threads", max(1, (os.cpu_count() or 2) // 2)],
+                    limit=LIMIT_S, stop=stop, srod=srod)
+    except (BladApi, Przerwane, OSError, ValueError):
+        pass            # film i tak przejdzie zwykłą drogą
+
+
+def posprzataj(wideo=None):
+    """Usuwa dźwięk skończonego filmu i pozostałości starsze niż MOWA_DNI."""
+    try:
+        if wideo:
+            plik_dzwieku(wideo).unlink(missing_ok=True)
+        for q in MOWA.iterdir():
+            if time.time() - q.stat().st_mtime > (1 if q.suffix in (".mkv", ".czesc") else MOWA_DNI) * 86400:
+                q.unlink()
+    except OSError:
+        pass
+
+
+def dopasuj(wideo, srt, tmp):
+    """Dopasowuje napisy do dźwięku. -> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność)"""
+    a, b, c = (tmp / f"{srt.stem}.{x}.srt" for x in ("la", "em", "ff"))
+    wzor = dzwiek(wideo)
+    WOLNY_DYSK.set()
+    mow("      dopasowuję napisy do dźwięku...")
+    try:
+        plik, ocena, pewnosc = lapsem(wzor, srt, a)
+    except Zawieszone:
+        raise
+    except BladApi as e:        # bez głównego silnika zostaje drugi, ale jemu samemu nie ufamy
+        mow(f"      ! {e}")
+        return ffsubsync(wzor, srt, c), "unsure", 0.0
+    if ocena == "solid":
+        return plik, ocena, pewnosc
+    # druga szansa: wzorzec z innych napisów wbudowanych w film
+    if "subtitle" in info(ffmpeg()[1], wzor)[0]:
+        p2, o2, s2 = lapsem(wzor, srt, b, wbudowane=True)
+        if p2 and o2 == "solid":
+            return p2, o2, s2
+    if plik and (ocena == "unsure" or not lapse()[2]):
+        mow("      silnik nie jest pewny, sprawdzam drugim...")
+        ff = ffsubsync(wzor, srt, c)
+        if ff and rozjazd(plik, ff) <= ZGODNOSC_S:
+            return plik, "solid", pewnosc
+    # bez dokładnego wykrywacza mowy „nothing” nie dowodzi, że napisy są obce
+    return plik, ocena if lapse()[2] else "unsure", pewnosc
 
 
 # ---------- pobieranie z linku i eksport ----------
@@ -1053,27 +1178,31 @@ KODY = {"pl": "pol", "en": "eng", "de": "ger", "fr": "fre", "es": "spa", "it": "
         "cs": "cze", "uk": "ukr", "ja": "jpn"}
 
 
-def z_pliku(p, jezyk, dokad):
-    """Pełne napisy w tym języku, które już są w pliku wideo: mają właściwe czasy i nie zużywają limitu."""
+def sciezki_napisow(p, jezyk, stop=None):
+    """Ścieżki pełnych napisów tekstowych w tym języku. -> (numer, długość filmu w minutach)"""
     r = uruchom([ffmpeg()[1], "-v", "error", "-select_streams", "s", "-show_entries",
                  "stream=index,codec_name:stream_tags=language,title:stream_disposition=forced:format=duration",
-                 "-of", "json", p], limit=LIMIT_S)
+                 "-of", "json", p], limit=LIMIT_S, stop=stop)
     o = json.loads(r.stdout or "{}")
-    minuty = float(o.get("format", {}).get("duration") or 0) / 60
     for st in o.get("streams", []):
         t = {k.lower(): v for k, v in (st.get("tags") or {}).items()}
-        if (t.get("language", "").lower() not in (jezyk, KODY.get(jezyk)) or st["disposition"]["forced"]
-                or re.search(r"(?i)forced|wymuszone", t.get("title", ""))
-                or st["codec_name"] not in ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")):
-            continue
-        uruchom([ffmpeg()[0], "-v", "error", "-y", "-i", p, "-map", f"0:{st['index']}", "-c:s", "srt", dokad],
+        if (t.get("language", "").lower() in (jezyk, KODY.get(jezyk)) and not st["disposition"]["forced"]
+                and not re.search(r"(?i)forced|wymuszone", t.get("title", ""))
+                and st["codec_name"] in ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")):
+            yield st["index"], float(o.get("format", {}).get("duration") or 0) / 60
+
+
+def z_pliku(p, jezyk, dokad):
+    """Pełne napisy w tym języku, które już są w pliku wideo: mają właściwe czasy i nie zużywają limitu."""
+    for nr, minuty in sciezki_napisow(p, jezyk):
+        uruchom([ffmpeg()[0], "-v", "error", "-y", "-i", p, "-map", f"0:{nr}", "-c:s", "srt", dokad],
                 limit=LIMIT_S + czas_odczytu(p))
         if dokad.exists() and len(czasy(dokad)) >= max(5, 3 * minuty):
             return True
     return False
 
 
-def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos):
+def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos, stop=None):
     """Uruchamia ffmpeg i co sekundę zgłasza postęp liczony z czasu filmu (rozmiar wyniku bywa inny niż źródła)."""
     koniec = threading.Event()
     with tempfile.TemporaryDirectory() as t:
@@ -1099,7 +1228,7 @@ def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos):
         w = threading.Thread(target=licz, daemon=True)
         w.start()
         try:
-            return uruchom([cmd[0], "-progress", dziennik, *cmd[1:]], ruch)
+            return uruchom([cmd[0], "-progress", dziennik, *cmd[1:]], ruch, stop=stop)
         finally:
             koniec.set()
             w.join()
@@ -1233,7 +1362,17 @@ def zrob(p, k, api, nadpisz=False, wlasne=None, eksport=True):
 
 
 def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None):
-    """bazy: lista źródeł, sprawdzane po kolei. -> 'ok' | 'niepewne' | 'brak' | 'pominiete'"""
+    """bazy: lista źródeł, sprawdzane po kolei. -> 'ok' | 'niepewne' | 'brak' | 'pominiete'
+    Przy 'niepewne' k["ocena"] mówi, jak bardzo: 'unsure' (mogą pasować) albo 'nothing' (raczej nie pasują)."""
+    WOLNY_DYSK.clear()
+    try:
+        return _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku)
+    finally:
+        WOLNY_DYSK.set()
+        posprzataj(p)
+
+
+def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku):
     jezyk = k["jezyk"]
     mow(f"\n> {p.name}")
     if not nadpisz and ma_napisy(p, jezyk):
@@ -1275,18 +1414,21 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None):
                     if not czasy(srt):
                         mow("      to nie są poprawne napisy, pomijam")
                         continue
-                    if hash_ok:
+                    wynik, ocena, pewnosc = dopasuj(p, srt, t)
+                    if hash_ok and ocena != "nothing" and (ocena == "unsure" or rozjazd(srt, wynik) <= BEZ_ZMIAN_S):
                         shutil.copyfile(srt, out)
                         mow(f"  OK: napisy zrobione dokładnie pod ten plik -> {out.name}")
                         return "ok"
-                    wynik, r = dopasuj(p, srt, t)
-                    if wynik and r <= ZGODNOSC_S:
+                    if ocena == "solid":
                         shutil.copyfile(wynik, out)
-                        mow(f"  OK: zsynchronizowane, oba silniki zgodne co do {r:.2f} s -> {out.name}")
+                        mow(f"  OK: zsynchronizowane, pewność {pewnosc:.0f} -> {out.name}")
                         return "ok"
-                    mow("      silniki nie są zgodne, wynik niepewny")
-                    if wynik and (najlepszy is None or r < najlepszy[1]):
-                        najlepszy = (wynik, r)
+                    mow("      te napisy nie pasują na pewno, " + ("wynik niepewny" if ocena == "unsure" else "raczej są do innego filmu"))
+                    if hash_ok:
+                        wynik = srt
+                    klucz = (ocena == "unsure", pewnosc)
+                    if wynik and (najlepszy is None or klucz > najlepszy[1]):
+                        najlepszy = (wynik, klucz)
             except Limit as e:
                 limit = e
                 mow(f"  ! {baza.nazwa}: dzienny limit wyczerpany")
@@ -1297,7 +1439,8 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None):
                 mow(f"  ! {e}")
         if najlepszy:
             shutil.copyfile(najlepszy[0], out)
-            mow(f"  ? Zapisane, ale sprawdź: {out.name} może nie trafiać w dialogi")
+            k["ocena"] = "unsure" if najlepszy[1][0] else "nothing"
+            mow(f"  ? Zapisane, ale sprawdź: {out.name} " + ("może nie trafiać w dialogi" if najlepszy[1][0] else "raczej nie pasuje do tego filmu"))
             return "niepewne"
     if limit:
         raise limit

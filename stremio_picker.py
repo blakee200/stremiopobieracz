@@ -1890,11 +1890,15 @@ def subs_turn(job):
     """Czeka na swoja kolej i pokazuje, ktory jest w kolejce. False = anulowano."""
     with LOCK:
         SUBS_TURNS.append(job)
+    ahead = False
     try:
         while not job["cancel"]:
             with LOCK:
                 n = next(i for i, x in enumerate(SUBS_TURNS) if x is job)
             job["step"] = f"czekam na swoją kolej, przede mną: {n + 1}"
+            if n == 0 and not ahead and job["status"] == "napisy" and SUBS_LOCK.locked():
+                ahead = True
+                threading.Thread(target=read_ahead, args=(job,), daemon=True).start()
             if n:
                 time.sleep(0.5)
             elif SUBS_LOCK.acquire(timeout=0.5):
@@ -1904,6 +1908,12 @@ def subs_turn(job):
     finally:
         with LOCK:
             SUBS_TURNS[:] = [x for x in SUBS_TURNS if x is not job]
+
+
+def read_ahead(job):
+    """Nastepny w kolejce: jego dzwiek czytamy, gdy poprzedni film jest dopasowywany."""
+    if (napisy.SILNIK / "gotowe.txt").exists() and os.path.isfile(job["path"]):
+        napisy.z_wyprzedzeniem(Path(job["path"]), load_config()["sub_lang"], lambda: job["cancel"])
 
 
 def stage(job, name):
@@ -1977,11 +1987,13 @@ def add_subs(job, force=False):
                 "rok": int(year.group(0)) if year else None,
                 "sezon": int(info["season"]) if series else None, "odcinek": int(info["episode"]) if series else None,
                 "imdb": str(info.get("id") or ""), "wydanie": hints.get("filename") or (str(text or "").splitlines() or [""])[0]}
-        result = napisy.obsluz(path, {"jezyk": lang}, sources, nadpisz=True, opis_pliku=what)
+        opts = {"jezyk": lang}
+        result = napisy.obsluz(path, opts, sources, nadpisz=True, opis_pliku=what)
         if result == "brak":
             job.update(note="nie znaleziono napisów", subs="brak")
         elif result == "niepewne":
-            job.update(note=f"napisy mogą nie pasować, sprawdź plik {srt.name}", subs="niepewne")
+            how = "raczej nie pasują do tego filmu" if opts.get("ocena") == "nothing" else "mogą nie pasować"
+            job.update(note=f"napisy {how}, sprawdź plik {srt.name}", subs="niepewne")
         elif job["sub"] == "mkv":
             embed(job, path, srt, lang)
             job["note"] = "napisy wbudowane"

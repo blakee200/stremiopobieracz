@@ -1614,9 +1614,12 @@ def fetch(job, url, headers, part):
                     speed = (job["done"] - d0) / (now - t0)
                     job["speed"] = 0.75 * job["speed"] + 0.25 * speed if job["speed"] else speed
                     t0, d0 = now, job["done"]
-                if now - t1 >= STALL * patience(job):
+                if now - t1 >= STALL * (patience(job) if job["alts"] else 1):
                     if job["alts"] and job["done"] - d1 < STALL_SPEED * (now - t1):
                         raise Stalled
+                    if job["done"] - d1 < STALL_SPEED * (now - t1) and (resp.status == 206 or resp.headers.get("Accept-Ranges") == "bytes"):
+                        raise ConnectionError("pobieranie stanęło")     # nowe połączenie zacznie od tego samego miejsca
+                    checked(job)
                     t1, d1 = now, job["done"]
     if not job["cancel"] and job["total"] and job["done"] < job["total"]:
         raise ConnectionError("połączenie przerwane")
@@ -1626,6 +1629,11 @@ def fetch(job, url, headers, part):
         except NotReady:
             part.unlink()
             raise
+
+
+def checked(job):
+    """Praca nad plikiem trwa ponad 3 minuty i wlasnie sprawdzilismy, ze sie posuwa."""
+    job["check"] = f"sprawdzone o {time.strftime('%H:%M')}: działa"
 
 
 def wait_for_slot(job, first=False):
@@ -1767,7 +1775,7 @@ def download(job):
                 continue
             if fails >= 5:
                 raise
-            job["status"] = "ponawiam"
+            job.update(status="ponawiam", check="")
             pause(job, min(2 ** fails, 15) if "PICKER_FAST" not in os.environ else 0.05)
 
 
@@ -1875,18 +1883,41 @@ def save_notify(body):
 # ---------- napisy (napisy.py = projekt NapiSync) ----------
 SUBS_LOCK = threading.Lock()    # synchronizacja mocno obciaza procesor, wiec po jednym pliku naraz
 SUBS_JOB = {"job": None}
+SUBS_TURNS = []                 # kto czeka na SUBS_LOCK, w kolejnosci zgloszen
+
+
+def subs_turn(job):
+    """Czeka na swoja kolej i pokazuje, ktory jest w kolejce. False = anulowano."""
+    with LOCK:
+        SUBS_TURNS.append(job)
+    try:
+        while not job["cancel"]:
+            with LOCK:
+                n = next(i for i, x in enumerate(SUBS_TURNS) if x is job)
+            job["step"] = f"czekam na swoją kolej, przede mną: {n + 1}"
+            if n:
+                time.sleep(0.5)
+            elif SUBS_LOCK.acquire(timeout=0.5):
+                job["step"] = ""
+                return True
+        return False
+    finally:
+        with LOCK:
+            SUBS_TURNS[:] = [x for x in SUBS_TURNS if x is not job]
 
 
 def stage(job, name):
     """Kolejny etap: strona pokazuje, ktory z kolei i ile z niego zrobione."""
     if name in job["plan"]:
         job["at"] = job["plan"].index(name)
-    job.update(p_done=0, p_total=0, speed=0, since=time.time())
+    job.update(p_done=0, p_total=0, speed=0, since=time.time(), check="")
 
 
 def stage_progress(done, total):
     job = SUBS_JOB["job"]
     if job:
+        if not done:        # nowy krok, wiec predkosc liczymy od poczatku
+            job["since"] = time.time()
         spent = time.time() - job["since"]
         job.update(p_done=done, p_total=total, speed=done / spent if spent > 2 else 0)
 
@@ -1896,11 +1927,12 @@ def subs_say(*text, **_):
     if line:
         print("[napisy]", line)
         if job:
-            job["step"] = line.splitlines()[0].lstrip("> ")
+            job.update(step=line.splitlines()[0].lstrip("> "), check="")
 
 
 napisy.mow = subs_say
 napisy.postep = stage_progress
+napisy.sprawdzone = lambda: SUBS_JOB["job"] and checked(SUBS_JOB["job"])
 napisy.przerwano = lambda: bool(SUBS_JOB["job"] and SUBS_JOB["job"]["cancel"])
 
 
@@ -1921,12 +1953,11 @@ def embed(job, path, srt, lang):
 
 def add_subs(job, force=False):
     """Po pobraniu: napisy -> synchronizacja -> jeden plik albo .srt obok. Blad nie psuje pobranego filmu."""
-    job.update(status="napisy", step="czekam na swoją kolej", note="", subs="")
+    job.update(status="napisy", step="", note="", subs="")
     stage(job, "Napisy")
-    while not SUBS_LOCK.acquire(timeout=0.5):
-        if job["cancel"]:
-            job.update(note="bez nowych napisów (anulowano)", subs="brak")
-            return
+    if not subs_turn(job):
+        job.update(note="bez nowych napisów (anulowano)", subs="brak")
+        return
     try:
         SUBS_JOB["job"] = job
         cfg, path, info = load_config(), Path(job["path"]), job["info"]
@@ -1970,12 +2001,11 @@ def add_subs(job, force=False):
 
 def to_tv(job):
     """Kopia gotowego filmu na dysk USB do telewizora. Blad nie psuje pobranego filmu."""
-    job.update(status="telewizor", step="czekam na swoją kolej", tv="")
+    job.update(status="telewizor", step="", tv="")
     stage(job, "Telewizor")
-    while not SUBS_LOCK.acquire(timeout=0.5):
-        if job["cancel"]:
-            job["tv"] = "kopiowanie na TV anulowane"
-            return
+    if not subs_turn(job):
+        job["tv"] = "kopiowanie na TV anulowane"
+        return
     try:
         SUBS_JOB["job"] = job
         path = Path(job["path"])
@@ -2206,7 +2236,7 @@ ACTIVE = ("napisy", "telewizor", "czekam, aż Real-Debrid przygotuje plik", "w k
 
 
 def prepare(job, cfg):
-    job.update(status="w kolejce", error="", cancel=False, speed=0, step="", note="", subs="", tv="", jf="", at=0, since=time.time(), p_done=0, p_total=0)
+    job.update(status="w kolejce", error="", cancel=False, speed=0, step="", check="", note="", subs="", tv="", jf="", at=0, since=time.time(), p_done=0, p_total=0)
     PARALLEL["limit"] = cfg["parallel"]
     job["plan"] = (["Pobieranie"] + ["Napisy"] * (job["sub"] != "nie") + ["Wbudowanie"] * (job["sub"] == "mkv")
                    + ["Telewizor"] * bool(cfg["tv_auto"] and cfg["tv_dir"]))
@@ -2788,7 +2818,7 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/jellyfin"):
             return save_jellyfin(body)
         if key == ("GET", "/api/jobs"):
-            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "note", "src", "subs", "tv", "jf", "plan", "at",
+            keys = ("id", "label", "status", "error", "done", "total", "speed", "path", "step", "check", "note", "src", "subs", "tv", "jf", "plan", "at",
                     "p_done", "p_total")
             return [{k: j.get(k) for k in keys} | {"tid": (j.get("info") or {}).get("id", "")} for j in reversed(list(JOBS.values()))]
         if key == ("POST", "/api/addon"):
@@ -3405,7 +3435,7 @@ const pc=j=>pct(j).toFixed(1).replace('.',',')+'%';
 const eta=j=>{const[d,t]=amt(j);if(!j.speed||!t||d>=t)return'';const s=Math.ceil((t-d)/j.speed),m=Math.floor(s/60);
  return'zostało ok. '+(m>=60?`${Math.floor(m/60)} godz. ${m%60} min`:m?`${m} min ${s%60} s`:`${s} s`)};
 const info=j=>{const src=j.src?' · '+j.src:'';if(j.error)return'Błąd: '+j.error+src;if(j.status==='gotowe')return'Gotowe: '+j.path+src+(j.note?' · '+j.note:'')+(j.tv?' · '+j.tv:'')+(j.jf?' · '+j.jf:'');
- const[d,t]=amt(j);return[j.step||j.status,d&&sz(d)+(t?' z '+sz(t):''),j.speed&&sz(j.speed)+'/s',eta(j),j.src].filter(Boolean).join(' · ')};
+ const[d,t]=amt(j);return[j.step||j.status,d&&sz(d)+(t?' z '+sz(t):''),j.speed&&sz(j.speed)+'/s',eta(j),j.check,j.src].filter(Boolean).join(' · ')};
 const prog=j=>{const p=el('progress'),[d,t]=amt(j);p.setAttribute('aria-label','Postęp: '+j.label);if(t){p.max=t;p.value=d}return p};
 const stages=j=>j.plan.length>1?[el('div',{className:'stages'},...j.plan.map((n,i)=>el('span',{className:i<j.at?'done':i===j.at?'now':'',textContent:(i<j.at?'✓ ':`${i+1}. `)+n})))]:[];
 function bar(r){if(r.some(j=>was[j.id]&&was[j.id]!==j.status&&fin.includes(j.status)))setTimeout(()=>{if(wany())wload().catch(()=>{});shelfLoad();oload().catch(()=>{})},0);for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.includes(was[j.id])&&j.status!=='anulowane'){ended=j.id;clearTimeout(endT);endT=setTimeout(()=>{ended=null;last=''},20000)}was[j.id]=j.status}

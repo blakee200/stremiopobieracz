@@ -1,0 +1,12 @@
+on: push
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install static-ffmpeg
+      - run: python -X utf8 tmp_win.py
+        env: {NAPISYNC_CZUWAJ: '3', NAPISYNC_LIMIT: '5'}

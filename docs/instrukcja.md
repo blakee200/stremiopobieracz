@@ -186,6 +186,15 @@ Wielkość liter i plakatów dopasowuje się do ekranu, a zmienisz ją w „Ster
 
 Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans i jest tylko do odczytu: aplikacja niczego nie zmienia w historii Jellyfina ani Stremio.
 
+### Podsumowanie roku
+
+Zakładka „Podsumowanie” w Bibliotece pokazuje rok w liczbach: godziny, filmy i odcinki, najdłużej oglądane seriale, gatunki, miesiące i rekordowy dzień. Przycisk „Odtwórz mój rok” puszcza to jako plansze na cały ekran. Dalej przechodzisz kliknięciem albo strzałką, a spacja wstrzymuje.
+
+Liczy się to, co obejrzano do końca w odtwarzaczu Kinomatu, Jellyfinie, Stremio i na AniList. Ten sam odcinek z kilku miejsc liczy się raz. Kinomat prowadzi własny dziennik na tym komputerze, więc obejrzane zostaje w podsumowaniu także po skasowaniu pliku.
+
+- Stremio podaje datę tylko ostatniego odcinka serialu. Starsze odcinki liczą się, gdy na pewno obejrzano je w danym roku, czyli gdy serial dodano albo odcinek wyszedł w tym samym roku. Kolejne Kinomat datuje już sam.
+- Odcinki oznaczone hurtem jako obejrzane nie są liczone, ale możesz je doliczyć jednym kliknięciem.
+
 ### Sprzątanie obejrzanych
 
 Gdy Jellyfin jest połączony, biblioteka pokazuje, ile miejsca zajmują obejrzane pliki. Przycisk „Przejrzyj” otwiera ich listę: filmy i sezony (także te obejrzane w części), od największych. Nic nie znika samo: zaznaczasz, co usunąć, i potwierdzasz. Usuwanie działa tak samo jak w widoku filmu, czyli przez Kosz.

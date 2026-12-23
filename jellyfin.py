@@ -246,6 +246,27 @@ def widziane(dane, konto):
     return [w for w in wynik if w[1]]
 
 
+def obejrzenia(dane, konto):
+    """Każdy film i odcinek osobno, także nieobejrzane, żeby było widać cofnięte oznaczenie.
+    -> [{"kind", "id", "name", "year", "season", "episode", "minutes", "last": data UTC, "played"}]"""
+    def wspolne(x, z):
+        n = {k.lower(): str(v) for k, v in (z.get("ProviderIds") or {}).items() if v}
+        u = x.get("UserData") or {}
+        return {"id": n.get("imdb") or (f"anilist:{n['anilist']}" if n.get("anilist", "").isdigit() else ""), "name": z.get("Name") or "?",
+                "year": str(z.get("ProductionYear") or ""), "season": None, "episode": None, "minutes": (x.get("RunTimeTicks") or 0) / 6e8,
+                "last": str(u.get("LastPlayedDate") or "")[:19], "played": bool(u.get("Played"))}
+
+    wynik = [{**wspolne(x, x), "kind": "movie"} for x in zapytaj(dane, userId=konto, IncludeItemTypes="Movie", Fields="ProviderIds,OriginalTitle,Path")]
+    seriale = {x["Id"]: x for x in zapytaj(dane, userId=konto, IncludeItemTypes="Series", Fields="ProviderIds,OriginalTitle,Path")}
+    for x in zapytaj(dane, userId=konto, IncludeItemTypes="Episode", IsMissing="false", Fields="Path"):
+        s, nr, sezon = seriale.get(x.get("SeriesId")), x.get("IndexNumber"), x.get("ParentIndexNumber")
+        if s and nr is not None and sezon is not None:
+            numery = range(nr, max(nr, x.get("IndexNumberEnd") or nr) + 1)
+            w = wspolne(x, s)
+            wynik += [{**w, "kind": "series", "season": sezon, "episode": n, "minutes": w["minutes"] / len(numery)} for n in numery]
+    return wynik
+
+
 def historia(dane, konto):
     """Obejrzane filmy i seriale z nazwami i datami. -> [{"id", "kind", "name", "year", "poster", "last", "episodes": {(sezon, odcinek)}}]"""
     def wpis(x, kind):

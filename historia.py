@@ -36,8 +36,8 @@ def z_jellyfin(dane, konto):
     return wynik
 
 
-def ze_stremio(klucz, katalog):
-    """katalog(numer) -> odcinki serialu"""
+def ze_stremio(klucz, katalog, notuj=None):
+    """katalog(numer) -> odcinki serialu; notuj(pozycja, odcinki) dostaje wszystko, co obejrzane"""
     lista = [x for x in postep.stremio("datastoreGet", authKey=klucz, collection="libraryItem", ids=[], all=True)
              if x.get("type") in ("movie", "series")]
 
@@ -50,6 +50,8 @@ def ze_stremio(klucz, katalog):
             odcinki = postep.obejrzane_odcinki(vid, stan.get("watched"), katalog if NUMER.fullmatch(vid) else lambda _: [])
             if not odcinki:
                 return None
+        if notuj:
+            notuj(x, odcinki)
         return {**w_calosci(vid, odcinki), "kind": x["type"], "name": str(x.get("name") or "?"), "year": "", "poster": adres(x.get("poster")),
                 "last": str(stan.get("lastWatched") or "")[:19]}
 

@@ -47,6 +47,7 @@ from pathlib import Path
 
 import formaty
 import miernik
+import tlumacz
 
 MAC = sys.platform == "darwin"
 if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
@@ -657,6 +658,7 @@ def bez_znacznikow(x):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x))).strip()
 
 
+czy_anime = lambda i: "Anime" in (i.get("gatunki") or ())       # biblioteka podstawia dokładniejsze sprawdzenie
 tytuly_anime = lambda i: None      # biblioteka podstawia tu tytuły z AniList -> (tytuły tego sezonu, numer odcinka w nim)
 
 
@@ -1648,6 +1650,109 @@ def z_filmu(p, jezyk, tmp):
     return najlepszy
 
 
+Z_WZORU = 0.3            # od takiej części dosłownych kwestii mówimy, że to polskie napisy z bazy, a nie tłumaczenie automatu
+
+
+def tytul_napisow(k):
+    """Nazwa ścieżki w filmie, żeby było widać, skąd są napisy."""
+    t = k.get("tlumaczenie")
+    return "" if not t else "Polski (tłumaczenie automatyczne)" if t == "angielskiego" else f"Polski ({t}, dopasowane automatycznie)"
+
+
+def angielskie_z_filmu(p, tmp):
+    """Pełne angielskie napisy tekstowe z pliku. Są zgrane z obrazem, bo pochodzą z tego samego wydania. -> zawartość pliku albo b\"\""""
+    sek, wszystkie = sciezki(p)
+    lista = [x for x in wszystkie if x[1] == "subtitle"]
+    pasuja = [x for x in lista if x[2] in TEKSTOWE and x[2] in W_DZWIEKU and not x[5] and moj_jezyk(x[3], "", "en") is not False
+              and not re.search(r"(?i)\bsigns?\b|\bsongs?\b|comment|komentarz", x[4])]
+    if not pasuja:
+        return ""
+    wzor = dzwiek(p)
+    WOLNY_DYSK.set()
+    # wersja dla niesłyszących i napisy do angielskiego dubbingu różnią się od oryginału, więc są na końcu
+    for x in sorted(pasuja, key=lambda x: bool(re.search(r"(?i)\b(sdh|cc|dub\w*|closed)\b", x[4]))):
+        plik = wyjmij(wzor, [(y[0], y[2]) for y in lista], x[0], tmp)
+        dane = plik.read_bytes() if plik else b""
+        teksty = tlumacz.kwestie(dane)[2]
+        if len(teksty) >= max(5, 3 * sek / 60) and zgadnij("\n".join(teksty)) == "en":
+            return dane
+    return b""
+
+
+def angielskie_z_baz(p, i, bazy, tmp):
+    """Gdy film nie ma angielskich napisów: z baz, ale tylko pewnie dopasowane do dźwięku. -> zawartość pliku albo b\"\""""
+    for nr, baza in enumerate(b for b in bazy if (b.jezyki is None or "en" in b.jezyki) and b.dotyczy(i)):
+        try:
+            mow(f"  szukam angielskich napisów w {baza.nazwa}...")
+            for n, (_, fid, *_r) in enumerate(baza.szukaj(p, i, "en")[:MAKS_PROB]):
+                srt = tmp / f"en{nr}_{n}.srt"
+                try:
+                    baza.pobierz(fid, srt)
+                except BladApi as e:
+                    mow(f"  ! {e}")
+                    continue
+                if czasy(srt) and zgadnij(tresc(srt.read_text(encoding="utf-8"))) in ("en", ""):
+                    wynik, ocena, _ = dopasuj(p, srt, tmp, "en")
+                    if ocena == "solid":
+                        return wynik.read_bytes()
+        except Zawieszone:
+            raise
+        except (BladApi, Limit) as e:
+            mow(f"  ! {baza.nazwa}: {e or 'dzienny limit wyczerpany'}")
+    return b""
+
+
+def z_angielskiego(p, i, k, bazy, tmp, odrzucone):
+    """Ostatnia deska ratunku dla anime. odrzucone: polskie napisy pod inną wersję odcinka [(baza, plik)], ich tekst jest wzorem.
+    -> polski SRT albo "", gdy nie ma z czego tłumaczyć. k["tlumaczenie"]: skąd są te napisy"""
+    angielskie = angielskie_z_filmu(p, tmp) or angielskie_z_baz(p, i, bazy, tmp)
+    if not angielskie:
+        return ""
+    wzor, skad = b"", ""
+    for baza, plik in sorted(odrzucone, key=lambda x: x[0] != AnimeSub.nazwa):      # przy remisie zostaje kolejność bazy
+        if zgadnij(tresc(na_srt(plik.read_bytes()))) == "pl":
+            wzor, skad = plik.read_bytes(), baza
+            break
+    praca = f"ustawiam polskie napisy z {skad} według angielskich" if wzor else "tłumaczę napisy z angielskiego"
+    mow(f"  {praca}...")
+    krok = [0]
+
+    def ruch(ile, z_ilu):
+        if (nowy := min(99, 100 * ile // z_ilu) // 5) > krok[0]:
+            krok[0] = nowy
+            sprawdzone()
+            mow(f"  {praca}, gotowe {5 * nowy}%")
+
+    def przerwij():
+        if przerwano():
+            raise Przerwane
+    with mierz("tlumaczenie"):
+        wynik, czesc = tlumacz.przetlumacz(angielskie, k["gemini"], i["tytul"] + (f", season {i['sezon']}, episode {i['odcinek']}" if i["typ"] == "episode" else ""), przerwij, ruch, wzor)
+    if zgadnij(tresc(wynik)) not in ("pl", ""):
+        raise tlumacz.Blad("Gemini nie przetłumaczyło napisów na polski", True)
+    if wzor:
+        mow(f"  dosłownie z polskich napisów: {czesc:.0%} kwestii")
+    k["tlumaczenie"] = skad if czesc >= Z_WZORU else "angielskiego"
+    return wynik
+
+
+def przetlumaczone(p, i, k, bazy, tmp, w_filmie, odrzucone):
+    """z_angielskiego(), a gdy się nie uda, dopisuje do k["powod"] dlaczego i do k["ponow"], kiedy znowu warto."""
+    try:
+        wynik = z_angielskiego(p, i, k, bazy, tmp, odrzucone)
+        if not wynik:
+            k["powod"] += " Nie ma też angielskich napisów, które można przetłumaczyć."
+        return wynik
+    except tlumacz.Limit as e:
+        k["powod"] += " Tłumaczenie z angielskiego: dzienny limit Gemini jest wyczerpany."
+        k["ponow"] = {"limit": ["Gemini"], "kiedy": e.kiedy, "w_filmie": w_filmie}
+    except (tlumacz.Blad, BladApi) as e:
+        k["powod"] += f" Tłumaczenie z angielskiego: {e}."
+        if getattr(e, "przejsciowy", False) or przejsciowy(e):
+            k["ponow"] = {"limit": [], "kiedy": 0, "w_filmie": w_filmie}
+    return ""
+
+
 def bez_przerobki(p, zostaw, jezyk):
     """Czy film jest już taki, jaki ma być: tylko te ścieżki napisów, a pierwsza jest podpisana i włącza się sama."""
     r = uruchom([ffmpeg()[1], "-v", "error", "-select_streams", "s", "-show_entries", "stream=index:stream_tags=language:stream_disposition=default", "-of", "json", p], limit=LIMIT_S)
@@ -1689,10 +1794,10 @@ def ffmpeg_z_postepem(cmd, plik, dlugosc, rozmiar, zglos, stop=None):
             w.join()
 
 
-def wbuduj(p, srt, out, jezyk, zostaw=(), podpisz=False):
+def wbuduj(p, srt, out, jezyk, zostaw=(), podpisz=False, tytul=""):
     """Kopiuje obraz i dźwięk 1:1, usuwa napisy i wstawia jedne nowe (.srt albo .ass w UTF-8). out może być równe p.
     zostaw: ścieżki napisów z filmu, które mają zostać, jako pary (numer, format); srt=None: bez nowych napisów.
-    podpisz: pierwsza z tych ścieżek jest w moim języku, choć film może tego nie mówić."""
+    podpisz: pierwsza z tych ścieżek jest w moim języku, choć film może tego nie mówić. tytul: nazwa nowych napisów."""
     out.parent.mkdir(parents=True, exist_ok=True)
     if p.stat().st_size * 1.02 > shutil.disk_usage(out.parent).free:
         raise BladApi("Za mało miejsca na dysku na plik z napisami.")
@@ -1717,6 +1822,8 @@ def wbuduj(p, srt, out, jezyk, zostaw=(), podpisz=False):
                 cmd += [f"-c:s:{n}", "srt"]
         if srt or podpisz:
             cmd += ["-metadata:s:s:0", f"language={KODY.get(jezyk, 'und')}"]
+        if srt and tytul:
+            cmd += ["-metadata:s:s:0", f"title={tytul}"]
         cmd += ["-map_metadata", "0", "-map_chapters", "0", "-max_interleave_delta", "0"]
         cmd += ["-disposition:s:0", "default"] * bool(formaty) + ["-f", "matroska", tmp]
         with mierz("wbudowanie") as m:
@@ -1841,7 +1948,9 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None, wbudowane=Tr
     k["ponow"] mówi wtedy, czy warto spróbować jeszcze raz (patrz do_ponowienia); wyjątki mają to samo w polu ponow.
     k["pominiete"]: nazwy źródeł bez klucza, tylko do tego wyjaśnienia.
     k["z_filmu"] przy 'ok': napisy były już w filmie, 'dobre' albo 'przesuniete' (obok filmu leżą poprawione).
-    k["zostaw"] przy 'dobre': ścieżki napisów dla wbuduj()."""
+    k["zostaw"] przy 'dobre': ścieżki napisów dla wbuduj().
+    k["gemini"]: klucz do tłumaczenia anime z angielskiego, gdy polskich nie ma. Przy przejściowym kłopocie z bazą czekamy na nią,
+    chyba że trwa to długo (k["dlugo"]). k["tlumaczenie"] przy 'ok': "angielskiego" albo nazwa bazy, której polski tekst ustawiono według angielskich."""
     WOLNY_DYSK.clear()
     try:
         return _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane)
@@ -1859,7 +1968,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
     out = cel(p, jezyk)
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
-        najlepszy, raport, licznik, moje = None, [], 0, ""
+        najlepszy, raport, licznik, moje, odrzucone = None, [], 0, "", []
         if not wlasne:
             if wbudowane:
                 moje, plik, zostaw = z_filmu(p, jezyk, t)
@@ -1930,6 +2039,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                         wybrana(baza and baza.nazwa)
                         mow(f"  OK: zsynchronizowane, pewność {pewnosc:.0f} -> {out.name}")
                         return "ok"
+                    odrzucone.append((baza.nazwa if baza else "", srt))
                     mow("      te napisy nie pasują na pewno, " + ("wynik niepewny" if ocena == "unsure" else "raczej są do innego filmu"))
                     if hash_ok:
                         wynik = srt
@@ -1950,6 +2060,16 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                 k["powod"] = f"{W_FILMIE[moje]}. {k['powod']}"
                 if k["ponow"]:
                     k["ponow"]["w_filmie"] = True
+            if jezyk == "pl" and moje not in ("niepewne", "obrazkowe") and (not k["ponow"] or k.get("dlugo")) and czy_anime(i):
+                k["powod"] = k["powod"].replace(" Szukanie od razu jeszcze raz nic nie da.", "")
+                if not k.get("gemini"):
+                    k["powod"] += " Aplikacja może przetłumaczyć angielskie: włącz tłumaczenie anime w Ustawieniach, w sekcji „Napisy”."
+                else:
+                    if polskie := przetlumaczone(p, i, k, bazy, t, bool(moje), odrzucone):
+                        out.write_text(polskie, encoding="utf-8")
+                        k["ponow"] = None
+                        mow(f"  OK: napisy z {k['tlumaczenie']}, w czasach angielskich -> {out.name}")
+                        return "ok"
         if najlepszy:
             shutil.copyfile(najlepszy[0], out)
             k["ocena"] = "unsure" if najlepszy[1][0] else "nothing"

@@ -313,6 +313,17 @@ Gdy film zostaje bez napisów, przy nim samym (w „Pobieraniu”, w Bibliotece 
 
 Gdy przeszkodził dzienny limit albo źródło, które nie odpowiadało, film trafia na listę „Czekają na napisy” (Biblioteka → „Napisy”) z godziną następnej próby. Po odnowieniu limitu aplikacja sama szuka tych napisów jeszcze raz, od najdłużej czekających, i dodaje tylko te, których jest pewna. Gdy limit znowu się skończy, reszta czeka do następnego odnowienia. Komputer nie musi być wtedy włączony, bo zaległe próby ruszają po uruchomieniu aplikacji. Źródło, które nie odpowiada, jest sprawdzane po godzinie, a potem coraz rzadziej, przez kilka dni. Filmy, do których napisów nie ma w żadnym źródle, nie trafiają na tę listę. „Spróbuj teraz” nie czeka na limit, a „Nie szukaj” zdejmuje film z listy.
 
+### Tłumaczenie anime z angielskiego
+
+Gdy polskich napisów do anime nie ma w żadnym źródle albo żadne nie pasują, aplikacja może je przygotować z angielskich. W Ustawieniach, w „Napisy”, zaznacz „Tłumacz anime z angielskiego” i wklej [klucz Gemini](https://aistudio.google.com/apikey). Klucz jest darmowy, z dziennym limitem.
+
+- Angielskie napisy bierze z pliku, a gdy ich tam nie ma, z zaznaczonych źródeł, o ile na pewno pasują do dźwięku. Z innych języków nie tłumaczy.
+- Tłumaczy wiernie, bez lokalizacji: imiona, „-san”, nazwy i żarty zostają takie, jak w angielskich.
+- Gdy znalazły się polskie napisy pod inną wersję odcinka (najpierw z AnimeSub.info), ich tekst jest wzorem: aplikacja ustawia go w czasach angielskich, a brakujące kwestie tłumaczy.
+- Ścieżka w filmie nazywa się wtedy „Polski (tłumaczenie automatyczne)” albo „Polski (AnimeSub.info, dopasowane automatycznie)”. Angielskie napisy znikają z pliku tak samo, jak przy zwykłych.
+- Gdy źródło polskich napisów ma chwilowy kłopot albo wyczerpany limit, aplikacja czeka na nie około doby, zanim zacznie tłumaczyć. Po wyczerpaniu limitu Gemini odcinek trafia na listę „Czekają na napisy”.
+- Do Google wysyłany jest tytuł i tekst napisów. W darmowej wersji Google może ich używać do ulepszania swoich usług.
+
 Film jest czytany z dysku raz. Dźwięk następnego filmu w kolejce aplikacja odczytuje, gdy poprzedni jest jeszcze dopasowywany.
 
 Za pierwszym razem AutoSubSync instaluje się sam w folderze `.napisync` w katalogu domowym. Wymaga to Pythona 3.10-3.14 (najlepiej 3.13).

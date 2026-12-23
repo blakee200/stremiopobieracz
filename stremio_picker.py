@@ -55,6 +55,7 @@ import przesylanie
 import rekomendacje
 import rekomendacje_strona
 import skrot
+import tlumacz
 import tmdb
 import tryb_tv
 import wydajnosc
@@ -232,6 +233,7 @@ def load_config():
     cfg.setdefault("notify", True)      # powiadomienia, tylko Windows
     cfg.setdefault("sub_lang", "pl")
     cfg.setdefault("sub_mode", "mkv")
+    cfg.setdefault("tlumacz", False)    # anime bez polskich napisow: tlumaczenie z angielskiego
     cfg.setdefault("tv_dir", "")
     cfg.setdefault("tv_auto", False)
     cfg.setdefault("parallel", 2)       # ile plikow pobierac naraz
@@ -2399,14 +2401,14 @@ napisy.mierz, napisy.wybrana = wydajnosc.mierz, wydajnosc.wybrana
 napisy.przerwano = lambda: bool(SUBS_JOB["job"] and SUBS_JOB["job"]["cancel"])
 
 
-def embed(job, path, srt, lang, keep=()):
+def embed(job, path, srt, lang, keep=(), title=""):
     """Zamienia pobrany plik na MKV, w ktorym sa tylko te napisy. keep: dobre napisy sa juz w filmie, zostaja tylko te sciezki."""
     out, n = path.with_suffix(".mkv"), 2
     while out != path and out.exists():
         out = path.with_name(f"{path.stem} - wersja {n}.mkv")
         n += 1
     stage(job, "Wbudowanie")
-    napisy.wbuduj(path, None if keep else srt, out, lang, keep, podpisz=bool(keep))
+    napisy.wbuduj(path, None if keep else srt, out, lang, keep, podpisz=bool(keep), tytul=title)
     job["path"] = str(out)
     save_queue()
     if out != path:
@@ -2463,8 +2465,10 @@ def match_subs(job, force, measured):
             "rok": int(year.group(0)) if year else None,
             "sezon": int(info["season"]) if series else None, "odcinek": int(info["episode"]) if series else None,
             "imdb": str(info.get("id") or ""), "wydanie": hints.get("filename") or (str(text or "").splitlines() or [""])[0]}
-    opts = {"jezyk": lang, "pominiete": napisy.bez_klucza(cfg["napisy"], cfg["sub_src"], lang)}
+    opts = {"jezyk": lang, "pominiete": napisy.bez_klucza(cfg["napisy"], cfg["sub_src"], lang), "gemini": gemini_key(cfg)}
     result = measured["wynik"] = napisy.obsluz(path, opts, sources, nadpisz=True, opis_pliku=what)
+    origin = opts.get("tlumaczenie")
+    translated = origin and ("napisy przetłumaczone z angielskiego" if origin == "angielskiego" else f"polskie napisy z {origin} ustawione według angielskich")
     ours = opts.get("z_filmu")       # napisy byly juz w pobranym filmie
     if result == "brak":
         job.update(note="bez napisów", subs="brak", why=opts["powod"])
@@ -2478,10 +2482,10 @@ def match_subs(job, force, measured):
             embed(job, path, srt, lang, opts["zostaw"])
         job["note"] = "napisy były już w filmie i pasują"
     elif job["sub"] == "mkv":
-        embed(job, path, srt, lang)
-        job["note"] = "napisy z filmu poprawione, bo były przesunięte" if ours else "napisy wbudowane"
+        embed(job, path, srt, lang, title=napisy.tytul_napisow(opts))
+        job["note"] = translated or ("napisy z filmu poprawione, bo były przesunięte" if ours else "napisy wbudowane")
     else:
-        job["note"] = f"napisy obok: {srt.name}"
+        job["note"] = (f"{translated}, obok: " if translated else "napisy obok: ") + srt.name
     return opts.get("ponow")
 
 
@@ -2542,6 +2546,10 @@ def subs_sources():
     return napisy.zrodla(cfg["napisy"], cfg["sub_src"], cfg["sub_lang"])
 
 
+def gemini_key(cfg):
+    return cfg["napisy"].get("gemini", "") if cfg["tlumacz"] else ""
+
+
 def subs_no_key():
     cfg = load_config()
     return napisy.bez_klucza(cfg["napisy"], cfg["sub_src"], cfg["sub_lang"])
@@ -2552,6 +2560,7 @@ kontrola.otworz(CONFIG.with_name("napisy_przeglad.json"))
 kontrola.jezyk = lambda: load_config()["sub_lang"]
 kontrola.zrodla = subs_sources
 kontrola.bez_klucza = subs_no_key
+kontrola.tlumacz = lambda: gemini_key(load_config())
 kontrola.kolej = subs_shift
 kontrola.zmieniono = subs_fixed
 kontrola.dodano = subs_added
@@ -2761,7 +2770,7 @@ def subs_ready(cfg):
     return bool(napisy.zrodla(cfg["napisy"], cfg["sub_src"], cfg["sub_lang"]))
 
 
-SUB_FIELDS = ("api_key", "login", "haslo", "n24_login", "n24_haslo", "subdl", "subsource", "jimaku")
+SUB_FIELDS = ("api_key", "login", "haslo", "n24_login", "n24_haslo", "subdl", "subsource", "jimaku", "gemini")
 
 
 def save_subs(body):
@@ -2787,10 +2796,21 @@ def save_subs(body):
             api.zaloguj()
         except (napisy.BladApi, napisy.Limit) as e:
             raise AppError(f"OpenSubtitles nie przyjęło danych: {e}")
+    translate = bool(body.get("tlumacz"))
+    if translate and not new["gemini"]:
+        raise AppError("Tłumaczenie anime: wklej klucz Gemini albo odznacz tę opcję.")
+    if translate and new["gemini"] != old.get("gemini", ""):
+        try:
+            tlumacz.sprawdz_klucz(new["gemini"])
+        except tlumacz.Blad as e:
+            raise AppError(str(e))
     with LOCK:
         cfg = load_config()
-        cfg.update(napisy=new, sub_lang=lang, sub_src=src)
+        fresh = translate and not cfg["tlumacz"]
+        cfg.update(napisy=new, sub_lang=lang, sub_src=src, tlumacz=translate)
         save_config(cfg)
+    if fresh:
+        kontrola.ponow_anime()
     skipped = [napisy.BAZY[x].nazwa for x in src if napisy.BAZY[x].jezyki and lang not in napisy.BAZY[x].jezyki]
     return {"note": f"Dla języka „{lang}” nie użyję: {', '.join(skipped)}." if skipped else ""}
 
@@ -3320,7 +3340,7 @@ class Handler(BaseHTTPRequestHandler):
                     "series_dir": cfg["series_dir"], "anime_dir": cfg["anime_dir"], "warn": cfg.get("warn", ""), "sub_lang": cfg["sub_lang"],
                     "sub_mode": cfg["sub_mode"], "sub_src": cfg["sub_src"], "tv_dir": cfg["tv_dir"], "tv_auto": cfg["tv_auto"],
                     "parallel": cfg["parallel"], "info": info, "notify": cfg["notify"] if powiadomienia.DOSTEPNE else None, "background": skrot.W_TLE,
-                    "sub_have": [k for k in SUB_FIELDS if cfg["napisy"].get(k)], "sub_ready": subs_ready(cfg),
+                    "sub_have": [k for k in SUB_FIELDS if cfg["napisy"].get(k)], "sub_ready": subs_ready(cfg), "tlumacz": cfg["tlumacz"],
                     "jellyfin": cfg["jellyfin"].get("url", ""), "tmdb": bool(cfg["tmdb"].get("klucz")),
                     "anilist": cfg["anime"].get("anilist", "")}
         if key == ("POST", "/api/quit"):
@@ -3583,7 +3603,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 #bar{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) auto minmax(0,auto);gap:20px;align-items:center;height:52px;border-radius:0;background:var(--card);text-align:left;font-size:14px;padding:0 22px}#bar b,#bar .dim{overflow:hidden;text-overflow:ellipsis}#bar .dim{max-width:420px}body[data-v=pobieranie] #bar{display:none}
 .cols{display:grid;grid-template-columns:1.1fr 1fr;gap:36px;align-items:start}.job{display:grid;gap:7px;padding:12px 0;border-bottom:1px solid #ffffff12}.job b{overflow-wrap:anywhere;font-weight:600}.job .top{display:flex;gap:10px;align-items:center}.stages{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:13px;color:var(--dim)}.stages .done{color:var(--ok)}.stages .now{color:var(--acc2);font-weight:600}
 .two{flex:1;display:grid;grid-template-columns:230px minmax(0,1fr);gap:30px;overflow:hidden}.sec{display:block;width:100%;height:auto;padding:9px 13px;text-align:left;background:none;white-space:normal}.sec[aria-current]{background:var(--up)}.sec small{display:block;font-size:13px;font-weight:400;color:var(--dim);overflow-wrap:anywhere}.pan{max-width:740px;overflow:auto;padding:3px 6px 20px 3px;scrollbar-width:thin}
-#srcs label{display:flex;align-items:flex-start;gap:9px;padding:4px 0}#srcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:6px 26px}#srcs .row{padding:4px 0 8px 28px}#srcs .row input{flex:1 1 100px}
+.src label{display:flex;align-items:flex-start;gap:9px;padding:4px 0}#srcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:6px 26px}.src .row{padding:4px 0 8px 28px}.src .row input{flex:1 1 100px}
 #li .two{grid-template-columns:220px minmax(0,1fr);overflow:auto;padding-bottom:18px;align-items:start}#li p{max-width:72ch}#li dl{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;margin:0;font-size:14px}#li dt{color:var(--dim)}#li dd{margin:0;overflow-wrap:anywhere}
 #fix{border-radius:16px;background:var(--card);width:min(520px,calc(100% - 32px));padding:22px}
 #msg{position:fixed;z-index:20;top:16px;left:50%;transform:translateX(-50%);max-width:min(720px,92vw);padding:11px 18px;border-radius:12px;background:#f4f2fa;color:#17141f;box-shadow:0 12px 34px #000b;font-size:14px;cursor:pointer}#msg.err{background:#ffd9d9;color:#4a0d12}#msg:empty{display:none}body.zdalnie .dom{display:none!important}
@@ -3653,7 +3673,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
 <form class="stack" id="nf"><div class="row"><h2 class="grow">Napisy</h2><label class="ln">Język <input id="nl" size="4" maxlength="5" aria-label="Kod języka"></label><button class="main">Zapisz</button></div><p class="dim s">Zaznaczone źródła są sprawdzane po kolei, aż napisy będą pasować do dźwięku. Pełne napisy, które są już w pliku, mają zawsze pierwszeństwo.</p>
-<div id="srcs"></div><p class="dim s">Klucze i hasła są zapisywane w postaci zaszyfrowanej. Puste pole oznacza „bez zmian”. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></form>
+<div id="srcs"></div><div id="tlum"></div><p class="dim s">Tłumaczy Gemini od Google: wiernie, bez zmieniania imion, „-san” i żartów na polskie. Klucz jest darmowy, z dziennym limitem. Gdy polskie napisy są, ale pod inną wersję odcinka, bierze ich tekst i ustawia go według angielskich. Do Google trafia tytuł i tekst napisów, a w darmowej wersji Google może ich używać do ulepszania swoich usług.</p><p class="dim s">Klucze i hasła są zapisywane w postaci zaszyfrowanej. Puste pole oznacza „bez zmian”. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></form>
 <form class="stack" id="tf"><h2>Telewizor</h2><p class="dim s">Kopiuje gotowe filmy na pendrive albo dysk USB, z którego odtworzysz je bez komputera. Dźwięk DTS, TrueHD i FLAC, którego telewizory Samsung nie odtwarzają, zamienia na Dolby Digital Plus. Dysk sformatuj jako exFAT.</p>
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" class="dom" id="tb">Wybierz dysk</button></div>
 <label class="ln"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><div><button class="main">Zapisz</button></div><p class="dim s">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></form>
@@ -3718,13 +3738,15 @@ const SRC=[['animesub','AnimeSub.info','anime, polskie'],['napiprojekt','NapiPro
  ['opensubtitles','OpenSubtitles','wszystkie języki',[['api_key','Klucz API'],['login','Login (opcjonalnie)'],['haslo','Hasło']],'https://www.opensubtitles.com/consumers'],
  ['subdl','SubDL','wszystkie języki',[['subdl','Klucz API']],'https://subdl.com'],['subsource','SubSource','wiele języków, także polski',[['subsource','Klucz API']],'https://subsource.net'],
  ['subvault','SubVault','seriale, głównie angielskie'],['jimaku','Jimaku','anime, tylko japońskie',[['jimaku','Klucz API']],'https://jimaku.cc']];
-function sources(){$('srcs').replaceChildren(...SRC.map(([id,n,d,f,u])=>{const c=el('input',{type:'checkbox',value:id,checked:st.sub_src.includes(id)}),
+const TLUM=[['tlumacz','Tłumacz anime z angielskiego','gdy polskich napisów nigdzie nie ma albo nie pasują',[['gemini','Klucz Gemini']],'https://aistudio.google.com/apikey','Weź klucz']];
+function sources(){srcRows($('srcs'),SRC,id=>st.sub_src.includes(id));srcRows($('tlum'),TLUM,()=>st.tlumacz)}
+function srcRows(box,rows,on){box.replaceChildren(...rows.map(([id,n,d,f,u,ut])=>{const c=el('input',{type:'checkbox',value:id,checked:on(id)}),
  k=el('div',{className:'row',hidden:!c.checked},...(f||[]).map(([k,t])=>{const i=el('input',{className:'grow',name:k,type:'password',autocomplete:'new-password',placeholder:t+(st.sub_have.includes(k)?': zapisane':'')});i.setAttribute('aria-label',n+': '+t);return i}),
- ...(u?[el('a',{href:u,target:'_blank',rel:'noreferrer',textContent:'Załóż konto'})]:[]));c.onchange=()=>k.hidden=!c.checked;
+ ...(u?[el('a',{href:u,target:'_blank',rel:'noreferrer',textContent:ut||'Załóż konto'})]:[]));c.onchange=()=>k.hidden=!c.checked;
  return el('div',{className:'src'},el('label',{className:'n'},c,el('span',{},el('b',{textContent:n}),el('span',{className:'dim',textContent:' '+d+(f?'':', bez konta')}))),...(f?[k]:[]))}))}
 $('af').onsubmit=guard(async e=>{e.preventDefault();msg('Dodaję…');await api('addon',{url:$('au').value});$('au').value='';msg('Dodatek dodany.');await state();wreset();guard(wload)();found={};own={};model=null;table();if($('dr').open)load();osrc={};oset(ob)});
-$('nf').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam i zapisuję…');const b={lang:$('nl').value,src:[...$('srcs').querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value)};
- $('srcs').querySelectorAll('input[name]').forEach(i=>b[i.name]=i.value);const r=await api('subs',b);await state();if(wany()){target($('wgo'),'movie_dir',wgo,()=>{},true);wtable()}if($('ogo').go){target($('ogo'),'series_dir',ogo,()=>{},true);otable()}msg('Napisy ustawione. '+r.note);if(!$('sn').hidden){target($('go'),'one_dir',goSeason,have);table()}});
+$('nf').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam i zapisuję…');const b={lang:$('nl').value,src:[...$('srcs').querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value),tlumacz:!!$('tlum').querySelector('input:checked')};
+ $('nf').querySelectorAll('.src input[name]').forEach(i=>b[i.name]=i.value);const r=await api('subs',b);await state();if(wany()){target($('wgo'),'movie_dir',wgo,()=>{},true);wtable()}if($('ogo').go){target($('ogo'),'series_dir',ogo,()=>{},true);otable()}msg('Napisy ustawione. '+r.note);if(!$('sn').hidden){target($('go'),'one_dir',goSeason,have);table()}});
 function upd(u){$('ust').textContent=!u.version?'wersja robocza':u.need_token?'potrzebny token':u.available?'jest nowa wersja':u.error?'nie sprawdzono':'aktualna';
  $('ui').textContent=!u.version?'Ta kopia nie pochodzi z ZIP-a z GitHuba, więc nie aktualizuje się sama.':'Wersja '+u.version+'. '+(u.error||(u.rejected?'Najnowsza wersja nie uruchomiła się poprawnie, więc została poprzednia.':u.available?'Dostępna nowa: '+u.note:'To najnowsza wersja.'));
  $('ut').placeholder='Token GitHub'+(u.has_token?': zapisany':'');$('ua').checked=u.auto;$('as').checked=u.autostart;notice(u)}

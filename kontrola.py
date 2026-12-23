@@ -24,6 +24,7 @@ DANE = {"pliki": {}, "powody": {}, "w_toku": False, "szukanie": SZUKANIE}       
 STAN = {"plik": None, "trwa": "", "nr": 0, "ile": 0, "sciezka": "", "blad": "", "wersja": 1, "praca": None, "czas": 0.0, "zrobione": 0}
 NAPRAWY, STOP = [], [False]
 PRZERWY = (1, 3, 12, 24, 24, 24)            # co ile godzin próbować, gdy źródło nie odpowiada; potem koniec prób
+DLUGO_S = 20 * 3600                         # po takim czekaniu na bazę anime dostaje napisy przetłumaczone
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
 OBRAZKI = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 DOBRE = ("dobre", "obrazkowe", "dubbing")   # film da się oglądać, więc obce języki są zbędne
@@ -35,6 +36,7 @@ NAZWY = {"polski": "pl", "polskie": "pl", "polish": "pl", "english": "en", "angi
 # podstawia aplikacja
 jezyk = lambda: "pl"
 zrodla = lambda: []
+tlumacz = lambda: ""                                # klucz do tłumaczenia anime z angielskiego
 bez_klucza = lambda: []                             # zaznaczone źródła, których nie można sprawdzić
 zmieniono = lambda stara, nowa: None                # plik ma nową zawartość albo nazwę
 zajety = lambda sciezka: False                      # czy plik jest właśnie pobierany albo przerabiany
@@ -104,7 +106,7 @@ def zapamietaj_powod(sciezka, tekst="", ponow=None, obok=None, niepewne=False):
     with LOCK:
         stary = DANE["powody"].pop(str(sciezka), None)
         if tekst:
-            w = DANE["powody"][str(sciezka)] = {"tekst": tekst, "kiedy": time.strftime("%Y-%m-%d")}
+            w = DANE["powody"][str(sciezka)] = {"tekst": tekst, "kiedy": time.strftime("%Y-%m-%d"), "obok": bool(obok), "niepewne": niepewne}
             if ponow:
                 stare = stary if stary and stary.get("czeka") else {}
                 w.update(od=stare.get("od") or time.time(), proby=stare.get("proby", 0), bazy=ponow["limit"],
@@ -146,6 +148,19 @@ def ponow_czekajace():
         if nowe:
             STAN["wersja"] += 1
             uruchom()
+
+
+def ponow_anime():
+    """Tłumaczenie właśnie włączono: anime, dla którego polskich napisów nie było, spróbuje jeszcze raz."""
+    with LOCK, biblioteka.LOCK:
+        for s, w in DANE["powody"].items():
+            if not w.get("czeka") and (b := biblioteka.DANE["pliki"].get(s)):
+                vid = biblioteka.numer(b) or ""
+                if napisy.czy_anime({"imdb": vid, "gatunki": (biblioteka.DANE["opisy"].get(vid) or {}).get("genres")}):
+                    # powody z wcześniejszych wersji nie mówią osobno, że obok filmu leżą niepewne napisy
+                    w.update(czeka=time.time(), od=time.time(), proby=0, bazy=[], niepewne=w.get("niepewne") or bool(re.search(r"są napisy \(\d+\)", w["tekst"])),
+                             w_filmie=w.get("w_filmie") or w["tekst"].startswith("w filmie są już napisy"))
+        zapisz()
 
 
 def odloz_reszte(sciezka):
@@ -350,9 +365,9 @@ def napraw(p, e):
     if json.loads(json.dumps(swiezy)) != json.loads(json.dumps(e["odcisk"])):
         raise Blad("ten plik zmienił się od sprawdzenia, sprawdź bibliotekę jeszcze raz")
     with tempfile.TemporaryDirectory() as t:
-        t, nowe = Path(t), None
+        t, nowe, tytul = Path(t), None, ""
         if e["ocena"] in SZUKAJ:
-            nowe = szukaj(p, t)
+            nowe, tytul = szukaj(p, t)
             if e.get("osobno"):     # tak użytkownik wybrał przy pobieraniu
                 shutil.copyfile(nowe, napisy.cel(p, e["jezyk"]))
                 return p, ""
@@ -374,7 +389,7 @@ def napraw(p, e):
             out, n = p.with_suffix(".mkv"), 2
             while out != p and out.exists():
                 out, n = p.with_name(f"{p.stem} - wersja {n}.mkv"), n + 1
-            napisy.wbuduj(p, nowe, out, e["jezyk"], [(x["nr"], x["format"]) for x in zostaw])
+            napisy.wbuduj(p, nowe, out, e["jezyk"], [(x["nr"], x["format"]) for x in zostaw], tytul=tytul)
     uwagi = []
     if out != p:
         with biblioteka.SKAN:
@@ -396,7 +411,8 @@ def napraw(p, e):
 
 
 def szukaj(p, t):
-    """Nowe napisy z baz, dopasowane do dźwięku. Pliki obok filmu zostają takie, jakie były."""
+    """Nowe napisy z baz, dopasowane do dźwięku, a dla anime w ostateczności przetłumaczone. Pliki obok filmu zostają takie, jakie były.
+    -> (plik, tytuł ścieżki)"""
     bazy = zrodla()
     if not bazy:
         raise Blad("żadne źródło napisów nie jest gotowe, uzupełnij je w Ustawieniach")
@@ -412,14 +428,14 @@ def szukaj(p, t):
           "imdb": vid, "wydanie": p.stem}
     if o.get("genres"):
         co["gatunki"] = o["genres"]
-    cel, k = napisy.cel(p, jezyk()), {"jezyk": jezyk(), "pominiete": bez_klucza()}
+    cel, k = napisy.cel(p, jezyk()), {"jezyk": jezyk(), "pominiete": bez_klucza(), "gemini": tlumacz(), "dlugo": time.time() - (powod(p).get("od") or time.time()) > DLUGO_S}
     zapas = cel.read_bytes() if cel.exists() else None
     czas = (cel.stat().st_atime, cel.stat().st_mtime) if zapas is not None else None
     try:
         wynik = napisy.obsluz(p, k, bazy, nadpisz=True, opis_pliku=co, wbudowane=False)
         if wynik == "ok":
             shutil.copyfile(cel, t / "nowe.srt")
-            return t / "nowe.srt"
+            return t / "nowe.srt", napisy.tytul_napisow(k)
     finally:
         if zapas is not None:
             cel.write_bytes(zapas)

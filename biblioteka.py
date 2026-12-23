@@ -378,6 +378,7 @@ def z_cinemeta(kind, vid):
 
 anime.katalog_seriali = z_cinemeta
 napisy.tytuly_anime = anime.do_napisow
+napisy.czy_anime = lambda i: anime.to_anime(str(i.get("imdb") or ""), i.get("gatunki") or ())
 
 
 def pobierz_polski(tmdb_klucz, kind, vid):

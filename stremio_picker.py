@@ -292,6 +292,32 @@ def library_delete(body):
     return {"gone": gone, "errors": errors}
 
 
+def cleanup(body=None):
+    """Co jest juz obejrzane w Jellyfin i mozna to usunac. Niczego nie usuwa, robi to dopiero library_delete po potwierdzeniu."""
+    body = body or {}
+    if "keep" in body:      # lista sciezek albo null = proponuj znowu wszystko
+        biblioteka.zostaw(None if body["keep"] is None else [str(x) for x in body["keep"]])
+    if body.get("user"):
+        with LOCK:
+            cfg = load_config()
+            if cfg["jellyfin"].get("url"):
+                cfg["jellyfin"]["konto"] = str(body["user"])
+                save_config(cfg)
+    data = load_config()["jellyfin"]
+    out = {"linked": bool(data.get("url")), "users": [], "user": "", "items": [], "kept": 0, "error": ""}
+    if not out["linked"]:
+        return out
+    try:
+        out["users"] = jellyfin.konta(data)
+        ids = [u["id"] for u in out["users"]]
+        out["user"] = data.get("konto") if data.get("konto") in ids else ids[0] if len(ids) == 1 else ""      # przy kilku kontach nie zgadujemy
+        if out["user"]:
+            out.update(biblioteka.do_usuniecia(jellyfin.obejrzane(data, out["user"], biblioteka.do_sprawdzenia())))
+    except jellyfin.BladJellyfin as e:
+        out["error"] = str(e)
+    return out
+
+
 def library_folders(body=None):
     if body:
         folder = check_folder(body.get("folder")) if body.get("add") else str(body.get("folder"))
@@ -597,6 +623,8 @@ def save_jellyfin(body):
                 raise AppError("Wklej klucz API Jellyfina.")
             data = jellyfin.polacz(url, key)
             where = jellyfin.foldery(data)
+            if old.get("konto"):
+                data["konto"] = old["konto"]
         except jellyfin.BladJellyfin as e:
             raise AppError(str(e))
     with LOCK:
@@ -1803,6 +1831,10 @@ class Handler(BaseHTTPRequestHandler):
             return library_folders()
         if key == ("POST", "/api/biblioteka/foldery"):
             return library_folders(body)
+        if key == ("GET", "/api/biblioteka/obejrzane"):
+            return cleanup()
+        if key == ("POST", "/api/biblioteka/obejrzane"):
+            return cleanup(body)
         if key == ("POST", "/api/biblioteka/usun"):
             return library_delete(body)
         if key == ("POST", "/api/biblioteka/pokaz"):
@@ -1946,7 +1978,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:1050px){.cols{grid-template-columns:1fr}.hide{display:none}}
 @media(max-width:760px){body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:12px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
-.two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
+.two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
 </style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Stremio Picker</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
@@ -1980,7 +2012,10 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <section class="view" id="lib" hidden aria-label="Biblioteka"><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><input class="grow" id="lq" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj w bibliotece"><select id="lk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option><option value="none">Bez dopasowania</option></select>
 <select id="ls" aria-label="Kolejność"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select>
 <details id="lf"><summary>Foldery</summary><div class="pop stack" style="width:380px"><h2>Foldery biblioteki</h2><div class="stack s" id="lfl"></div><button id="lfa" type="button">Dodaj folder</button><p class="dim s">Foldery, do których pobiera aplikacja, dodają się same. Usunięcie folderu z tej listy nie kasuje plików.</p></div></details><button id="lr" type="button">Odśwież</button></div>
-<p class="dim s" id="lm" role="status"></p><div class="grid fill" id="lg"></div></div><div id="li" hidden style="display:contents"></div></section>
+<p class="dim s" id="lm" role="status"></p><div class="row" id="cln" hidden></div><div class="grid fill" id="lg"></div></div><div id="li" hidden style="display:contents"></div></section>
+
+<section class="view" id="cl" hidden aria-label="Obejrzane"><div class="row"><button type="button" id="clx">Wróć</button><h1>Obejrzane</h1><span class="gap"></span><label class="ln s" id="clul" hidden>Konto w Jellyfin <select id="clu"></select></label></div>
+<p class="dim s" id="clm" role="status"></p><div class="fill" id="clt"></div><div class="act" id="clgo" hidden></div></section>
 
 <section class="view" id="dl" hidden aria-label="Pobieranie"><div class="row"><h1>Pobieranie</h1><span class="dim s" id="bg" hidden>Możesz zamknąć tę kartę. Pobieranie dokończy się w tle.</span><span class="gap"></span><button type="button" id="stopall" hidden></button></div>
 <div class="cols fill"><div><h2>Trwa</h2><div id="jobs"></div></div><div><h2>Zakończone</h2><div id="jobsf"></div></div></div></section>
@@ -2296,12 +2331,34 @@ const langs=(x,none)=>x?x.length?x.join(', '):none:'';
 async function libGet(m,season,miss){await pick(m.kind,{id:m.id,name:m.name,year:m.year,poster:m.poster});if(!eps.length)return;sNo=season;fillEps();const want=new Set(miss.map(e=>e.episode));
  sel=new Set(eps.filter(e=>e.season===season&&want.has(e.episode)).map(e=>e.id));table();if(sel.size)find()}
 // pyta, a potem usuwa z dysku; name = co dokladnie znika
-function libDel(m,files,name,sea){const D=$('fix'),l=files.filter(f=>f.there),off_=files.length-l.length,no=el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),yes=el('button',{type:'button',className:'main',textContent:'Usuń z dysku'});
+function libDel(m,files,name,sea,after,names=[]){const D=$('fix'),l=files.filter(f=>f.there),off_=files.length-l.length,no=el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),yes=el('button',{type:'button',className:'main',textContent:'Usuń z dysku'});
  yes.onclick=guard(async()=>{yes.disabled=no.disabled=true;msg('Usuwam…');let r;try{r=await api('biblioteka/usun',{paths:l.map(f=>f.path)})}finally{yes.disabled=no.disabled=false}D.close();
-  jobs();if(wl.linked)wload().catch(()=>{});libLoad().catch(()=>{});if(r.gone.length===m.files.length)location.hash='#biblioteka';else await libItem(m.key,sea);
+  jobs();if(wl.linked)wload().catch(()=>{});libLoad().catch(()=>{});if(after)await after();else if(r.gone.length===m.files.length)location.hash='#biblioteka';else await libItem(m.key,sea);
   msg(r.errors.length?'Nie usunięto: '+r.errors.join('; ')+'.':'Usunięto: '+name+'.',r.errors.length)});
- D.replaceChildren(el('div',{className:'stack'},el('h2',{style:'overflow-wrap:anywhere',textContent:'Usunąć '+name+'?'}),el('p',{textContent:`Z dysku ${l.length===1?'zniknie 1 plik':'znikną pliki: '+l.length} (${sz(l.reduce((a,f)=>a+f.size,0))}), razem z osobnymi napisami.`+(off_?` Pliki na odłączonym dysku (${off_}) zostaną.`:'')}),
+ D.replaceChildren(el('div',{className:'stack'},el('h2',{style:'overflow-wrap:anywhere',textContent:'Usunąć '+name+'?'}),el('p',{textContent:`Z dysku ${l.length===1?'zniknie 1 plik':'znikną pliki: '+l.length} (${sz(l.reduce((a,f)=>a+f.size,0))}), razem z osobnymi napisami.`+(off_?` Pliki na odłączonym dysku (${off_}) zostaną.`:'')}),...(names.length?[el('ul',{className:'s',style:'margin:0;padding-left:20px;max-height:40vh;overflow:auto;overflow-wrap:anywhere'},...names.map(n=>el('li',{textContent:n})))]:[]),
   el('p',{className:'dim s',textContent:'Pliki trafią do Kosza, więc miejsce zwolni się po jego opróżnieniu. Z pendrive’a i dysku sieciowego znikną od razu, bez możliwości przywrócenia.'}),el('div',{className:'row'},el('span',{className:'gap'}),no,yes)));D.showModal();no.focus()}
+// ---------- obejrzane w Jellyfin: podpowiedzi, co usunac ----------
+let cln={items:[]},clSel=new Set,clReq=0;
+const clId=x=>x.key+'|'+x.season,clName=x=>`„${x.name}”`+(x.kind==='series'?x.season?`, sezon ${x.season}`:', odcinki specjalne':x.year?` (${x.year})`:''),
+ spans=l=>l.reduce((a,n)=>{const z=a[a.length-1];if(z&&z[1]===n-1)z[1]=n;else a.push([n,n]);return a},[]).map(([a,b])=>a===b?a:a+'-'+b).join(', ');
+async function clLoad(b){const n=++clReq;if(!b&&!cln.items.length)$('clm').textContent='Sprawdzam w Jellyfin…';const r=await api('biblioteka/obejrzane',b);if(n===clReq){cln=r;clShow()}}
+function clShow(){const l=cln.items,sum=x=>sz(x.reduce((a,i)=>a+i.size,0));clSel=new Set(l.map(clId).filter(i=>clSel.has(i)));
+ const ask=cln.users.length>1&&!cln.user&&!cln.error;$('cln').hidden=!l.length&&!ask;$('cln').replaceChildren(el('span',{textContent:ask?'Mogę podpowiadać, które obejrzane pliki usunąć.':`Obejrzane, możesz usunąć: ${sum(l)}`}),el('button',{type:'button',className:'sm',textContent:ask?'Wybierz konto w Jellyfin':'Przejrzyj',onclick:()=>location.hash='#obejrzane'}));
+ $('clul').hidden=cln.users.length<2;$('clu').replaceChildren(...(ask?[el('option',{value:'',textContent:'wybierz'})]:[]),...cln.users.map(u=>el('option',{value:u.id,textContent:u.name,selected:u.id===cln.user})));
+ const m=$('clm');m.className=cln.error?'err s':'dim s';m.replaceChildren(!cln.linked?'Połącz aplikację z Jellyfin w Ustawieniach, a pokażę tu to, co już obejrzano.':cln.error||(ask?'Wybierz u góry konto, na którym oglądasz. Pokażę to, co jest na nim obejrzane.':l.length?'Nic nie znika samo. Zaznacz, co usunąć. Ulubionych z Jellyfin tu nie ma.':'Nie ma tu nic do usunięcia. Pojawią się tu filmy i odcinki oznaczone w Jellyfin jako obejrzane, oprócz ulubionych.'));
+ if(!cln.linked)m.append(' ',el('a',{href:'#ustawienia/jellyfin',textContent:'Otwórz ustawienia'}));
+ if(cln.kept)m.append(` Zostawione pliki: ${cln.kept}. `,el('button',{type:'button',className:'bare sm',textContent:'Pokaż je znowu',onclick:guard(()=>clLoad({keep:null}))}));
+ const go=()=>{const s=l.filter(x=>clSel.has(clId(x))),f=s.flatMap(x=>x.files);$('clgo').hidden=!l.length;
+  $('clgo').replaceChildren(el('span',{className:'grow',textContent:s.length?`Zaznaczono ${many(f.length,'plik','pliki','plików')}, ${sum(s)}`:'Nic nie zaznaczono'}),
+   el('button',{type:'button',className:'main',textContent:'Usuń zaznaczone',disabled:!s.length,onclick:()=>libDel({files:f},f,s.length===1?clName(s[0]):many(f.length,'obejrzany plik','obejrzane pliki','obejrzanych plików'),0,()=>clLoad(),s.length>1?s.map(clWhat):[])}));
+  const a=$('clall');if(a){a.checked=s.length===l.length;a.indeterminate=!!s.length&&s.length<l.length}};
+ const box=(p,f)=>el('input',{type:'checkbox',...p,onchange:e=>{f(e.target.checked);go()}});
+ $('clt').replaceChildren(...(l.length?[el('table',{},el('thead',{},el('tr',{},el('th',{},el('label',{className:'ln'},box({id:'clall'},on=>{clSel=new Set(on?l.map(clId):[]);for(const c of $('clt').querySelectorAll('tbody input'))c.checked=on}),'Tytuł')),...['Obejrzane','Ostatnio','Rozmiar',''].map((x,i)=>el('th',{textContent:x,className:i===1?'m2':''})))),
+  el('tbody',{},...l.map(x=>el('tr',{},el('td',{},el('label',{},box({checked:clSel.has(clId(x))},on=>clSel[on?'add':'delete'](clId(x))),x.poster?el('img',{src:x.poster,alt:'',loading:'lazy'}):'',el('span',{textContent:clName(x)}))),
+   el('td',{textContent:x.kind==='movie'?'cały film':x.episodes.length===x.total?`wszystkie pobrane (${x.total})`:`${x.episodes.length} z ${x.total} pobranych: ${spans(x.episodes)}`}),el('td',{className:'n m2',textContent:x.last?x.last.split('-').reverse().join('.'):''}),el('td',{className:'n',textContent:sz(x.size)}),
+   el('td',{},el('button',{type:'button',textContent:'Zostaw',title:'Nie proponuj więcej',onclick:guard(()=>clLoad({keep:x.files.map(f=>f.path)}))}))))))]:[]));go()}
+const clWhat=x=>clName(x)+(x.kind==='series'?`, odcinki ${spans(x.episodes)}`:'');
+$('clx').onclick=()=>location.hash='#biblioteka';$('clu').onchange=guard(()=>{clSel=new Set;return clLoad({user:$('clu').value})});
 async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+encodeURIComponent(key));if(libKey()!==key)return;const ser=m.kind==='series',box=$('li');
  const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:main?'main':'',type:'button',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),...(ser||m.files.length>1?[' ',el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],ser?`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`:`„${f.name}”`,f.season)})]:[])];
  const gone=f=>f.there?'':' (dysk odłączony)',dl=l=>el('dl',{},...l.filter(x=>x[1]).flatMap(([n,v])=>[el('dt',{textContent:n}),el('dd',{textContent:v})]));
@@ -2322,12 +2379,12 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
   el('span',{className:'gap'}),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
 $('fix').onclose=()=>document.body.append($('msg'));
 const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',aplikacja:'uf'};
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['watchlista','biblioteka','pobieranie','ustawienia'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v;
- for(const[i,x]of[['vs',!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['lib',v==='biblioteka'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
- for(const b of document.querySelectorAll('nav>button'))b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['watchlista','biblioteka','obejrzane','pobieranie','ustawienia'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v;
+ for(const[i,x]of[['vs',!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
+ for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(v==='obejrzane'?'biblioteka':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- clearTimeout(libT);if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ clearTimeout(libT);if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=false;if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;

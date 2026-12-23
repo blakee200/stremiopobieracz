@@ -62,6 +62,12 @@ Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o 
 
 Pliki na odłączonym dysku zostają w bibliotece.
 
+### Sprzątanie obejrzanych
+
+Gdy Jellyfin jest połączony, biblioteka pokazuje, ile miejsca zajmują obejrzane pliki. Przycisk „Przejrzyj” otwiera ich listę: filmy i sezony (także te obejrzane w części), od największych. Nic nie znika samo: zaznaczasz, co usunąć, i potwierdzasz. Usuwanie działa tak samo jak w widoku filmu, czyli przez Kosz.
+
+Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki pobrane ponownie po obejrzeniu. „Zostaw” ukrywa pozycję na stałe, a „Pokaż je znowu” to cofa. Jeśli w Jellyfin jest kilka kont, najpierw wybierz to, na którym oglądasz. Aplikacja nie sprawdza, czy ktoś na innym koncie jest jeszcze w trakcie.
+
 ## Miejsce na dysku
 
 W menu z boku widać wolne miejsce na dyskach, na które pobierasz, i to, ile zostanie po całej kolejce. Przed pobraniem aplikacja pokazuje, ile miejsca zostanie, i oznacza jakości sezonu, które się nie zmieszczą. Gdy brakuje miejsca, pyta, czy pobrać tylko tyle plików, ile się zmieści. Rozmiary pochodzą z opisów źródeł, więc są przybliżone.

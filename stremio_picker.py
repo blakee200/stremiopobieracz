@@ -34,6 +34,7 @@ import historia
 import jellyfin
 import napisy
 import obserwowane
+import partie
 import postep
 import powiadomienia
 import skrot
@@ -64,6 +65,7 @@ RD_TRIES = 120  # 120 x 30 s = godzina
 LOCK = threading.RLock()
 STREAMS = {}   # id -> surowy stream z dodatku
 JOBS = {}      # id -> pobieranie
+BATCHES = []   # dlugie sezony pobierane partiami
 QUEUE = []     # pobierania czekajace na swoja kolej
 BUSY = []      # pobierania w toku
 PARALLEL = {"limit": 2}
@@ -403,14 +405,15 @@ def save_queue():
         with LOCK:
             jobs = [{k: j[k] for k in SAVED if k in j} for j in JOBS.values()
                     if j["status"] == "błąd" or (j["status"] in ACTIVE and not j["cancel"])]
+            batches = json.loads(json.dumps(BATCHES))
         try:
-            if not jobs:
+            if not jobs and not batches:
                 QUEUE_FILE.unlink(missing_ok=True)
                 return
             QUEUE_FILE.parent.mkdir(parents=True, exist_ok=True)
             tmp = QUEUE_FILE.with_suffix(".tmp")
             with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-                f.write(base64.b64encode(seal(json.dumps(jobs).encode(), True)).decode())
+                f.write(base64.b64encode(seal(json.dumps({"jobs": jobs, "batches": batches}).encode(), True)).decode())
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, QUEUE_FILE)
@@ -421,18 +424,20 @@ def save_queue():
 def restore_queue():
     """Po uruchomieniu wznawia to, co przerwalo zamkniecie aplikacji albo komputera."""
     try:
-        jobs = json.loads(seal(base64.b64decode(QUEUE_FILE.read_text()), False))
+        saved = json.loads(seal(base64.b64decode(QUEUE_FILE.read_text()), False))
+        jobs, batches = (saved, []) if isinstance(saved, list) else (saved["jobs"], saved["batches"])      # lista = starsza wersja
     except FileNotFoundError:
-        jobs = []
+        jobs, batches = [], []
     except (OSError, ValueError, AttributeError) as e:
         print("Nie udało się odczytać kolejki:", explain(e))
         try:        # zostawiamy kopie, zeby nowa kolejka jej nie nadpisala
             os.replace(QUEUE_FILE, QUEUE_FILE.with_suffix(".uszkodzona"))
         except OSError:
             pass
-        jobs = []
+        jobs, batches = [], []
     cfg = load_config()
     with LOCK:
+        BATCHES.extend({**b, "next": 0} for b in batches)
         for j in jobs:
             part, status, error = Path(j["part"]), j["status"], j.get("error", "")
             j.update(done=0, total=0)
@@ -889,7 +894,8 @@ def owned_episodes(show, eps):
 
 def active_episodes():
     return {(j["info"].get("id"), int(j["info"]["season"]), int(j["info"]["episode"])) for j in list(JOBS.values())
-            if j["status"] in ACTIVE and j["info"].get("kind") == "series"}
+            if j["status"] in ACTIVE and j["info"].get("kind") == "series"} | {
+            (b["info"]["id"], b["season"], x["episode"]) for b in list(BATCHES) for x in b["todo"]}
 
 
 def followed(refresh=False):
@@ -1658,13 +1664,19 @@ def notify(job):
             if job["status"] != "anulowane":
                 NEWS.setdefault(key, []).append({"info": job["info"], "label": job["label"], "subs": job["subs"], "tv": job["tv"],
                                                  "error": job["error"] if job["status"] == "błąd" else ""})
-            if any(j.get("news") and news_key(j) == key for j in JOBS.values()):
-                return
-            done = NEWS.pop(key, None)
-        if done and powiadomienia.DOSTEPNE and load_config()["notify"]:
-            send_note(*powiadomienia.podsumuj(done))
+        send_news(key)
     except Exception as e:      # powiadomienie to dodatek, pobrany plik jest juz na miejscu
         print("Powiadomienie się nie udało:", explain(e))
+
+
+def send_news(key):
+    """Czeka na reszte sezonu, takze na partie, ktorych jeszcze nie ma w kolejce."""
+    with LOCK:
+        if any(j.get("news") and news_key(j) == key for j in JOBS.values()) or any(b["todo"] and batch_key(b) == key for b in BATCHES):
+            return
+        done = NEWS.pop(key, None)
+    if done and powiadomienia.DOSTEPNE and load_config()["notify"]:
+        send_note(*powiadomienia.podsumuj(done))
 
 
 def send_note(title, text, screen="pobieranie"):
@@ -1835,7 +1847,7 @@ IDLE = int(os.environ.get("PICKER_IDLE", "1800"))
 
 
 def busy():
-    return any(j["status"] in ACTIVE for j in list(JOBS.values()))
+    return any(j["status"] in ACTIVE for j in list(JOBS.values())) or any(b["state"] == "run" for b in list(BATCHES))
 
 
 def quit_app():
@@ -2114,6 +2126,226 @@ def new_download(body):
     return {"added": added, "errors": errors}
 
 
+# ---------- dlugi sezon partiami (partie.py) ----------
+# Zrodla dla kilku odcinkow -> pobranie -> zrodla dla nastepnych. Dziala tez po zamknieciu karty i po restarcie.
+BATCH_GAP = float(os.environ.get("PICKER_PARTIE_PRZERWA", "1"))     # sekundy miedzy pytaniami o zrodla
+BATCH_WAIT = float(os.environ.get("PICKER_PARTIE_CZEKAJ", "60"))    # po ilu sekundach pytac znowu, gdy dodatki milcza
+
+
+def batch_key(b):
+    return "series", b["info"]["id"], b["season"]
+
+
+def new_batches(body):
+    folder, info = check_folder(body.get("folder")), body["info"]
+    sub = body.get("sub") if body.get("sub") in ("mkv", "srt", "nie") else "nie"
+    if sub != "nie" and not subs_ready(load_config()):
+        raise AppError("Najpierw uzupełnij sekcję „Napisy” w Ustawieniach albo wybierz „Bez napisów”.")
+    if not load_config()["addons"]:
+        raise AppError("Najpierw dodaj przynajmniej jeden dodatek w ustawieniach.")
+    model = body.get("model")
+    b = {"id": uuid.uuid4().hex, "info": {"kind": "series", "id": str(info["id"]), "title": str(info["title"]), "year": info.get("year") or ""},
+         "season": int(body["season"]), "folder": folder, "sub": sub, "size": min(20, max(1, int(body["size"]))),
+         "prefs": partie.ustawienia(body.get("prefs") or {}), "group": "", "ids": [], "now": "", "ok": 0, "skipped": [],
+         "model": {k: model[k] for k in ("torrent", "addon", "quality", "bytes", "text", "filename")} if model else None,
+         "state": "run", "step": "", "error": "", "tries": 0, "next": 0, "warn": [], "empty": 0}
+    with LOCK:
+        busy_now = active_episodes()
+        b["todo"] = [{"video": str(x["video"]), "episode": int(x["episode"]), "hours": max(.05, float(x.get("hours") or .75)),
+                      "stream": x.get("stream"), "alts": list(x.get("alts") or [])[:5]} for x in body["items"]
+                     if (b["info"]["id"], b["season"], int(x["episode"])) not in busy_now]
+        if not b["todo"]:
+            raise AppError("Te odcinki już się pobierają albo czekają w kolejce.")
+        b["total"] = len(b["todo"])
+        cfg = load_config()
+        cfg.update(series_dir=folder, sub_mode=sub)
+        if body.get("parallel"):
+            cfg["parallel"] = PARALLEL["limit"] = min(5, max(1, int(body["parallel"])))
+        save_config(cfg)
+        BATCHES.append(b)
+    save_queue()
+    return {"count": b["total"]}
+
+
+def batch_action(body):
+    with LOCK:
+        b = next((b for b in BATCHES if b["id"] == body.get("id")), None)
+        if not b:
+            raise AppError("Tego pobierania nie ma już na liście.")
+        do = body.get("do")
+        if do == "stop" and b["state"] == "run":
+            b.update(state="pause", error="", step="")
+        elif do == "go" and b["state"] == "pause":
+            b.update(state="run", error="", tries=0, next=0, empty=0)
+        elif do == "again" and b["skipped"]:
+            b["todo"] = sorted(b["todo"] + [x["item"] for x in b["skipped"]], key=lambda x: x["episode"])
+            b.update(state="run", error="", tries=0, next=0, empty=0, skipped=[])
+        elif do == "remove":
+            BATCHES.remove(b)
+            if not any(j.get("news") and news_key(j) == batch_key(b) for j in JOBS.values()):
+                NEWS.pop(batch_key(b), None)
+    save_queue()
+    return {}
+
+
+def by_reason(pairs):
+    """[(odcinek, powod)] -> [{"episodes": "1–3, 7", "why": powod}]"""
+    return [{"episodes": partie.numery(n for n, w in pairs if w == why), "why": why} for why in dict.fromkeys(w for _, w in pairs)]
+
+
+def batch_list():
+    with LOCK:
+        failed = [(news_key(j), int(j["info"]["episode"]), j["error"].rstrip(".")) for j in JOBS.values()
+                  if j["status"] == "błąd" and j["info"].get("kind") == "series"]
+        return [{"id": b["id"], "tid": b["info"]["id"], "title": b["info"]["title"], "season": b["season"], "size": b["size"], "total": b["total"],
+                 "state": b["state"], "step": b["step"], "error": b["error"], "left": [x["episode"] for x in b["todo"]],
+                 "ok": b["ok"] + sum(i not in JOBS or bool(JOBS[i]["path"]) for i in b["ids"]),
+                 "failed": by_reason([(n, why) for key, n, why in failed if key == batch_key(b)]),
+                 "skipped": by_reason([(x["item"]["episode"], x["why"]) for x in b["skipped"]])} for b in BATCHES]
+
+
+def batch_pause(b, why):
+    """Lepiej zatrzymac sie i powiedziec dlaczego, niz przeleciec bledami przez reszte sezonu."""
+    with LOCK:
+        if b["state"] != "run" or b not in BATCHES:
+            return
+        b.update(state="pause", error=why, step="")
+    save_queue()
+    print(f"{b['info']['title']}, partie wstrzymane: {why}")
+    batch_note(b, "Wstrzymane", why)
+
+
+def batch_note(b, title, text):
+    if powiadomienia.DOSTEPNE and load_config()["notify"]:
+        try:
+            send_note(f"{title}: {b['info']['title']}, sezon {b['season']}", text)
+        except (OSError, subprocess.SubprocessError, powiadomienia.Wylaczone) as e:
+            print("Powiadomienie się nie udało:", explain(e))
+
+
+def batch_alive(b):
+    return b in BATCHES and b["state"] == "run" and not UPDATE["restart"]
+
+
+def batch_sources(b, item):
+    """-> (zrodla, blad). Po bledzie pyta jeszcze dwa razy; brak zrodel bez bledu to odpowiedz, a nie awaria."""
+    for wait in (3, 10, 0):
+        r = find_streams("series", item["video"])
+        if r["streams"] or not r["errors"] or not wait or not batch_alive(b):
+            return r["streams"], "; ".join(r["errors"])
+        time.sleep(wait * min(1, BATCH_GAP))
+
+
+def batch_step(b):
+    """Jeden krok: czekaj na biezaca partie albo znajdz zrodla i dodaj nastepna."""
+    with LOCK:
+        jobs = [JOBS[i] for i in b["ids"] if i in JOBS]
+        if any(j["status"] in ACTIVE and not j["path"] for j in jobs):
+            b["step"] = f"pobieram odcinki {b['now']}"
+            return
+        if b["ids"]:
+            bad = [j for j in jobs if not j["path"]]
+            b["ok"] += len(b["ids"]) - len(bad)
+            failed, b["ids"] = len(bad) == len(b["ids"]), []
+        else:
+            bad, failed = [], False
+        items = b["todo"][:b["size"]]
+        errors = [j for j in bad if j["status"] == "błąd"]
+        warn, b["warn"] = b["warn"], []
+    if failed and items:
+        return batch_pause(b, f"Nie udał się żaden odcinek z ostatniej partii ({b['now']}). {errors[0]['error'].rstrip('.')}." if errors
+                           else f"Anulowano całą partię ({b['now']}).")
+    if b["empty"] >= 2 and items:
+        return batch_pause(b, f"Dwie partie z rzędu bez źródeł. {warn[0] if warn else ''}".strip())
+    if items and (errors or warn):      # po ostatniej partii o bledach mowi podsumowanie sezonu
+        failed_txt = [f"Nie udały się: {partie.numery(j['info']['episode'] for j in errors)} ({errors[0]['error'].rstrip('.')})."] if errors else []
+        batch_note(b, "Kłopot z odcinkami", " ".join([*failed_txt, *warn, "Pobieram dalej."]))
+    if not items:
+        with LOCK:
+            b.update(state="done", step="")
+            if not b["skipped"] and b in BATCHES:
+                BATCHES.remove(b)
+        save_queue()
+        if warn and not errors:
+            batch_note(b, "Kłopot z odcinkami", " ".join(warn))
+        return send_news(batch_key(b))
+    now, found, seen = partie.numery(x["episode"] for x in items), [], set()
+    b["step"] = f"szukam źródeł dla odcinków {now}"
+    try:
+        for i, x in enumerate(items):
+            if x["stream"] in STREAMS:      # wybrane juz na stronie
+                found.append(([], ""))
+                continue
+            if i:
+                time.sleep(BATCH_GAP)
+            if not batch_alive(b):
+                return
+            found.append(batch_sources(b, x))
+            seen.update(s["id"] for s in found[-1][0])
+        search = [(x, *f) for x, f in zip(items, found) if x["stream"] not in STREAMS]
+        if search and all(err and not l for _, l, err in search) and len(search) == len(items):
+            if not online():
+                b.update(step="brak internetu, czekam", next=time.time() + min(15, BATCH_WAIT))
+                return
+            b["tries"] += 1
+            if b["tries"] > 6:
+                return batch_pause(b, f"Dodatki nie odpowiadają: {search[0][2]}.")
+            wait = min(BATCH_WAIT * 2 ** (b["tries"] - 1), 900)
+            b.update(step=f"dodatki nie odpowiadają, spróbuję znowu o {time.strftime('%H:%M', time.localtime(time.time() + wait))}", next=time.time() + wait)
+            return
+        picks = partie.wybierz([(x["hours"], l) for x, l, _ in search], b["prefs"], b["model"], b["group"])
+        chosen, skipped, need = [], [], 0
+        for x in items:
+            if x["stream"] in STREAMS:
+                chosen.append((x, x["stream"], x["alts"]))
+                need += expected_size(STREAMS[x["stream"]])
+        for (x, l, err), s in zip(search, picks):
+            if s:
+                chosen.append((x, s["id"], partie.zapasowe(s, l, x["hours"], b["prefs"])))
+                need += s["bytes"]
+            else:
+                skipped.append({"item": {**x, "stream": None, "alts": []},
+                                "why": "żadne źródło nie spełnia warunków" if l else f"dodatki nie odpowiedziały ({err})" if err else "brak źródeł"})
+        chosen.sort(key=lambda c: c[0]["episode"])
+        space = disk_space(b["folder"])
+        if chosen and space["free"] - space["queue"] < need:
+            return batch_pause(b, f"Za mało miejsca na odcinki {now}: potrzeba ok. {human_size(need)}, "
+                                  f"a wolne jest {human_size(max(0, space['free'] - space['queue']))}. Zwolnij miejsce i kliknij Wznów.")
+        cfg, infos = load_config(), [{**b["info"], "season": b["season"], "episode": x["episode"]} for x, _, _ in chosen]
+        series_dir(b["folder"], infos, cfg)
+        with LOCK:
+            if not batch_alive(b):
+                return
+            ids = []
+            for (x, sid, alts), info in zip(chosen, infos):
+                try:
+                    ids.append(new_job(sid, info, b["folder"], b["sub"], cfg, alts))
+                except (AppError, ValueError) as e:
+                    skipped.append({"item": {**x, "stream": None, "alts": []}, "why": str(e).rstrip(".")})
+            groups = [s["group"] for s in picks if s and s["group"]]
+            b.update(ids=ids, now=partie.numery(c[0]["episode"] for c in chosen), tries=0, todo=b["todo"][len(items):],
+                     skipped=b["skipped"] + skipped, group=max(groups, key=groups.count) if groups else b["group"],
+                     step=f"pobieram odcinki {now}", empty=0 if ids else b["empty"] + 1,
+                     warn=[f"Pominięte: {x['episodes']} ({x['why']})." for x in by_reason([(x["item"]["episode"], x["why"]) for x in skipped])])
+        save_queue()
+    finally:
+        with LOCK:
+            for sid in seen:
+                STREAMS.pop(sid, None)      # pobieranie ma juz swoje zrodla, a przy 150 odcinkach byloby tego duzo
+
+
+def watch_batches():
+    """Po kolei, zeby dwa sezony naraz nie podwajaly zapytan."""
+    while not UPDATE["restart"]:
+        time.sleep(min(1, BATCH_GAP))
+        b = next((b for b in list(BATCHES) if b["state"] == "run"), None)
+        if b and b["next"] <= time.time():
+            try:
+                batch_step(b)
+            except Exception as e:
+                batch_pause(b, f"{explain(e).rstrip('.')}.")
+
+
 def season_state(body):
     """Odcinki, ktore juz sa w folderze albo w Jellyfin."""
     folder, have, items, cfg = check_folder(body.get("folder")), [], body.get("items") or [], load_config()
@@ -2155,7 +2387,7 @@ def pick_folder(initial):
 
 
 # ---------- HTTP ----------
-PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
+PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
            ("GET", "/api/obserwowane"), ("GET", "/api/postep")}     # o to strona pyta sama
 
 
@@ -2285,6 +2517,10 @@ class Handler(BaseHTTPRequestHandler):
             return {"folder": pick_folder(body.get("initial"))}
         if key == ("POST", "/api/download"):
             return new_download(body)
+        if key == ("GET", "/api/partie"):
+            return batch_list()
+        if key == ("POST", "/api/partie"):
+            return batch_action(body) if body.get("id") else new_batches(body)
         if key == ("GET", "/api/miejsce"):
             return disk_space(a.get("folder"))
         if key == ("POST", "/api/season"):
@@ -2436,7 +2672,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <label class="fld" id="wpl">Pobieraj odcinki naraz <select id="wp"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
 <label class="ln"><input type="checkbox" id="wl"> Tylko polskie</label></div></details><button class="main" type="button" id="find">Znajdź źródła</button></div>
 <div class="chips" id="qs"></div><p class="s" id="ms" role="status" hidden></p>
-<div class="row" id="alb"><label class="ln"><input type="checkbox" id="all"><b id="alt"></b></label><span class="dim s" id="aln"></span><button class="bare sm" type="button" id="none">Odznacz</button><span class="gap"></span><span class="dim s" id="fs" role="status"></span></div>
+<div class="row" id="alb"><label class="ln"><input type="checkbox" id="all"><b id="alt"></b></label><span class="dim s" id="aln"></span><button class="bare sm" type="button" id="none">Odznacz</button><label class="ln s" id="wbl" title="Źródła dla kilku odcinków, pobranie, potem źródła dla następnych. Działa dalej także po zamknięciu karty.">Pobieraj partiami po <select id="wb"><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option value="0">wszystkie naraz</option></select></label><span class="gap"></span><span class="dim s" id="fs" role="status"></span></div>
 <div class="fill" id="et"></div>
 <div class="act" id="go"></div></div></section>
 
@@ -2463,7 +2699,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <p class="dim s" id="clm" role="status"></p><div class="fill" id="clt"></div><div class="act" id="clgo" hidden></div></section>
 
 <section class="view" id="dl" hidden aria-label="Pobieranie"><div class="row"><h1>Pobieranie</h1><span class="dim s" id="bg" hidden>Możesz zamknąć tę kartę. Pobieranie dokończy się w tle.</span><span class="gap"></span><button type="button" id="stopall" hidden></button></div>
-<div class="cols fill"><div><h2>Trwa</h2><div id="jobs"></div></div><div><h2>Zakończone</h2><div id="jobsf"></div></div></div></section>
+<div class="fill"><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><h2>Zakończone</h2><div id="jobsf"></div></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
 <button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
@@ -2538,7 +2774,7 @@ function upd(u){$('ust').textContent=!u.version?'wersja robocza':u.need_token?'p
  $('ut').placeholder='Token GitHub'+(u.has_token?': zapisany':'');$('ua').checked=u.auto;$('as').checked=u.autostart;notice(u)}
 // okienko o nowej wersji; „Później” chowa je do następnej wersji, a przycisk w menu zostaje
 function notice(u){$('ub').hidden=!u.available;$('un').textContent=$('upn').textContent=u.note;up.nr=u.latest;$('up').hidden=!u.available||localStorage.upLater===u.latest;busyUp()}
-const up={nr:''},busyUp=()=>{const b=J.some(j=>!fin.includes(j.status));$('upj').hidden=!b;if(!up.on)$('upi').disabled=b};
+const up={nr:''},busyUp=()=>{const b=J.some(j=>!fin.includes(j.status))||P.some(p=>p.state==='run');$('upj').hidden=!b;if(!up.on)$('upi').disabled=b};
 $('upl').onclick=()=>{localStorage.upLater=up.nr;$('up').hidden=true};
 const peek=()=>{if(!document.hidden&&!up.on)api('update').then(notice).catch(()=>{})};
 setInterval(peek,3e4);document.addEventListener('visibilitychange',peek);
@@ -2702,14 +2938,24 @@ function follow(id,s){model=s;own={[id]:s.id};wantQ=null;sel.add(id);
 function plan(){const es=season().filter(e=>sel.has(e.id)),fit=new Map(es.map(e=>[e.id,fits(e)])),cover={};
  for(const l of fit.values())for(const g of new Set(l.map(s=>s.group)))if(g)cover[g]=(cover[g]||0)+1;
  // to samo wydanie w wielu odcinkach dostaje do 0,08 punktu, zeby sezon byl jednolity
- const best=(e,q)=>{let b=null,top=-1;for(const s of fit.get(e.id)){if(q!=null&&s.quality!==q)continue;const r=rate(s,hours(e),$('ws').value)+(cover[s.group]>1?.08*cover[s.group]/es.length:0);if(r>top){top=r;b=s}}return b};
+ const n=es.filter(e=>found[e.id]).length||1,best=(e,q)=>{let b=null,top=-1;for(const s of fit.get(e.id)){if(q!=null&&s.quality!==q)continue;const r=rate(s,hours(e),$('ws').value)+(cover[s.group]>1?.08*cover[s.group]/n:0);if(r>top){top=r;b=s}}return b};
  const pick=new Map(es.map(e=>[e.id,(own[e.id]&&found[e.id]?.find(s=>s.id===own[e.id]))||same(e)||(wantQ!=null&&best(e,wantQ))||best(e)]));return{es,best,pick}}
+// ---------- partie: tu tylko pierwsza na podglad, reszte dobiera serwer (partie.py) ----------
+let P=[];
+const part=()=>{const n=+$('wb').value;return n&&sel.size>n?n:0},head=es=>es.slice(0,part()||es.length);
+const inPart=e=>P.some(p=>p.tid===cur.id&&p.season===e.season&&p.left.includes(e.episode));
+// odcinki z nastepnych partii licza sie do miejsca na dysku tak, jakby byly sredniej wielkosci
+function guess(es,pick){const l=es.map(e=>pick.get(e.id)).filter(s=>s?.bytes),avg=l.length?sum(l)/l.length:0;return es.map(e=>pick.get(e.id)||{bytes:avg})}
+async function goParts(folder,sub,es,pick){const n=run,size=part(),first=new Set(head(es).map(e=>e.id));await have();const l=es.slice(0,await fit(folder,sub,guess(es,pick)));if(!l.length||n!==run)return;
+ const r=await api('partie',{folder,sub,size,parallel:+$('wp').value,season:sNo,info:{id:cur.id,title:cur.name,year:cur.year},model,prefs:{style:$('ws').value,max:$('wq').value,seeds:+$('wm').value,polish:$('wl').checked,q:wantQ},
+  items:l.map(e=>{const s=pick.get(e.id);return{video:e.id,episode:e.episode,hours:hours(e),...(s&&(first.has(e.id)||own[e.id])?{stream:s.id,alts:spare(s,fits(e),hours(e),$('ws').value)}:{})}})});
+ st.parallel=+$('wp').value;l.forEach(e=>sel.delete(e.id));await jobs();table();msg(`Pobieram ${many(r.count,'odcinek','odcinki','odcinków')} partiami po ${size}. Postęp i błędy są na ekranie „Pobieranie”.`)}
 const sum=l=>l.reduce((a,s)=>a+s.bytes,0),about_=l=>l.length?(l.some(s=>!s.bytes)?'ponad ':'ok. ')+sz(sum(l)):'—';
 const seedTxt=s=>s.ready?'gotowy':s.seeds_n??'?';
 const low=l=>{const n=l.filter(s=>!s.ready&&s.seeds_n!==null).map(s=>s.seeds_n);return n.length?String(Math.min(...n)):l.every(s=>s.ready)?'gotowe':'?'};
 function table(){if($('sn').hidden)return;const{es,best,pick}=plan(),got=es.filter(e=>found[e.id]),focus=document.activeElement?.id,picks=es.map(e=>pick.get(e.id)).filter(Boolean);
  $('et').replaceChildren(...season().map(e=>{const s=pick.get(e.id),c=el('input',{type:'checkbox',id:'c_'+e.id,checked:sel.has(e.id),onchange:()=>{c.checked?sel.add(e.id):sel.delete(e.id);table()}}),
- why=busy.has(e.id)?'szukam…':s?(own[e.id]===s.id?'Twój wybór · ':model?(same(e)===s?'to samo wydanie · ':'inne wydanie · '):'')+s.addon+(s.ready||!s.note?'':' · '+s.note):sel.has(e.id)&&found[e.id]?(found[e.id].length?'nic nie spełnia warunków':'brak źródeł'):future(e)?'jeszcze nie wyszedł':here.has(e.id)?had(e):'';
+ why=busy.has(e.id)?'szukam…':s?(own[e.id]===s.id?'Twój wybór · ':model?(same(e)===s?'to samo wydanie · ':'inne wydanie · '):'')+s.addon+(s.ready||!s.note?'':' · '+s.note):sel.has(e.id)&&found[e.id]?(found[e.id].length?'nic nie spełnia warunków':'brak źródeł'):future(e)?'jeszcze nie wyszedł':here.has(e.id)?had(e):inPart(e)?'czeka na swoją partię':sel.has(e.id)&&part()?'źródło dobiorę później':'';
  c.setAttribute('aria-label',e.episode+'. '+e.name);const mine=here.has(e.id),off=future(e);
  return el('div',{className:'ep'+(sel.has(e.id)?' on':'')+(off?' off':'')},el('label',{},el('div',{className:'pc'},still(e),c,...(mine?[el('span',{className:'bdg',textContent:'✓'})]:[])),
   el('div',{className:'tx'},el('b',{textContent:e.episode+'. '+e.name}),el('span',{className:'dim',textContent:[day_(e.released),e.runtime&&e.runtime+' min'].filter(Boolean).join(', ')}),...(e.overview?[el('span',{className:'ds',title:e.overview,textContent:e.overview})]:[]))),
@@ -2721,20 +2967,21 @@ function table(){if($('sn').hidden)return;const{es,best,pick}=plan(),got=es.filt
  const rows=QS.map(q=>[q,got.map(e=>best(e,q)).filter(Boolean)]).filter(([,l])=>l.length),chip=(q,n,l)=>{const s=low(l),r=room(st.series_dir,st.sub_ready?st.sub_mode:'nie',l),b=el('button',{className:'chip',type:'button',onclick:()=>{wantQ=q;model=null;own={};table()}},n,el('small',{textContent:`${l.length} z ${got.length}, ${about_(l)}`+(s==='gotowe'?', gotowe od ręki':s==='?'?'':', najmniej seedów: '+s)+(r?.left<0?', nie zmieści się':'')}));b.setAttribute('aria-pressed',!model&&wantQ===q);return b};
  $('qs').replaceChildren(...(rows.length?[chip(null,'Automatycznie',got.map(e=>best(e)).filter(Boolean)),...rows.map(([q,l])=>chip(q,q||'nieznana',l))]:[]));
  $('ms').hidden=!model;if(model){const ok=got.filter(e=>pick.get(e.id)===model||same(e)&&pick.get(e.id)===same(e)),bad=got.filter(e=>!ok.includes(e)),oth=bad.filter(e=>pick.get(e.id)),no=bad.filter(e=>!pick.get(e.id)),nr=l=>l.map(e=>e.episode).join(', ');
- $('ms').textContent=busy.size?'Sprawdzam, czy to samo wydanie jest w pozostałych odcinkach…':`Wybrane wydanie pasuje do ${ok.length} z ${es.length} odcinków.`+(oth.length?` Inne źródło dobrane dla: ${nr(oth)}.`:'')+(no.length?` Bez źródła: ${nr(no)}.`:'')}
+ $('ms').textContent=busy.size?'Sprawdzam, czy to samo wydanie jest w pozostałych odcinkach…':`Wybrane wydanie pasuje do ${ok.length} z ${got.length} ${part()?'sprawdzonych odcinków. W następnych partiach też go poszukam':'odcinków'}.`+(oth.length?` Inne źródło dobrane dla: ${nr(oth)}.`:'')+(no.length?` Bez źródła: ${nr(no)}.`:'')}
  let b=$('dlb');if(!b){b=el('button',{id:'dlb',className:'main',onclick:()=>$('go').go()})}if(b.parentNode!==$('go'))$('go').append(b);
- $('go').hidden=!picks.length;$('go').say?.(picks);b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;$('find').disabled=busy.size>0||!es.length;$('find').textContent=es.length?`Znajdź źródła (${es.length})`:'Znajdź źródła';$('all').disabled=$('none').disabled=busy.size>0;if(focus?.startsWith('c_'))$(focus)?.focus()}
+ const pt=part(),est=guess(es,pick),show=pt?picks.length?est:[]:picks;$('wbl').hidden=sel.size<=5;$('go').hidden=!picks.length&&!pt;$('go').say?.(show);b.disabled=busy.size>0&&pt>0;b.textContent=pt?`Pobierz partiami po ${pt} (${es.length}${picks.length?', '+about_(est):''})`:`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;$('find').disabled=busy.size>0||!es.length;$('find').textContent=pt?`Sprawdź źródła pierwszych ${pt}`:es.length?`Znajdź źródła (${es.length})`:'Znajdź źródła';$('all').disabled=$('none').disabled=busy.size>0;if(focus?.startsWith('c_'))$(focus)?.focus()}
 async function have(){const n=run;try{const r=await api('season',{folder:st.series_dir,items:season().map(e=>({...about(e),video:e.id}))});if(n!==run)return;lib=new Set(r.library);here=new Set([...r.have,...r.library]);if(r.error)msg(r.error+' Pokazuję tylko odcinki, które są na dysku.',1)}catch{here=new Set;lib=new Set}table()}
 $('all').onchange=()=>{const l=free_();sel=new Set($('all').checked?l.map(e=>e.id):[]);table();if(!l.length)msg('Masz już wszystkie dostępne odcinki tego sezonu.')};
 $('none').onclick=()=>{sel=new Set;table();$('all').focus()};
-const find=guard(async()=>{const n=run,todo=season().filter(e=>sel.has(e.id)&&!found[e.id]?.length&&!busy.has(e.id)),all=todo.length,errs=new Set;let done=0;msg();todo.forEach(e=>busy.add(e.id));table();
+const find=guard(async()=>{const n=run,todo=head(season().filter(e=>sel.has(e.id))).filter(e=>!found[e.id]?.length&&!busy.has(e.id)),all=todo.length,errs=new Set;let done=0;msg();todo.forEach(e=>busy.add(e.id));table();
  const work=async()=>{for(let e;n===run&&(e=todo.shift());){$('fs').textContent=`Sprawdzone odcinki: ${done} z ${all}`;try{const r=await api('streams?kind=series&id='+encodeURIComponent(e.id));if(n!==run)return;found[e.id]=r.streams;r.errors.forEach(x=>errs.add(x))}catch(x){if(n!==run)return;errs.add(x.message)}
  done++;busy.delete(e.id);$('fs').textContent=`Sprawdzone odcinki: ${done} z ${all}`;table()}};
  await Promise.all([work(),work()]);if(n!==run)return;$('fs').textContent='';if(errs.size)msg('Nie wszystko odpowiedziało: '+[...errs].join('; '),1)});
 $('find').onclick=find;
-async function goSeason(folder,sub){const{es,pick}=plan();let l=es.filter(e=>pick.get(e.id));const n=run;await have();l=l.slice(0,await fit(folder,sub,l.map(e=>pick.get(e.id))));if(!l.length||n!==run)return;
+async function goSeason(folder,sub){const{es,pick}=plan();if(part())return goParts(folder,sub,es,pick);let l=es.filter(e=>pick.get(e.id));const n=run;await have();l=l.slice(0,await fit(folder,sub,l.map(e=>pick.get(e.id))));if(!l.length||n!==run)return;
  const r=await api('download',{folder,sub,parallel:+$('wp').value,items:l.map(e=>({stream:pick.get(e.id).id,alts:spare(pick.get(e.id),fits(e),hours(e),$('ws').value),info:about(e)}))});
  st.parallel=+$('wp').value;l.forEach(e=>{if(r.added.includes(pick.get(e.id).id))sel.delete(e.id)});table();jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length)}
+{const v=localStorage.getItem('sezon_wb');if(v!==null)$('wb').value=v;$('wb').onchange=()=>{localStorage.setItem('sezon_wb',$('wb').value);table()}}
 // jedne ustawienia doboru dla sezonu i watchlisty; dawne osobne wybory z watchlisty tylko uzupelniaja puste
 function prefs(){$('ps').textContent=[$('ws').selectedOptions[0].textContent.replace(/^./,x=>x.toUpperCase()),$('wq').value&&'do '+$('wq').value,`od ${+$('wm').value} seedów`,$('wl').checked&&'tylko polskie'].filter(Boolean).join(', ')}
 for(const[i,o]of[['ws','fs_s'],['wq','fs_q'],['wm','fs_m'],['wl','fs_l']]){const k='sezon_'+i,c=i==='wl'?'checked':'value',v=localStorage.getItem(k)??localStorage.getItem('film_'+o);if(v!==null)$(i)[c]=i==='wl'?v==='true':v;$(i).onchange=()=>{localStorage.setItem(k,$(i)[c]);wantQ=null;prefs();table();wtable();otable()}}
@@ -2860,9 +3107,19 @@ function bar(r){if(r.some(j=>was[j.id]&&was[j.id]!==j.status&&fin.includes(j.sta
 $('bar').onclick=()=>location.hash='#pobieranie';
 // lista odswieza sie co sekunde, wiec nie podmieniamy przycisku, ktory ktos wlasnie naciska
 $('dl').onpointerdown=()=>held=true;for(const x of['pointerup','pointercancel'])addEventListener(x,()=>setTimeout(()=>held=false));
-async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify(r);if(h===last||held)return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);busyUp();
+const pbad=p=>[...p.failed.map(x=>`Nieudane: ${x.episodes} (${x.why}).`),...p.skipped.map(x=>`Pominięte: ${x.episodes} (${x.why}).`)];
+let pwas=null;
+function parts(){const now=new Map(P.map(p=>[p.id,[p.error,...pbad(p)]]));
+ if(pwas)for(const p of P){const old=pwas.get(p.id)||[],fresh=now.get(p.id).filter(t=>t&&!old.includes(t));if(fresh.length)msg(`${p.title}, sezon ${p.season}: ${fresh.join(' ')}`,1)}
+ pwas=now;const act=(p,t,d,c='')=>el('button',{type:'button',id:'j_'+p.id+d,className:'sm '+c,textContent:t,onclick:guard(async()=>{await api('partie',{id:p.id,do:d});await jobs()})});
+ $('parts').hidden=!P.length;$('parts').replaceChildren(...P.map(p=>{const bar=el('progress',{max:p.total,value:p.ok}),run=p.state==='run';bar.setAttribute('aria-label',`Postęp sezonu: ${p.title}`);
+  return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:`${p.title}, ${p.season?'sezon '+p.season:'odcinki specjalne'}, partie po ${p.size}`}),el('span',{className:'n',textContent:`pobrane ${p.ok} z ${p.total}`}),
+   ...(run?[act(p,'Wstrzymaj','stop')]:p.state==='pause'?[act(p,'Wznów','go','main')]:[]),...(p.skipped.length&&!run?[act(p,'Szukaj pominiętych ponownie','again')]:[]),...(run?[]:[act(p,'Usuń z listy','remove')])),bar,
+   el('span',{className:p.error?'s err':'dim s',textContent:p.error||(p.state==='done'?'Zakończone.':(run?p.step.replace(/^./,x=>x.toUpperCase())||'Zaczynam':'Wstrzymane')+(p.left.length?`. W następnych partiach: ${many(p.left.length,'odcinek','odcinki','odcinków')}.`:'.'))}),
+   ...pbad(p).map(t=>el('span',{className:'s err',textContent:t})))}))}
+async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie')]);if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify([r,P]);if(h===last||held)return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);busyUp();parts();
  const act=r.filter(j=>!fin.includes(j.status)).reverse().sort((a,b)=>(a.status==='w kolejce')-(b.status==='w kolejce')),end=r.filter(j=>fin.includes(j.status)),stop=act.filter(j=>j.status!=='napisy'&&j.status!=='telewizor');
- $('jn').textContent=act.length||'';$('stopall').hidden=stop.length<2;$('stopall').textContent=`Anuluj wszystkie pobierania (${stop.length})`;$('stopall').onclick=guard(()=>Promise.all(stop.map(j=>api('cancel',{id:j.id}))));
+ const on=P.filter(p=>p.state==='run');$('jn').textContent=act.length+P.reduce((a,p)=>a+(p.state==='run'?p.left.length:0),0)||'';$('stopall').hidden=stop.length<2&&!(stop.length&&on.length);$('stopall').textContent=`Anuluj wszystkie pobierania (${stop.length})`;$('stopall').onclick=guard(async()=>{await Promise.all(on.map(p=>api('partie',{id:p.id,do:'stop'})));await Promise.all(stop.map(j=>api('cancel',{id:j.id})))});
  const focus=document.activeElement?.id,b=(j,t,f,c)=>el('button',{type:'button',id:'j_'+j.id+t,className:'sm '+(c||''),textContent:t,onclick:guard(f)});
  $('jobs').replaceChildren(...act.map(j=>{const wait=j.status==='w kolejce';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'n'+(wait?' dim s':''),textContent:wait?'w kolejce'+(j.total?', '+sz(j.total):''):pct(j)!==null?pc(j):''}),
   b(j,j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',()=>api('cancel',{id:j.id}))),...(wait?[]:[prog(j),...stages(j),el('span',{className:'dim s',textContent:info(j)})]))}),...(act.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Nic się teraz nie pobiera.'})]));
@@ -3049,6 +3306,7 @@ def main():
     biblioteka.odswiez(library_dirs)
     threading.Thread(target=watch_updates, daemon=True).start()
     threading.Thread(target=watch_progress, daemon=True).start()
+    threading.Thread(target=watch_batches, daemon=True).start()
     if powiadomienia.DOSTEPNE:
         threading.Thread(target=watch_episodes, daemon=True).start()
     if skrot.W_TLE:

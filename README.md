@@ -4,12 +4,13 @@ Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i ot
 
 **[Pobierz (ZIP)](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip)** · [Jak uruchomić](#jak-uruchomić) · [Instrukcja](docs/instrukcja.md)
 
-![Biblioteka z plakatami pobranych filmów](docs/biblioteka.jpg)
+![Biblioteka z rzędami gatunków i filtrami z boku](docs/biblioteka.jpg)
 
 ## Co potrafi
 
 - **[Przeglądanie](docs/instrukcja.md#przeglądanie-po-gatunkach-i-latach):** popularne tytuły w rzędach jak w Stremio, z filtrami gatunku, dekady, roku i oceny.
-- **[Rekomendacje](docs/instrukcja.md#rekomendacje):** proponuje, co obejrzeć i dlaczego, a quiz wybiera film, serial albo anime z bazy, biblioteki i watchlisty.
+- **[Rekomendacje](docs/instrukcja.md#rekomendacje):** proponuje, co obejrzeć i dlaczego, a quiz wybiera film, serial albo anime z bazy, biblioteki, watchlisty i list z 4chana.
+- **[Biblioteka](docs/instrukcja.md#biblioteka):** pobrane tytuły w rzędach według gatunków albo dekad, z filtrami z boku i osobną sekcją anime.
 - **[Całe sezony naraz](docs/instrukcja.md#cały-sezon-albo-kilka-odcinków-naraz):** zaznaczasz odcinki, a aplikacja sama dobiera źródła, ważąc jakość, seedy i rozmiar.
 - **[Napisy](docs/instrukcja.md#automatyczne-napisy):** szuka ich w ośmiu bazach, dopasowuje do dźwięku i wbudowuje w plik.
 - **[Odtwarzacz](docs/instrukcja.md#odtwarzacz):** gra pliki z dysku w przeglądarce, pomija openingi i endingi i włącza następny odcinek.
@@ -20,8 +21,10 @@ Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i ot
 - **[Jellyfin](docs/instrukcja.md#jellyfin):** pokazuje, co już masz, i odświeża bibliotekę po pobraniu.
 - **[Dostęp zdalny](docs/instrukcja.md#dostęp-zdalny-z-laptopa):** filmy z domu na laptopie, przez Tailscale.
 
-| Wybór źródła | Cały sezon |
+| Przeglądanie | Rekomendacje |
 |---|---|
+| ![Horrory z lat 20. w ekranie Szukaj](docs/przegladanie.jpg) | ![Propozycja filmu z uzasadnieniem](docs/rekomendacje.jpg) |
+| **Wybór źródła** | **Cały sezon** |
 | ![Lista źródeł filmu](docs/zrodla.jpg) | ![Zaznaczony sezon z dobranymi źródłami](docs/sezon.jpg) |
 | **Odtwarzacz** | **Tryb telewizorowy** |
 | ![Odtwarzacz z polskimi napisami](docs/odtwarzacz.jpg) | ![Biblioteka w trybie telewizorowym](docs/tv.jpg) |

@@ -16,7 +16,7 @@ Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i ot
 - **[Odtwarzacz](docs/instrukcja.md#odtwarzacz):** gra pliki z dysku w przeglądarce, pomija openingi i endingi i włącza następny odcinek.
 - **[Telewizor](docs/instrukcja.md#przesyłanie-na-telewizor):** przesyła film na Samsunga, Android TV i Chromecasta.
 - **[Tryb telewizorowy](docs/instrukcja.md#tryb-telewizorowy-i-kontroler):** duża biblioteka obsługiwana z kanapy kontrolerem do gier.
-- **[Nowe odcinki](docs/instrukcja.md#obserwowane-seriale):** pilnuje obserwowanych seriali i daje znać, gdy odcinek można pobrać.
+- **[Nowe odcinki](docs/instrukcja.md#obserwowane-seriale):** pilnuje obserwowanych seriali i daje znać, gdy odcinek można pobrać. Przy wybranych serialach pobiera go od razu, razem z napisami.
 - **[Anime](docs/instrukcja.md#anime) i [watchlista](docs/instrukcja.md#watchlista-z-letterboxd):** listy z AniList i Letterboxd.
 - **[Jellyfin](docs/instrukcja.md#jellyfin):** pokazuje, co już masz, i odświeża bibliotekę po pobraniu.
 - **[Dostęp zdalny](docs/instrukcja.md#dostęp-zdalny-z-laptopa):** filmy z domu na laptopie, przez Tailscale.

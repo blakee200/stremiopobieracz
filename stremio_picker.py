@@ -551,7 +551,7 @@ def watchlist(refresh=False):
     cfg = load_config()
     link, folder = cfg["watchlista"], cfg["movie_dir"]
     if not link.get("url"):
-        return {"linked": False, "films": [], "error": "", "free": None}
+        return {"linked": False, "films": [], "error": ""}
     with WATCH_LOCK:
         if refresh or time.time() - WATCH["time"] > WATCH_FRESH:
             try:
@@ -569,8 +569,7 @@ def watchlist(refresh=False):
             disk = on_disk(folder, {"kind": "movie", "id": f["id"], "title": f["name"], "year": f["year"]})
             where = "jellyfin" if f["id"] in owned else "disk" if disk else ""
         out.append({**f, "state": "busy" if f["id"] in busy_ids else "have" if where else "", "where": where})
-    return {"linked": True, "films": out, "error": error,
-            "free": shutil.disk_usage(folder).free if os.path.isdir(folder) else None}
+    return {"linked": True, "films": out, "error": error}
 
 
 # ---------- Jellyfin (jellyfin.py) ----------
@@ -850,6 +849,51 @@ def ensure_stremio(job):
     raise Fatal("Stremio nie odpowiada. Otwórz je ręcznie i kliknij Ponów.")
 
 
+# ---------- miejsce na dysku ----------
+def disk_id(folder):
+    """Ten sam numer = ten sam dysk. Folder moze jeszcze nie istniec, wtedy liczy sie najblizszy istniejacy."""
+    path = Path(folder)
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    return path.stat().st_dev
+
+
+def disk_space(folder):
+    """Wolne miejsce i to, co jeszcze zajmie kolejka na tym samym dysku."""
+    folder = check_folder(folder)
+    usage, disk, queue, big = shutil.disk_usage(folder), disk_id(folder), 0, 0
+    for j in list(JOBS.values()):
+        if j["status"] not in ACTIVE or j["cancel"]:
+            continue
+        try:
+            if disk_id(j["folder"]) != disk:
+                continue
+        except OSError:
+            continue
+        size = j["total"] or expected_size(j["stream"])
+        if not j["path"]:
+            queue += max(0, size - j["done"])
+        if j["sub"] == "mkv":
+            big = max(big, size)    # przy wbudowaniu napisow plik jest przez chwile na dysku dwa razy
+    return {"disk": str(disk), "free": usage.free, "total": usage.total, "queue": int(queue), "big": int(big)}
+
+
+def check_space(job, part, total, have):
+    """Lepiej zatrzymac sie przed pobraniem niz zapelnic dysk w polowie pliku."""
+    try:
+        free, disk = shutil.disk_usage(part.parent).free, disk_id(part.parent)
+        if not have and part.exists():
+            free += part.stat().st_size     # zaczynamy od zera, wiec stara czesc zniknie
+        with LOCK:
+            others = [j for j in BUSY if j is not job and j["status"] == "pobieranie"]
+        free -= sum(max(0, j["total"] - j["done"]) for j in others if disk_id(j["folder"]) == disk)
+    except OSError:
+        return
+    if total - have > free:
+        raise Fatal(f"Za mało miejsca na dysku: potrzeba jeszcze {human_size(total - have)}, "
+                    f"a wolne jest {human_size(max(0, free))}. Zwolnij miejsce i kliknij Ponów.")
+
+
 # ---------- pobieranie ----------
 def clean(name):
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", str(name))
@@ -978,6 +1022,7 @@ def fetch(job, url, headers, part):
         length = resp.headers.get("Content-Length")
         total = have + int(length) if length else 0
         check_size(job["stream"], total)
+        check_space(job, part, total, have)
         job["total"] = total
         job["ext"] = guess_ext(job["stream"], resp)
         job["done"] = have
@@ -1663,7 +1708,7 @@ def new_download(body):
 
 
 def season_state(body):
-    """Wolne miejsce w folderze i odcinki, ktore juz w nim sa."""
+    """Odcinki, ktore juz sa w folderze albo w Jellyfin."""
     folder, have, items, cfg = check_folder(body.get("folder")), [], body.get("items") or [], load_config()
     series_dir(folder, items, cfg)
     library, error = [], ""
@@ -1676,7 +1721,7 @@ def season_state(body):
     for x in items:
         if on_disk(folder, x):
             have.append(x["video"])
-    return {"free": shutil.disk_usage(folder).free, "have": have, "library": library, "error": error}
+    return {"have": have, "library": library, "error": error}
 
 
 def pick_folder(initial):
@@ -1703,7 +1748,7 @@ def pick_folder(initial):
 
 
 # ---------- HTTP ----------
-PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka")}     # o to strona pyta sama
+PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka")}     # o to strona pyta sama
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1815,6 +1860,8 @@ class Handler(BaseHTTPRequestHandler):
             return {"folder": pick_folder(body.get("initial"))}
         if key == ("POST", "/api/download"):
             return new_download(body)
+        if key == ("GET", "/api/miejsce"):
+            return disk_space(a.get("folder"))
         if key == ("POST", "/api/season"):
             return season_state(body)
         if key == ("POST", "/api/cancel"):
@@ -1904,6 +1951,7 @@ nav{background:var(--side);display:flex;flex-direction:column;gap:3px;padding:20
 nav>button{display:flex;align-items:center;gap:12px;height:44px;flex:none;background:none;color:var(--dim)}nav>button:hover{background:none;color:var(--fg)}nav>button[aria-current]{background:var(--up);color:var(--fg);font-weight:600}nav>button[aria-current] svg{color:var(--acc2)}nav svg{flex:none}nav i{margin-left:auto;font-style:normal;font-size:13px;color:var(--fg)}
 .logo{display:flex;align-items:center;gap:11px;font-size:16px;font-weight:700;padding:0 11px 18px}.logo img{width:26px;height:26px}
 #ub{display:grid;gap:9px;background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px;font-size:14px}#ub b{font-weight:600;overflow-wrap:anywhere}
+#sp{display:grid;gap:10px;padding:0 13px 12px;font-size:13px;color:var(--dim)}#sp>div{display:grid;gap:5px}#sp b{font-weight:600;color:var(--fg)}#sp progress{height:4px}.room{flex:1 0 100%;font-size:14px;color:var(--dim)}.room.err{color:var(--bad)}
 main{overflow:hidden}.view{height:100%;display:flex;flex-direction:column;gap:14px;padding:22px 26px 0;overflow:hidden}.view h1{margin-right:8px}.fill{flex:1;overflow:auto;padding-bottom:18px;scrollbar-width:thin}
 #sf{max-width:900px}#q{border-radius:22px;height:44px;padding:0 20px}#sf select,#sf button{border-radius:22px;height:44px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:20px 16px;align-content:start;padding:4px 4px 18px}
@@ -1928,7 +1976,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 #fix{border-radius:16px;background:var(--card);width:min(520px,calc(100% - 32px));padding:22px}
 #msg{position:fixed;z-index:20;top:16px;left:50%;transform:translateX(-50%);max-width:min(720px,92vw);padding:11px 18px;border-radius:12px;background:#f4f2fa;color:#17141f;box-shadow:0 12px 34px #000b;font-size:14px;cursor:pointer}#msg.err{background:#ffd9d9;color:#4a0d12}#msg:empty{display:none}
 @media(max-width:1050px){.cols{grid-template-columns:1fr}.hide{display:none}}
-@media(max-width:760px){body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:12px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
+@media(max-width:760px){body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:12px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
 </style></head><body>
@@ -1937,7 +1985,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
 <button type="button" data-v="biblioteka"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v14M7.5 3v14M12 3.5l4.5 13"/></svg>Biblioteka</button>
 <button type="button" data-v="pobieranie"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5l4.5 4.5 4.5-4.5M3 17h14"/></svg>Pobieranie<i id="jn"></i></button>
-<div class="gap"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
+<div class="gap"></div><div id="sp"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
 <button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
 <main>
 <section class="view" id="vs" aria-label="Szukaj"><form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
@@ -2081,8 +2129,8 @@ function openDr(){const ser=cur.kind==='series',e=ser?eps.find(e=>e.id===epId):n
  if(ser)$('dgo').append(el('button',{type:'button',textContent:'Tylko ten odcinek',onclick:then((v,s)=>{own_(v,s)})}),el('button',{type:'button',textContent:'Dopasuj resztę sezonu',onclick:then((v,s)=>follow(v,s))}));
  $('dgo').append(el('button',{type:'button',id:'dgb',className:'main',onclick:()=>$('dgo').go()}));if(!$('dr').open)$('dr').showModal();$('dx').focus();return load()}
 const own_=(v,s)=>{own[v]=s.id;sel.add(v);table()};
-async function goOne(f,m){const s=list.find(s=>s.id===openId),e=eps.find(e=>e.id===vid())||{};if(!s)return;
- await api('download',{stream:s.id,alts:spare(s,filtered(),hours(),'mid'),folder:f,sub:m,info:about(e)});$('dr').close();msg('Dodano do pobierania.');jobs();if(wl.linked)await wload()}
+async function goOne(f,m){const s=list.find(s=>s.id===openId),e=eps.find(e=>e.id===vid())||{};if(!s)return;const alts=spare(s,filtered(),hours(),'mid'),what=about(e);if(!await fit(f,m,[s]))return;
+ await api('download',{stream:s.id,alts,folder:f,sub:m,info:what});$('dr').close();msg('Dodano do pobierania.');jobs();if(wl.linked)await wload()}
 $('dx').onclick=()=>$('dr').close();$('dr').onclick=e=>{if(e.target===$('dr'))$('dr').close()};
 $('dr').onclose=()=>{req++;openId=null;epId='';if(back){cur=back;back=null}document.body.append($('msg'))};
 async function load(){const n=++req,id=vid(),had_=cur.kind==='series'?found[id]:wsrc[id];let r=had_?.length&&{streams:had_,errors:[]};$('de').textContent='';$('dgo').hidden=true;
@@ -2093,10 +2141,31 @@ const shown=()=>{const o={rate:s=>rate(s,hours(),'mid'),q:s=>(QP[s.quality]||0)*
  return o?l.map(s=>[o(s),s]).sort((a,b)=>(b[1].ok-a[1].ok)||b[0]-a[0]).map(x=>x[1]):l};
 const filtered=()=>{const w=$('f').value.toLowerCase().split(/\s+/).filter(Boolean);return list.filter(s=>(!$('pl').checked||s.polish)&&w.every(x=>(s.quality+' '+s.addon+' '+s.audio+' '+s.subs+' '+s.text).toLowerCase().includes(x)))};
 // folder + napisy + okno wyboru folderu; box.go() uruchamia pobieranie z tymi ustawieniami
-function target(box,k,go,changed=()=>{}){const i=el('input',{className:'grow',value:st[k]});i.setAttribute('aria-label','Folder');i.oninput=()=>st[k]=i.value;i.onchange=changed;
- const m=el('select',{onchange:()=>st.sub_mode=m.value},...[['mkv','Jeden plik z napisami'],['srt','Napisy w osobnym pliku'],['nie','Bez napisów']].map(([v,t])=>el('option',{value:v,textContent:t})));m.value=st.sub_ready?st.sub_mode:'nie';m.setAttribute('aria-label','Napisy');
+function target(box,k,go,changed=()=>{}){const i=el('input',{className:'grow',value:st[k]});i.setAttribute('aria-label','Folder');i.oninput=()=>st[k]=i.value;i.onchange=()=>{diskLoad(i.value);changed()};
+ const m=el('select',{onchange:()=>{st.sub_mode=m.value;box.say();table()}},...[['mkv','Jeden plik z napisami'],['srt','Napisy w osobnym pliku'],['nie','Bez napisów']].map(([v,t])=>el('option',{value:v,textContent:t})));m.value=st.sub_ready?st.sub_mode:'nie';m.setAttribute('aria-label','Napisy');
  box.go=guard(()=>go(i.value,m.value));
- box.replaceChildren(...(box.id==='dgo'?[]:[el('span',{className:'dim s lb',textContent:'Zapisz w'})]),i,el('button',{type:'button',textContent:'Wybierz folder',onclick:guard(async()=>{const r=await api('folder',{initial:i.value});if(r.folder){st[k]=i.value=r.folder;changed()}})}),m)}
+ const line=el('span',{className:'room'});line.setAttribute('role','status');box.say=(l=box.items||[])=>{box.items=l;const[t,e]=roomTxt(room(i.value,m.value,l),l);if(line.textContent!==t)line.textContent=t;line.className='room'+(e?' err':'')};diskLoad(i.value);
+ box.replaceChildren(line,...(box.id==='dgo'?[]:[el('span',{className:'dim s lb',textContent:'Zapisz w'})]),i,el('button',{type:'button',textContent:'Wybierz folder',onclick:guard(async()=>{const r=await api('folder',{initial:i.value});if(r.folder){st[k]=i.value=r.folder;diskLoad(i.value);changed()}})}),m)}
+// ---------- miejsce na dysku ----------
+let disk={};
+async function diskLoad(f){const first=!disk[f];try{disk[f]=await api('miejsce?folder='+encodeURIComponent(f))}catch{delete disk[f]}
+ const l=[['Filmy','movie_dir'],['Seriale','series_dir']].map(([t,k])=>[t,disk[st[k]],st[k]]).filter(x=>x[1]),one=l.length===2&&l[0][1].disk===l[1][1].disk;
+ $('sp').replaceChildren(...(one?l.slice(1):l).map(([t,d,f])=>{const left=d.free-d.queue,p=el('progress',{max:d.total||1,value:d.total-d.free});p.setAttribute('aria-label','Zajęte miejsce na dysku');
+  return el('div',{title:f},el('span',{},(one||l.length<2?'Wolne: ':t+', wolne: '),el('b',{textContent:big(d.free)})),p,...(d.queue?[el('span',{className:left<0?'err':'',textContent:left<0?'Kolejce zabraknie '+big(-left):'Po kolejce: '+big(left)})]:[]))}));
+ for(const b of['go','wgo','dgo'])$(b).say?.();if(first)table()}
+const disks=()=>Promise.all([...new Set([st.movie_dir,st.series_dir])].filter(Boolean).map(diskLoad));
+const big=n=>dec(n>=1000*2**30?(n/2**40).toFixed(1)+' TB':n>=10*2**30?Math.round(n/2**30)+' GB':n>=2**30?(n/2**30).toFixed(1)+' GB':Math.ceil(n/2**20)+' MB');
+// ile zostanie po kolejce i tych plikach; subs = to samo, gdy przy wbudowaniu napisow najwiekszy plik jest na dysku dwa razy
+function room(f,sub,l){const d=disk[f];if(!d)return null;const left=d.free-d.queue-sum(l);return{d,left,subs:left-Math.max(d.big,...(sub==='mkv'?l.map(s=>s.bytes):[0]))}}
+function roomTxt(r,l){if(!r)return['',false];const q=r.d.queue?`, z czego kolejka zajmie jeszcze ok. ${big(r.d.queue)}`:'',free=`Wolne ${big(r.d.free)}${q}`;
+ if(r.left<0)return[`Nie zmieści się, brakuje ok. ${big(-r.left)}. ${free}.`,true];if(!l.length)return[free+'.',false];
+ if(r.subs<0)return[`Pliki się zmieszczą, ale do wbudowania napisów brakuje ok. ${big(-r.subs)}. ${free}.`,true];
+ return[`${free}. Po pobraniu zostanie ${l.some(s=>!s.bytes)?'mniej niż':'ok.'} ${big(r.left)}.`,false]}
+// -> ile plikow z poczatku listy pobrac; pyta tylko wtedy, gdy sie nie mieszcza
+async function fit(f,sub,l){await diskLoad(f);const r=room(f,sub,l);if(!r||r.left>=0)return l.length;let n=0;while(n<l.length&&room(f,sub,l.slice(0,n+1)).subs>=0)n++;
+ return new Promise(ok=>{const D=$('fix'),b=(t,v,c='')=>el('button',{type:'button',className:c,textContent:t,onclick:()=>{ok(v);D.close()}}),no=b('Anuluj',0);D.addEventListener('close',()=>ok(0),{once:true});
+  D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Za mało miejsca na dysku'}),el('p',{textContent:`Do pobrania: ${l.some(s=>!s.bytes)?'ponad':'ok.'} ${big(sum(l))}. ${roomTxt(r,l)[0]}`}),el('p',{className:'dim s',textContent:'Miejsce zwolnisz w Bibliotece. Usunięte pliki trafiają do Kosza, więc trzeba go jeszcze opróżnić.'}),
+   el('div',{className:'row'},el('span',{className:'gap'}),no,b('Pobierz mimo to',l.length),...(n?[b(`Pobierz tylko ${n} z ${l.length}`,n,'main')]:[]))));D.showModal();no.focus()})}
 const about=e=>({id:cur.id,kind:cur.kind,title:cur.name,year:cur.year,season:e.season,episode:e.episode});
 // ---------- ocena zrodel: obraz, seedy i rozmiar, kazde od 0 do 1 ----------
 const QP={'2160p':1,'1440p':.88,'1080p':.8,'720p':.55,'576p':.35,'480p':.3},QS=[...Object.keys(QP),''];
@@ -2114,8 +2183,8 @@ const plDub=s=>/Polski/.test(s.audio);
 function spare(s,l,h,style){const rel=release(s);return l.filter(x=>x.id!==s.id&&x.ok&&!x.pack&&!(x.torrent&&x.torrent===s.torrent&&x.addon===s.addon)&&(!s.polish||x.polish)&&(!plDub(s)||plDub(x))&&(QP[x.quality]||0)<=(QP[s.quality]||1)&&(x.ready||x.seeds_n!==0))
  .map(x=>[rate(x,h,style)+(rel&&release(x)===rel?1:0),x]).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1].id)}
 // ---------- caly sezon ----------
-let sel=new Set,found={},own={},here=new Set,lib=new Set,free=null,wantQ=null,model=null,run=0,busy=new Set;
-function reset(){run++;sel=new Set;found={};own={};here=new Set;lib=new Set;free=null;wantQ=null;model=null;busy=new Set;$('sn').hidden=true;$('fs').textContent='';$('find').disabled=false}
+let sel=new Set,found={},own={},here=new Set,lib=new Set,wantQ=null,model=null,run=0,busy=new Set;
+function reset(){run++;sel=new Set;found={};own={};here=new Set;lib=new Set;wantQ=null;model=null;busy=new Set;$('sn').hidden=true;$('fs').textContent='';$('find').disabled=false}
 const had=e=>lib.has(e.id)?'już w Jellyfin':'już na dysku';
 const season=()=>eps.filter(e=>e.season===sNo);
 const future=e=>e.released>new Date().toISOString().slice(0,10);
@@ -2147,13 +2216,13 @@ function table(){if($('sn').hidden)return;const{es,best,pick}=plan(),got=es.filt
  return el('tr',{className:sel.has(e.id)?'on':''},el('td',{},el('label',{},c,el('span',{textContent:e.episode+'. '+e.name+(s&&here.has(e.id)?' ('+had(e)+')':'')}))),
  ...[s?s.quality||'nieznana':'',s?(s.bytes?sz(s.bytes):'?'):'',s?seedTxt(s):''].map((x,i)=>el('td',{className:'n'+(i>1?' m2':''),textContent:x})),el('td',{className:'hide',textContent:s?s.audio||'nie podano':''}),el('td',{className:'m2 '+(s?'':here.has(e.id)?'own':'dim'),textContent:(!s&&here.has(e.id)&&!sel.has(e.id)?'✓ ':'')+why}),
  el('td',{},el('button',{type:'button',textContent:s?'Zmień':'Źródła',onclick:guard(()=>{epId=e.id;return openDr()})})))}));
- const rows=QS.map(q=>[q,got.map(e=>best(e,q)).filter(Boolean)]).filter(([,l])=>l.length),chip=(q,n,l)=>{const s=low(l),b=el('button',{className:'chip',type:'button',onclick:()=>{wantQ=q;model=null;own={};table()}},n,el('small',{textContent:`${l.length} z ${got.length}, ${about_(l)}`+(s==='gotowe'?', gotowe od ręki':s==='?'?'':', najmniej seedów: '+s)}));b.setAttribute('aria-pressed',!model&&wantQ===q);return b};
+ const rows=QS.map(q=>[q,got.map(e=>best(e,q)).filter(Boolean)]).filter(([,l])=>l.length),chip=(q,n,l)=>{const s=low(l),r=room(st.series_dir,st.sub_ready?st.sub_mode:'nie',l),b=el('button',{className:'chip',type:'button',onclick:()=>{wantQ=q;model=null;own={};table()}},n,el('small',{textContent:`${l.length} z ${got.length}, ${about_(l)}`+(s==='gotowe'?', gotowe od ręki':s==='?'?'':', najmniej seedów: '+s)+(r?.left<0?', nie zmieści się':'')}));b.setAttribute('aria-pressed',!model&&wantQ===q);return b};
  $('qs').replaceChildren(...(rows.length?[chip(null,'Automatycznie',got.map(e=>best(e)).filter(Boolean)),...rows.map(([q,l])=>chip(q,q||'nieznana',l))]:[]));
  $('ms').hidden=!model;if(model){const ok=got.filter(e=>pick.get(e.id)===model||same(e)&&pick.get(e.id)===same(e)),bad=got.filter(e=>!ok.includes(e)),oth=bad.filter(e=>pick.get(e.id)),no=bad.filter(e=>!pick.get(e.id)),nr=l=>l.map(e=>e.episode).join(', ');
  $('ms').textContent=busy.size?'Sprawdzam, czy to samo wydanie jest w pozostałych odcinkach…':`Wybrane wydanie pasuje do ${ok.length} z ${es.length} odcinków.`+(oth.length?` Inne źródło dobrane dla: ${nr(oth)}.`:'')+(no.length?` Bez źródła: ${nr(no)}.`:'')}
  let b=$('dlb');if(!b){b=el('button',{id:'dlb',className:'main',onclick:()=>$('go').go()})}if(b.parentNode!==$('go'))$('go').append(b);
- $('go').hidden=!picks.length;b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;$('find').disabled=busy.size>0||!es.length;$('all').disabled=$('none').disabled=busy.size>0;if(focus?.startsWith('c_'))$(focus)?.focus()}
-async function have(){const n=run;try{const r=await api('season',{folder:st.series_dir,items:season().map(e=>({...about(e),video:e.id}))});if(n!==run)return;lib=new Set(r.library);here=new Set([...r.have,...r.library]);free=r.free;if(r.error)msg(r.error+' Pokazuję tylko odcinki, które są na dysku.',1)}catch{here=new Set;lib=new Set;free=null}table()}
+ $('go').hidden=!picks.length;$('go').say?.(picks);b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;$('find').disabled=busy.size>0||!es.length;$('all').disabled=$('none').disabled=busy.size>0;if(focus?.startsWith('c_'))$(focus)?.focus()}
+async function have(){const n=run;try{const r=await api('season',{folder:st.series_dir,items:season().map(e=>({...about(e),video:e.id}))});if(n!==run)return;lib=new Set(r.library);here=new Set([...r.have,...r.library]);if(r.error)msg(r.error+' Pokazuję tylko odcinki, które są na dysku.',1)}catch{here=new Set;lib=new Set}table()}
 $('all').onclick=()=>{const l=season().filter(e=>!future(e)&&!here.has(e.id));sel=new Set(l.map(e=>e.id));table();if(!l.length)msg('Masz już wszystkie dostępne odcinki tego sezonu.')};
 $('none').onclick=()=>{sel=new Set;table()};
 const find=guard(async()=>{const n=run,todo=season().filter(e=>sel.has(e.id)&&!found[e.id]?.length&&!busy.has(e.id)),all=todo.length,errs=new Set;let done=0;msg();todo.forEach(e=>busy.add(e.id));table();
@@ -2161,8 +2230,7 @@ const find=guard(async()=>{const n=run,todo=season().filter(e=>sel.has(e.id)&&!f
  done++;busy.delete(e.id);$('fs').textContent=`Sprawdzone odcinki: ${done} z ${all}`;table()}};
  await Promise.all([work(),work()]);if(n!==run)return;$('fs').textContent='';if(errs.size)msg('Nie wszystko odpowiedziało: '+[...errs].join('; '),1)});
 $('find').onclick=find;
-async function goSeason(folder,sub){const{es,pick}=plan(),l=es.filter(e=>pick.get(e.id)),need=sum(l.map(e=>pick.get(e.id)));await have();
- if(free!==null&&need>free)throw Error(`Za mało miejsca na dysku: potrzeba ok. ${sz(need)}, wolne ${sz(free)}.`);
+async function goSeason(folder,sub){const{es,pick}=plan();let l=es.filter(e=>pick.get(e.id));const n=run;await have();l=l.slice(0,await fit(folder,sub,l.map(e=>pick.get(e.id))));if(!l.length||n!==run)return;
  const r=await api('download',{folder,sub,parallel:+$('wp').value,items:l.map(e=>({stream:pick.get(e.id).id,alts:spare(pick.get(e.id),fits(e),hours(e),$('ws').value),info:about(e)}))});
  st.parallel=+$('wp').value;l.forEach(e=>{if(r.added.includes(pick.get(e.id).id))sel.delete(e.id)});table();jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length)}
 // jedne ustawienia doboru dla sezonu i watchlisty; dawne osobne wybory z watchlisty tylko uzupelniaja puste
@@ -2188,14 +2256,13 @@ function wtable(){const l=wopen(),all=wview(),v=all.slice(0,wmax),picks=[...wsel
  el('td',{},...(f.state==='have'?fileBtns(f.kind,f.id).slice(0,1):[]),' ',...(s?[el('button',{className:'main',textContent:'Pobierz',onclick:guard(()=>wget([f]))}),' ']:[]),el('button',{textContent:f.kind==='series'?'Odcinki':s?'Zmień':'Źródła',onclick:guard(()=>pick(f.kind,f))})))}));
  $('more').hidden=all.length<=wmax;$('more').textContent=`Pokaż więcej (${all.length-wmax})`;
  let b=$('wdl');if(!b)b=el('button',{id:'wdl',className:'main',onclick:()=>$('wgo').go()});if(b.parentNode!==$('wgo'))$('wgo').append(b);
- $('wgo').hidden=!picks.length;b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;if(/^[wt]_/.test(focus))$(focus)?.focus()}
+ $('wgo').hidden=!picks.length;$('wgo').say?.(picks);b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;if(/^[wt]_/.test(focus))$(focus)?.focus()}
 async function wfind(){if(!st.addons?.length)return;const n=wrun,todo=wview().slice(0,wmax).filter(f=>f.kind==='movie'&&!f.state&&!wsrc[f.id]&&!wbusy.has(f.id));if(!todo.length)return;todo.forEach(f=>wbusy.add(f.id));wtable();
  const errs=new Set,work=async()=>{for(let f;n===wrun&&(f=todo.shift());){try{const r=await api('streams?kind=movie&id='+encodeURIComponent(f.id));if(n!==wrun)return;if(r.streams.length||!r.errors.length)wsrc[f.id]=r.streams;r.errors.forEach(x=>errs.add(x))}catch(x){if(n!==wrun)return;errs.add(x.message)}wbusy.delete(f.id);wtable()}};
  await Promise.all([work(),work()]);if(n===wrun&&errs.size){$('wm2').className='err s';$('wm2').textContent='Nie wszystko odpowiedziało: '+[...errs].join('; ')+' Kliknij „Odśwież”, aby spróbować ponownie.'}}
 let wset=null;
 const wget=fs=>{wset=fs;return $('wgo').go()};
-async function wgo(folder,sub){const fs=wset||[...wsel].map(i=>wopen().find(f=>f.id===i));wset=null;const l=fs.map(f=>[f,wpick(f)]).filter(x=>x[1]),need=sum(l.map(x=>x[1]));if(!l.length)return;
- if(wl.free!==null&&need>wl.free&&folder===st.movie_dir)throw Error(`Za mało miejsca na dysku: potrzeba ok. ${sz(need)}, wolne ${sz(wl.free)}.`);
+async function wgo(folder,sub){const fs=wset||[...wsel].map(i=>wopen().find(f=>f.id===i));wset=null;let l=fs.map(f=>[f,wpick(f)]).filter(x=>x[1]);if(!l.length)return;l=l.slice(0,await fit(folder,sub,l.map(x=>x[1])));if(!l.length)return;
  const r=await api('download',{folder,sub,items:l.map(([f,s])=>({stream:s.id,alts:spare(s,wsrc[f.id].filter(wfit),(f.runtime||115)/60,$('ws').value),info:{id:f.id,kind:'movie',title:f.name,year:f.year}}))});
  l.forEach(([f,s])=>{if(r.added.includes(s.id))wsel.delete(f.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await wload()}
 const wreset=()=>{wrun++;wsrc={};wbusy=new Set};
@@ -2207,7 +2274,7 @@ $('more').onclick=()=>{wmax+=10;wtable();wfind()};
 function draw(){const v=shown();if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;$('cnt').textContent=list.length?`Źródła: ${v.length} z ${list.length}`:'Dodatki nie znalazły źródeł.';$('csv').hidden=!list.length;
  const rows=v.map(s=>{const name=s.filename||s.text.split('\n').find(l=>/\.\w{3}$/.test(l))||s.text.split('\n')[1]||s.text,b=el('button',{type:'button',className:'str',disabled:!s.ok,onclick:()=>{openId=s.id;show()}},el('b',{textContent:s.quality||'—'}),el('span',{className:'n',textContent:s.size||'—'}),el('span',{className:s.ready&&s.ok?'own':'',textContent:s.ready&&s.ok?'gotowy':s.seeds?s.seeds+' seedów':''}),
  el('span',{textContent:'Dźwięk: '+(s.audio||'nie podano')}),el('span',{textContent:'Napisy: '+(s.subs||'nie podano')}),el('span',{className:'f',textContent:[name,s.note||s.addon].join(', ')}),el('span',{className:'f t',textContent:s.text}));b.dataset.id=s.id;return b});
- const show=()=>{const s=list.find(s=>s.id===openId);for(const b of rows)b.setAttribute('aria-pressed',b.dataset.id===String(openId));$('dgo').hidden=!s;if(s)$('dgb').textContent='Pobierz'+(s.bytes?` (${sz(s.bytes)})`:'')};
+ const show=()=>{const s=list.find(s=>s.id===openId);for(const b of rows)b.setAttribute('aria-pressed',b.dataset.id===String(openId));$('dgo').hidden=!s;$('dgo').say?.(s?[s]:[]);if(s)$('dgb').textContent='Pobierz'+(s.bytes?` (${sz(s.bytes)})`:'')};
  $('streams').replaceChildren(...rows);show()}
 $('f').oninput=$('pl').onchange=$('so').onchange=draw;
 $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
@@ -2233,7 +2300,7 @@ function bar(r){if(r.some(j=>was[j.id]&&was[j.id]!==j.status&&fin.includes(j.sta
 $('bar').onclick=()=>location.hash='#pobieranie';
 // lista odswieza sie co sekunde, wiec nie podmieniamy przycisku, ktory ktos wlasnie naciska
 $('dl').onpointerdown=()=>held=true;for(const x of['pointerup','pointercancel'])addEventListener(x,()=>setTimeout(()=>held=false));
-async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify(r);if(h===last||held)return;last=h;J=r;bar(r);
+async function jobs(){let r;try{r=await api('jobs');if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify(r);if(h===last||held)return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);
  const act=r.filter(j=>!fin.includes(j.status)).reverse().sort((a,b)=>(a.status==='w kolejce')-(b.status==='w kolejce')),end=r.filter(j=>fin.includes(j.status)),stop=act.filter(j=>j.status!=='napisy'&&j.status!=='telewizor');
  $('jn').textContent=act.length||'';$('stopall').hidden=stop.length<2;$('stopall').textContent=`Anuluj wszystkie pobierania (${stop.length})`;$('stopall').onclick=guard(()=>Promise.all(stop.map(j=>api('cancel',{id:j.id}))));
  const focus=document.activeElement?.id,b=(j,t,f,c)=>el('button',{type:'button',id:'j_'+j.id+t,className:'sm '+(c||''),textContent:t,onclick:guard(f)});
@@ -2326,7 +2393,9 @@ $('lr').onclick=guard(async()=>{await api('biblioteka/odswiez',{});await libLoad
 $('lfa').onclick=guard(async()=>{const r=await api('folder',{initial:st.movie_dir});if(r.folder){await libFolders({folder:r.folder,add:true});await libLoad()}});
 view();
 const OFF=8;
-setInterval(jobs,1000);jobs();shelfLoad();guard(async()=>{await state();if(!st.addons.length&&location.hash.length<2)location.hash='#ustawienia/dodatki';await wload()})();setInterval(()=>{if(wl.linked&&!document.hidden)wload().catch(()=>{})},9e5);
+// w spoczynku nie pytamy o miejsce, zeby nie budzic uspionego dysku
+setInterval(()=>{if(!document.hidden&&J.some(j=>!fin.includes(j.status)))disks()},15e3);
+setInterval(jobs,1000);jobs();shelfLoad();guard(async()=>{await state();disks();if(!st.addons.length&&location.hash.length<2)location.hash='#ustawienia/dodatki';await wload()})();setInterval(()=>{if(wl.linked&&!document.hidden)wload().catch(()=>{})},9e5);
 </script></body></html>"""
 
 

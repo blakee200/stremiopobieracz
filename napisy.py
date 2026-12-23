@@ -16,6 +16,7 @@ Wynik: plik MKV w folderze "Gotowe", z wbudowanymi tylko tymi napisami.
 Oryginał zostaje nietknięty. --bez-eksportu tworzy sam plik .srt.
 """
 import argparse
+import contextlib
 import getpass
 import hashlib
 import html
@@ -84,6 +85,8 @@ mow = print                     # komunikaty o postępie
 przerwano = lambda: False       # czy przerwać pracę
 postep = lambda ile, z_ilu: None    # postęp zapisu pliku w bajtach
 sprawdzone = lambda: None       # długi krok przeszedł kontrolę: posuwa się
+mierz = lambda krok, baza=None: contextlib.nullcontext({})      # pomiar czasu kroku
+wybrana = lambda baza: None     # z tej bazy są napisy, które pasują
 
 
 def uruchom(cmd, ruch=None, limit=None, stop=None, srod=None):
@@ -914,9 +917,10 @@ def lapse():
 
 def lapsem(wzor, wej, wyj, wbudowane=False):
     """-> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność)"""
-    prog, srod, _ = lapse()
-    r = od_nowa(lambda: uruchom([prog, wzor, wej, "--output", wyj, "--no-backup", "--encoding", "utf8", "--json"]
-                                + ([] if wbudowane else ["--no-embedded"]), limit=LIMIT_S, srod=srod))
+    with mierz("dopasowanie"):
+        prog, srod, _ = lapse()
+        r = od_nowa(lambda: uruchom([prog, wzor, wej, "--output", wyj, "--no-backup", "--encoding", "utf8", "--json"]
+                                    + ([] if wbudowane else ["--no-embedded"]), limit=LIMIT_S, srod=srod))
     for l in reversed(r.stdout.splitlines()):
         if l.startswith("{"):
             o = json.loads(l)
@@ -929,8 +933,10 @@ def lapsem(wzor, wej, wyj, wbudowane=False):
 
 def ffsubsync(wzor, wej, wyj):
     """Drugi silnik, przez AutoSubSync. -> plik|None"""
-    r = od_nowa(lambda: uruchom([assy(), "sync", wzor, wej, "-o", wyj, "-t", "ffsubsync", "--encoding", "utf_8", "--json",
-                                 "--no-embedded-subtitles"], limit=LIMIT_S))
+    with mierz("dopasowanie") as m:
+        m["drugi"] = True
+        r = od_nowa(lambda: uruchom([assy(), "sync", wzor, wej, "-o", wyj, "-t", "ffsubsync", "--encoding", "utf_8", "--json",
+                                     "--no-embedded-subtitles"], limit=LIMIT_S))
     for l in reversed(r.stdout.splitlines()):
         if l.startswith("{"):
             return wyj if json.loads(l).get("ok") and wyj.exists() and czasy(wyj) else None
@@ -962,6 +968,11 @@ def plik_dzwieku(wideo):
 
 
 def dzwiek(wideo, stop=None):
+    with mierz("dzwiek") as m:
+        return _dzwiek(wideo, stop, m)
+
+
+def _dzwiek(wideo, stop, m):
     """Mały plik z samym dźwiękiem i napisami z filmu. Film jest czytany raz i po kolei, bo to trwa najdłużej,
     a silnik czyta z wielu miejsc naraz, co na dysku talerzowym byłoby wolne. stop: praca w tle."""
     wzor, koniec = plik_dzwieku(wideo), stop or przerwano
@@ -971,6 +982,7 @@ def dzwiek(wideo, stop=None):
     czesc = wzor.with_suffix(".czesc")
     try:
         if wzor.exists():
+            m["zawczasu"] = True
             return wzor
         MOWA.mkdir(parents=True, exist_ok=True)
         if not stop:
@@ -999,6 +1011,7 @@ def dzwiek(wideo, stop=None):
         if r.returncode or not czesc.exists():
             raise BladApi("Nie udało się odczytać dźwięku z pliku wideo: " + r.stderr.strip()[-200:])
         os.replace(czesc, wzor)
+        m["mb"] = wideo.stat().st_size / 1e6
         return wzor
     finally:
         ODCZYT.release()
@@ -1075,10 +1088,11 @@ def dopasuj(wideo, srt, tmp, wbudowane=True):
 def sprawdz(wzor, plik, tmp):
     """Czy te napisy (.srt albo .ass) pasują do dźwięku. wzor: wynik dzwiek().
     -> (ocena: 'dobre' | 'przesuniete' | 'niepewne' | 'obce', o ile sekund spóźnione (minus = za wcześnie), poprawiony plik|None)"""
-    prog, srod, dokladny = lapse()
     wyj, srt, po = tmp / f"{plik.stem}.popr{plik.suffix}", tmp / f"{plik.stem}.przed.srt", tmp / f"{plik.stem}.po.srt"
-    r = od_nowa(lambda: uruchom([prog, wzor, plik, "--output", wyj, "--no-backup", "--no-embedded", "--encoding", "utf8", "--json"],
-                                limit=LIMIT_S, srod=srod))
+    with mierz("dopasowanie"):
+        prog, srod, dokladny = lapse()
+        r = od_nowa(lambda: uruchom([prog, wzor, plik, "--output", wyj, "--no-backup", "--no-embedded", "--encoding", "utf8", "--json"],
+                                    limit=LIMIT_S, srod=srod))
     o = next((json.loads(l) for l in reversed(r.stdout.splitlines()) if l.startswith("{")), None)
     if o is None:
         raise BladApi("silnik nie odczytał tych napisów: " + r.stderr.strip()[-200:])
@@ -1315,7 +1329,9 @@ def wbuduj(p, srt, out, jezyk, zostaw=()):
             cmd += ["-metadata:s:s:0", f"language={KODY.get(jezyk, 'und')}"]
         cmd += ["-map_metadata", "0", "-map_chapters", "0", "-max_interleave_delta", "0"]
         cmd += ["-disposition:s:0", "default"] * bool(formaty) + ["-f", "matroska", tmp]
-        r = od_nowa(lambda: ffmpeg_z_postepem(cmd, tmp, we[1], p.stat().st_size, postep))
+        with mierz("wbudowanie") as m:
+            r = od_nowa(lambda: ffmpeg_z_postepem(cmd, tmp, we[1], p.stat().st_size, postep))
+            m["mb"] = p.stat().st_size / 1e6
         mow("  sprawdzam gotowy plik...")
         wy = info(fp, tmp) if tmp.exists() else ([], 0)
         if not (r.returncode == 0 and wy[0].count("subtitle") == len(formaty)
@@ -1450,11 +1466,14 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
         t = Path(t)
         najlepszy, bledy, limit, licznik = None, [], None, 0
         if not wlasne:
-            if wbudowane and z_pliku(p, jezyk, t / "wbudowane.srt"):
+            with mierz("plik"):
+                mam = wbudowane and z_pliku(p, jezyk, t / "wbudowane.srt")
+            if mam:
                 shutil.copyfile(t / "wbudowane.srt", out)
                 mow("  OK: użyte napisy, które były już w pliku wideo")
                 return "ok"
-            i = uzupelnij(opis_pliku or rozpoznaj(p))
+            with mierz("bazy"):
+                i = uzupelnij(opis_pliku or rozpoznaj(p))
             mow("  rozpoznane jako: " + i["tytul"] + (f" S{i['sezon']:02}E{i['odcinek']:02}" if i["typ"] == "episode"
                                                       else f" ({i['rok']})" if i["rok"] else ""))
         for baza in [None] if wlasne else bazy:
@@ -1463,7 +1482,9 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                     kandydaci = [(0, None, False, Path(wlasne).name)]
                 else:
                     mow(f"  szukam w {baza.nazwa}...")
-                    kandydaci = baza.szukaj(p, i, jezyk)
+                    with mierz("bazy", baza.nazwa) as m:
+                        kandydaci = baza.szukaj(p, i, jezyk)
+                        m["znalezione"] = len(kandydaci)
                     mow(f"  {baza.nazwa}: znalezionych napisów: {len(kandydaci)}")
                 for _, fid, hash_ok, wydanie in kandydaci[:MAKS_PROB]:
                     licznik += 1
@@ -1472,7 +1493,9 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                         srt.write_text(na_srt(Path(wlasne).read_bytes(), obraz(p)[0]), encoding="utf-8")
                     else:
                         try:
-                            zostalo = baza.pobierz(fid, srt)
+                            with mierz("bazy", baza.nazwa) as m:
+                                zostalo = baza.pobierz(fid, srt)
+                                m["pobrane"] = 1
                         except BladApi as e:        # jeden zły plik nie skreśla całej bazy
                             bledy.append(str(e))
                             mow(f"  ! {e}")
@@ -1484,10 +1507,12 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                     wynik, ocena, pewnosc = dopasuj(p, srt, t, wbudowane)
                     if hash_ok and ocena != "nothing" and (ocena == "unsure" or rozjazd(srt, wynik) <= BEZ_ZMIAN_S):
                         shutil.copyfile(srt, out)
+                        wybrana(baza and baza.nazwa)
                         mow(f"  OK: napisy zrobione dokładnie pod ten plik -> {out.name}")
                         return "ok"
                     if ocena == "solid":
                         shutil.copyfile(wynik, out)
+                        wybrana(baza and baza.nazwa)
                         mow(f"  OK: zsynchronizowane, pewność {pewnosc:.0f} -> {out.name}")
                         return "ok"
                     mow("      te napisy nie pasują na pewno, " + ("wynik niepewny" if ocena == "unsure" else "raczej są do innego filmu"))

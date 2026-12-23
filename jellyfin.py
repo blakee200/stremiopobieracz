@@ -12,6 +12,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import wydajnosc
+
 PAMIEC = 60             # przez tyle sekund nie pytamy drugi raz o to samo
 ZAMEK = threading.Lock()
 WYNIKI = {}             # (adres, klucz, pytanie) -> (kiedy, odpowiedź)
@@ -31,7 +33,7 @@ def otworz(dane, sciezka, parametry=None, tresc=None, timeout=15, metoda=None):
     if dane.get("klucz"):       # nie idzie dalej przy przekierowaniu na inny serwer
         r.add_unredirected_header("Authorization", f'MediaBrowser Token="{dane["klucz"]}"')
     try:
-        with urllib.request.urlopen(r, timeout=timeout) as o:
+        with wydajnosc.siec("Jellyfin"), urllib.request.urlopen(r, timeout=timeout) as o:
             t = o.read()
             return o.geturl(), json.loads(t) if t else None
     except urllib.error.HTTPError as e:

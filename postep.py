@@ -15,6 +15,7 @@ import zlib
 from pathlib import Path
 
 import anime
+import wydajnosc
 from anime import BladAnime
 
 STREMIO = os.environ.get("PICKER_STREMIO_API", "https://api.strem.io")
@@ -51,7 +52,7 @@ def stremio(metoda, **tresc):
     r = urllib.request.Request(f"{STREMIO}/api/{metoda}", json.dumps(tresc).encode(),
                                {"Content-Type": "application/json", "User-Agent": "StremioPicker"})
     try:
-        with urllib.request.urlopen(r, timeout=40) as o:
+        with wydajnosc.siec("Konto Stremio"), urllib.request.urlopen(r, timeout=40) as o:
             d = json.loads(o.read(60_000_000).decode("utf-8"))
     except (OSError, ValueError):
         raise BladAnime("Stremio nie odpowiada. Spróbuj później.") from None

@@ -27,6 +27,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+STARTED = time.monotonic()      # przed wczytaniem reszty, zeby zmierzyc caly start
+
 import aktualizacja
 import anime
 import biblioteka
@@ -51,6 +53,8 @@ import rekomendacje_strona
 import skrot
 import tmdb
 import tryb_tv
+import wydajnosc
+import wydajnosc_strona
 import zdalny
 
 MAC = sys.platform == "darwin"
@@ -631,9 +635,10 @@ def restore_queue():
 
 
 # ---------- siec ----------
-def get_json(url, timeout=25):
+def get_json(url, timeout=25, name=""):
+    """name: czyja to odpowiedz, do pomiarow w „Wydajnosci”."""
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with wydajnosc.siec(name or ("Cinemeta" if url.startswith(CINEMETA) else "Inne")), urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -784,7 +789,7 @@ def fetch_watchlist(link):
     base, films, count = link["url"][:-len("/manifest.json")], {}, 0
     for _ in range(100):
         skip = f"/skip={count}" if count else ""
-        metas = get_json(f"{base}/catalog/movie/{q(link['catalog'])}{skip}.json", 60).get("metas") or []
+        metas = get_json(f"{base}/catalog/movie/{q(link['catalog'])}{skip}.json", 60, "Letterboxd (Stremboxd)").get("metas") or []
         new = {}
         for m in metas:
             if re.fullmatch(r"tt\d+", str(m.get("id"))) and m["id"] not in films:
@@ -1111,7 +1116,7 @@ def title_pool(section, source):
 
 def ask_letterboxd(ids):
     url = load_config()["watchlista"].get("url") or ""
-    rekomendacje.odswiez(url[:-len("/manifest.json")], ids, lambda u: get_json(u, 12))
+    rekomendacje.odswiez(url[:-len("/manifest.json")], ids, lambda u: get_json(u, 12, "Letterboxd (Stremboxd)"))
 
 
 def match_titles(films=()):
@@ -1554,7 +1559,7 @@ def find_streams(kind, vid):
         # dwukropki w id odcinka (tt123:1:2) zostaja, tak jak robi to Stremio
         vid_q = urllib.parse.quote(vid, safe=":")
         try:
-            return a["name"], get_json(f"{base}/stream/{kind}/{vid_q}.json", 40).get("streams") or [], None
+            return a["name"], get_json(f"{base}/stream/{kind}/{vid_q}.json", 40, "Dodatek " + a["name"]).get("streams") or [], None
         except Exception as e:
             return a["name"], [], explain(e)
 
@@ -1799,7 +1804,7 @@ def fetch(job, url, headers, part):
         job["status"] = "pobieranie"
         t0, d0 = time.monotonic(), have
         t1, d1 = t0, have
-        with open(part, "ab" if have else "wb") as f:
+        with moved_bytes(job, t0, have), open(part, "ab" if have else "wb") as f:
             while not job["cancel"]:
                 chunk = resp.read1(1 << 20)
                 if not chunk:
@@ -1826,6 +1831,16 @@ def fetch(job, url, headers, part):
         except NotReady:
             part.unlink()
             raise
+
+
+@contextlib.contextmanager
+def moved_bytes(job, began, was):
+    """Sumuje sam czas przesylania, bez czekania w kolejce i na Real-Debrid."""
+    try:
+        yield
+    finally:
+        b, s = job.get("moved", (0, 0))
+        job["moved"] = b + job["done"] - was, s + time.monotonic() - began
 
 
 def checked(job):
@@ -1985,6 +2000,7 @@ def run_job(job):
                 part.unlink(missing_ok=True)
                 job["status"] = "anulowane"
                 return
+            wydajnosc.pobranie(*job.pop("moved", (0, 0)), len(BUSY))
             with LOCK:
                 dest = target_path(job["folder"], job["info"], job.get("ext", ".mkv"))
                 n, base = 2, dest
@@ -2140,6 +2156,7 @@ def subs_say(*text, **_):
 napisy.mow = subs_say
 napisy.postep = stage_progress
 napisy.sprawdzone = lambda: SUBS_JOB["job"] and checked(SUBS_JOB["job"])
+napisy.mierz, napisy.wybrana = wydajnosc.mierz, wydajnosc.wybrana
 napisy.przerwano = lambda: bool(SUBS_JOB["job"] and SUBS_JOB["job"]["cancel"])
 
 
@@ -2162,40 +2179,14 @@ def add_subs(job, force=False):
     """Po pobraniu: napisy -> synchronizacja -> jeden plik albo .srt obok. Blad nie psuje pobranego filmu."""
     job.update(status="napisy", step="", note="", subs="")
     stage(job, "Napisy")
+    asked = time.monotonic()
     if not subs_turn(job):
         job.update(note="bez nowych napisów (anulowano)", subs="brak")
         return
     try:
         SUBS_JOB["job"] = job
-        cfg, path, info = load_config(), Path(job["path"]), job["info"]
-        lang = cfg["sub_lang"]
-        srt = napisy.cel(path, lang)
-        if force:
-            embed(job, path, srt, lang)
-            job["note"] = "napisy wbudowane, czasy niepewne"
-            return
-        sources = napisy.zrodla(cfg["napisy"], cfg["sub_src"], lang)
-        if not sources:
-            raise AppError("żadne źródło nie jest gotowe, uzupełnij sekcję „Napisy”")
-        napisy.przygotuj_silnik()
-        series, year = info.get("kind") == "series", re.match(r"\d{4}", str(info.get("year") or ""))
-        hints, text = job["stream"].get("behaviorHints") or {}, job["stream"].get("title") or job["stream"].get("description")
-        what = {"typ": "episode" if series else "movie", "tytul": str(info.get("title") or ""),
-                "rok": int(year.group(0)) if year else None,
-                "sezon": int(info["season"]) if series else None, "odcinek": int(info["episode"]) if series else None,
-                "imdb": str(info.get("id") or ""), "wydanie": hints.get("filename") or (str(text or "").splitlines() or [""])[0]}
-        opts = {"jezyk": lang}
-        result = napisy.obsluz(path, opts, sources, nadpisz=True, opis_pliku=what)
-        if result == "brak":
-            job.update(note="nie znaleziono napisów", subs="brak")
-        elif result == "niepewne":
-            how = "raczej nie pasują do tego filmu" if opts.get("ocena") == "nothing" else "mogą nie pasować"
-            job.update(note=f"napisy {how}, sprawdź plik {srt.name}", subs="niepewne")
-        elif job["sub"] == "mkv":
-            embed(job, path, srt, lang)
-            job["note"] = "napisy wbudowane"
-        else:
-            job["note"] = f"napisy obok: {srt.name}"
+        with wydajnosc.plik("naprawa" if force else "pobranie", job["label"], time.monotonic() - asked) as measured:
+            match_subs(job, force, measured)
     except napisy.Przerwane:
         job.update(note="bez nowych napisów (anulowano)", subs="brak")
     except napisy.Limit:
@@ -2206,6 +2197,39 @@ def add_subs(job, force=False):
         SUBS_JOB["job"] = None
         SUBS_LOCK.release()
         job.update(step="", speed=0)
+
+
+def match_subs(job, force, measured):
+    """Wlasciwa praca nad napisami jednego pliku; measured zbiera pomiar czasu."""
+    cfg, path, info = load_config(), Path(job["path"]), job["info"]
+    lang = cfg["sub_lang"]
+    srt = napisy.cel(path, lang)
+    if force:
+        embed(job, path, srt, lang)
+        job["note"] = "napisy wbudowane, czasy niepewne"
+        return
+    sources = napisy.zrodla(cfg["napisy"], cfg["sub_src"], lang)
+    if not sources:
+        raise AppError("żadne źródło nie jest gotowe, uzupełnij sekcję „Napisy”")
+    napisy.przygotuj_silnik()
+    series, year = info.get("kind") == "series", re.match(r"\d{4}", str(info.get("year") or ""))
+    hints, text = job["stream"].get("behaviorHints") or {}, job["stream"].get("title") or job["stream"].get("description")
+    what = {"typ": "episode" if series else "movie", "tytul": str(info.get("title") or ""),
+            "rok": int(year.group(0)) if year else None,
+            "sezon": int(info["season"]) if series else None, "odcinek": int(info["episode"]) if series else None,
+            "imdb": str(info.get("id") or ""), "wydanie": hints.get("filename") or (str(text or "").splitlines() or [""])[0]}
+    opts = {"jezyk": lang}
+    result = measured["wynik"] = napisy.obsluz(path, opts, sources, nadpisz=True, opis_pliku=what)
+    if result == "brak":
+        job.update(note="nie znaleziono napisów", subs="brak")
+    elif result == "niepewne":
+        how = "raczej nie pasują do tego filmu" if opts.get("ocena") == "nothing" else "mogą nie pasować"
+        job.update(note=f"napisy {how}, sprawdź plik {srt.name}", subs="niepewne")
+    elif job["sub"] == "mkv":
+        embed(job, path, srt, lang)
+        job["note"] = "napisy wbudowane"
+    else:
+        job["note"] = f"napisy obok: {srt.name}"
 
 
 # ---------- sprawdzanie napisow w bibliotece (kontrola.py) ----------
@@ -2240,6 +2264,7 @@ def subs_sources():
     return napisy.zrodla(cfg["napisy"], cfg["sub_src"], cfg["sub_lang"])
 
 
+wydajnosc.otworz(CONFIG.with_name("wydajnosc.json"))
 kontrola.otworz(CONFIG.with_name("napisy_przeglad.json"))
 kontrola.jezyk = lambda: load_config()["sub_lang"]
 kontrola.zrodla = subs_sources
@@ -2881,10 +2906,14 @@ def pick_folder(initial):
 
 # ---------- HTTP ----------
 PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
-           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan"), ("GET", "/api/kontrola")}     # o to strona pyta sama
+           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan"), ("GET", "/api/kontrola"),
+           ("GET", "/api/wydajnosc"), ("POST", "/api/wydajnosc/strona")}     # o to strona pyta sama
 
 # okna i programy otwieraja sie na komputerze z aplikacja, a wylaczenie z daleka odcieloby dostep
 ONLY_HERE = {"/api/open", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny"}
+
+# nie mierzymy samych pomiarow ani okna wyboru folderu, ktore czeka na czlowieka
+UNTIMED = {"/api/wydajnosc", "/api/wydajnosc/strona", "/api/wydajnosc/raport", "/api/folder", "/api/quit"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2922,18 +2951,28 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "To działa tylko na komputerze, na którym jest aplikacja."})
         if (self.command, u.path) not in PASSIVE:
             LIFE["used"] = time.monotonic()
+        began, failed = time.monotonic(), None
         try:
             if self.command == "GET" and u.path == "/api/odtwarzacz/film":
                 return self.send_film(a)
             if self.command == "GET" and u.path == "/api/odtwarzacz/napisy":
                 return self.send_subs(a)
+            if u.path == "/api/wydajnosc/strona":
+                wydajnosc.strona(body, remote)
+                return self.send(200, {})
             self.send(200, self.route(self.command, u.path, a, body))
+            failed = False
         except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad) as e:
             self.send(400, {"error": str(e)})
         except (OSError, ValueError) as e:
+            failed = True
             self.send(502, {"error": explain(e)})
         except Exception as e:
+            failed = True
             self.send(500, {"error": f"Nieoczekiwany błąd: {explain(e)}"})
+        finally:        # odmowy z komunikatem dla uzytkownika (400) nie mowia nic o szybkosci
+            if failed is not None and u.path not in UNTIMED:
+                wydajnosc.api(("" if self.command == "GET" else "zapis: ") + u.path[5:], time.monotonic() - began, failed)
 
     def start_stream(self, ctype):
         self.send_response(200)
@@ -2945,12 +2984,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_film(self, a):
         """Strumien bez konca znanego z gory. Gdy strona przestaje czytac, ffmpeg czeka, a gdy sie rozlaczy, znika."""
-        path = player_file(a.get("path"))
+        path, began = player_file(a.get("path")), time.monotonic()
         proc, log = odtwarzacz.film(path, max(0.0, float(a.get("t") or 0)), int(a.get("a") or -1), a.get("v") == "h264", int(a.get("q") or 0))
         try:
             data = proc.stdout.read(1 << 12)
             if not data:
                 raise odtwarzacz.BladOdtwarzacza("Nie udało się odczytać filmu od tego miejsca.")
+            wydajnosc.api("odtwarzacz/film", time.monotonic() - began)
             self.start_stream("video/mp4")
             while data:
                 self.wfile.write(data)
@@ -3066,6 +3106,13 @@ class Handler(BaseHTTPRequestHandler):
             return cleanup(body)
         if key == ("GET", "/api/kontrola"):
             return kontrola.spis(int(a.get("v") or 0))
+        if key == ("GET", "/api/wydajnosc"):
+            return wydajnosc.zestawienie(int(a.get("dni") or 7))
+        if key == ("GET", "/api/wydajnosc/raport"):
+            return {"text": wydajnosc.raport(int(a.get("dni") or 7))}
+        if key == ("POST", "/api/wydajnosc"):
+            wydajnosc.wyczysc()
+            return {}
         if key == ("POST", "/api/kontrola"):
             kontrola.rozkaz(body.get("do"), [str(x) for x in body.get("paths") or []])
             return {}
@@ -3257,7 +3304,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
-/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KONTROLA*//*TRYB_TV*/</style></head><body>
+/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KONTROLA*//*WYDAJNOSC*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
@@ -3312,7 +3359,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="fill"><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><div class="row"><h2>Zakończone</h2><span class="gap"></span><button type="button" class="sm" id="endall" title="Czyści tylko listę. Pobrane pliki zostają na dysku." hidden>Usuń wszystko</button></div><div id="jobsf"></div></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
-<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
+<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
 <div class="pan"><div class="stack" id="p_dodatki"><h2>Dodatki</h2><div class="stack" id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
@@ -3340,6 +3387,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="stack" id="zd"><h2>Dostęp zdalny</h2><p class="dim s">Otwórz tę aplikację na laptopie poza domem: szukaj, pobieraj i oglądaj, a pliki zostają na tym komputerze. Łączy je Tailscale, czyli prywatna, szyfrowana sieć tylko między Twoimi urządzeniami. Aplikacja nie jest widoczna w internecie i wpuszcza tylko urządzenia zalogowane na Twoje konto.</p>
 <p id="zm" role="status">Sprawdzam…</p><div class="row" id="za" hidden><input class="grow" id="zu" readonly aria-label="Adres do otwarcia na laptopie"><button class="main" type="button" id="zc">Kopiuj adres</button></div>
 <div class="row dom" id="zb"></div><div class="dim s stack" id="zh" hidden><p><b>Na laptopie:</b> zainstaluj <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">Tailscale</a>, zaloguj się na to samo konto i otwórz ten adres. Pierwsze otwarcie może potrwać kilkanaście sekund.</p><p><b>Ten komputer</b> musi być włączony i nie może się usypiać: w Windows wejdź w Ustawienia → System → Zasilanie i ustaw uśpienie na „Nigdy”. Ekran może się wyłączać. Po ponownym uruchomieniu trzeba się na nim zalogować.</p></div></div>
+<!--WYDAJNOSC-->
 <form class="stack" id="uf"><h2>Aplikacja i aktualizacje</h2><div class="row"><p class="grow" id="ui"></p><button type="button" id="uc">Sprawdź teraz</button></div>
 <label class="ln"><input type="checkbox" id="ua"> Instaluj nowe wersje bez pytania</label><label class="ln" id="asl" hidden><input type="checkbox" id="as"> Uruchamiaj razem z Windowsem</label>
 <label class="ln" id="nol" hidden><input type="checkbox" id="no"> Powiadomienia Windows, gdy film lub sezon jest gotowy, pobieranie się nie uda albo wyjdzie nowy odcinek lub nowa wersja aplikacji</label>
@@ -3358,10 +3406,12 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <!--TRYB_TV-->
 <div id="msg" role="status"></div>
 <script>
+//POMIAR
 const $=i=>document.getElementById(i);let off=0,st={},cur=null,eps=[],list=[],req=0,openId=null;
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
 const DALEKO=document.body.classList.contains('zdalnie'),NIEMA='Nie mam połączenia z komputerem w domu. Sprawdź, czy jest włączony i czy Tailscale działa na obu urządzeniach.';
-async function api(p,b){let r;try{r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Picker':'1'},body:b?JSON.stringify(b):undefined})}
+async function api(p,b){const done=POM.pytam(p);try{return await api_(p,b)}finally{done()}}
+async function api_(p,b){let r;try{r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Picker':'1'},body:b?JSON.stringify(b):undefined})}
  catch{throw Error(DALEKO?NIEMA:'Aplikacja nie działa. Uruchom ją ponownie.')}
  const j=await r.json().catch(()=>{throw Error(DALEKO?NIEMA:'Aplikacja odpowiedziała niezrozumiale.')});if(!r.ok)throw Error(j.error);return j}
 let msgT=0;
@@ -3884,8 +3934,9 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
 //ODTWARZACZ
 //REKOMENDACJE
 //KONTROLA
+//WYDAJNOSC
 $('fix').onclose=()=>document.body.append($('msg'));
-const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',aplikacja:'uf'};
+const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',wydajnosc:'wy',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
 const came={},ERR=e=>msg(e.message,1);
 function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!['watchlista','seriale','biblioteka','historia'].includes(v)){if(key)histLoad().catch(()=>{});return}
@@ -3894,12 +3945,12 @@ function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!
  else if(v==='seriale')oload(old).catch(ERR);
  else{histLoad(old).catch(v==='historia'?ERR:()=>{});if(old&&v==='biblioteka')api('biblioteka/odswiez',{}).then(libLoad).catch(ERR)}}
 document.addEventListener('visibilitychange',()=>{const[v,k]=location.hash.slice(1).split('/');if(!document.hidden)enter(v,k)});
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
  for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
- if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='rekomendacje')REK.enter(s);if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -3915,7 +3966,8 @@ setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()
 </script></body></html>"""
 for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
-                    ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", rekomendacje_strona.JS),
+                    ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
+                    ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", rekomendacje_strona.JS),
                     ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
@@ -3990,6 +4042,7 @@ def main():
     except Exception as e:      # zla kolejka nie moze blokowac aplikacji
         print("Nie udało się wznowić kolejki:", explain(e))
     LIFE.update(boot=False, used=time.monotonic())
+    wydajnosc.uruchomiono(time.monotonic() - STARTED)
     biblioteka.odswiez(library_dirs)
     kontrola.wznow()
     threading.Thread(target=watch_updates, daemon=True).start()
@@ -4006,6 +4059,8 @@ def main():
             serving.join(1)
     except KeyboardInterrupt:
         return 0
+    finally:
+        wydajnosc.zapisz()
     srv.server_close()
     if UPDATE["restart"]:
         os.environ["PICKER_RELOAD"] = "1"       # karta jest juz otwarta i sama sie odswiezy

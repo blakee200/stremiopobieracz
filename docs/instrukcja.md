@@ -2,7 +2,7 @@
 
 [← Strona główna i uruchamianie](../README.md)
 
-Menu z boku dzieli aplikację na siedem ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
+Menu z boku dzieli aplikację na siedem ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
 **Spis treści**
 
@@ -18,6 +18,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Szukaj, Watchlista, Seriale, B
 - [Miejsce na dysku](#miejsce-na-dysku)
 - [Przerwane pobieranie i niedziałające źródła](#przerwane-pobieranie-i-niedziałające-źródła)
 - [Aktualizacje](#aktualizacje)
+- [Wydajność](#wydajność)
 - [Automatyczne napisy](#automatyczne-napisy)
 - [Przesyłanie na telewizor](#przesyłanie-na-telewizor)
 - [Oglądanie na telewizorze bez komputera](#oglądanie-na-telewizorze-bez-komputera)
@@ -236,6 +237,16 @@ Aplikacja przy uruchomieniu i potem co 5 minut sprawdza GitHuba. Gdy jest nowa w
 Repo jest publiczne, więc token nie jest potrzebny. Gdyby znów było prywatne, potrzebny będzie token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w Ustawieniach, w „Aplikacja i aktualizacje”.
 
 Aktualizuje się tylko kopia z ZIP-a. Folder sklonowany przez git zostaje nietknięty.
+
+## Wydajność
+
+W Ustawieniach, w „Wydajność”, widać, co i jak szybko działa. Pomiary zbierają się same podczas zwykłego używania, więc zakładka zapełni się po pierwszych pobraniach. Do wyboru są ostatni dzień, 7 dni albo 30 dni.
+
+- **Napisy:** typowy czas na plik, podział na etapy (szukanie w bazach, odczyt dźwięku, dopasowanie, wbudowanie), szybkość odczytu z dysku, skuteczność każdej bazy i lista ostatnich plików.
+- **Płynność strony:** wczytanie, reakcja na kliknięcia, płynność przewijania i zacięcia, osobno dla każdego ekranu, oraz funkcje, które stronę zacinają. Zacięcia i reakcję na kliknięcia najdokładniej podają Chrome i Edge.
+- **Pobieranie i źródła:** szybkość pobierania, czas odpowiedzi dodatków i stron oraz samej aplikacji.
+
+Na górze są najważniejsze rzeczy do poprawy, gdy pomiarów jest dość, żeby coś z nich wynikało. „Kopiuj raport” kopiuje całość jako tekst bez tytułów filmów. Dane leżą tylko na Twoim komputerze, w pliku `wydajnosc.json` obok ustawień, najwyżej przez 60 dni. „Wyczyść dane” je usuwa.
 
 ## Automatyczne napisy
 

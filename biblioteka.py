@@ -37,13 +37,14 @@ STAN = {"plik": None, "czas": 0.0, "trwa": False, "krok": "", "blad": "", "jeszc
 # numery:  tytuł z nazwy -> numer IMDb albo "" (szukano, brak); reczne = wybór użytkownika
 # opisy:   numer IMDb -> plakat, opis, odcinki
 # polskie: numer IMDb -> polski opis z TMDB albo "" (szukano, brak)
+# zostaw:  ścieżki obejrzanych plików, których użytkownik nie chce usuwać
 DANE = {}
 klucz_tmdb = lambda: ""      # aplikacja podstawia tu odczyt klucza z ustawień; bez klucza opisy są angielskie
 MAM = {}         # spis dla ma(): (numer, sezon, odcinek) -> ścieżki; pusty = trzeba zbudować
 
 
 def puste():
-    return {"pliki": {}, "pobrane": {}, "numery": {}, "opisy": {}, "polskie": {}, "foldery": []}
+    return {"pliki": {}, "pobrane": {}, "numery": {}, "opisy": {}, "polskie": {}, "foldery": [], "zostaw": []}
 
 
 def otworz(plik):
@@ -407,6 +408,7 @@ def przeglad(foldery):
                 continue
             if not any(pod(s, f) for f in foldery) or any(pod(s, f) for f in dostepne) and not os.path.exists(s):
                 del DANE["pliki"][s]
+                zapomnij_zostawiony(s)
                 if not os.path.exists(s) and any(pod(s, f) for f in dostepne):
                     DANE["pobrane"].pop(s, None)
         zapisz()
@@ -521,6 +523,48 @@ def popraw(k, vid):
     return f"{kind}|{vid}" if vid else klucz(kind, pliki[0][1]["title"], pliki[0][1]["year"])
 
 
+# ---------- sprzątanie obejrzanych ----------
+def zapomnij_zostawiony(sciezka):
+    if sciezka in DANE["zostaw"]:
+        DANE["zostaw"].remove(sciezka)
+
+
+def zostaw(sciezki):
+    """Tych plików nie proponujemy więcej do usunięcia. None = proponuj znowu wszystkie."""
+    with LOCK:
+        DANE["zostaw"] = [] if sciezki is None else sorted({*DANE["zostaw"], *(s for s in sciezki if s in DANE["pliki"])})
+        zapisz()
+
+
+def do_sprawdzenia():
+    """-> {ścieżka: co to jest}, tylko pliki, które teraz widać na dysku"""
+    with LOCK:
+        pliki = {s: {**{k: w[k] for k in ("kind", "title", "year", "season", "episode", "added")}, "id": numer(w)}
+                 for s, w in DANE["pliki"].items()}
+    return {s: w for s, w in pliki.items() if os.path.exists(s)}
+
+
+def do_usuniecia(obejrzane):
+    """Obejrzane pliki zebrane w filmy i sezony, od największych. obejrzane = {ścieżka: data}"""
+    with LOCK:
+        wynik, zostawione = [], 0
+        for k, pliki in grupy().items():
+            o = DANE["opisy"].get(numer(pliki[0][1])) or {}
+            for sezon in sorted({w["season"] for _, w in pliki}, key=lambda s: s or 0):
+                razem = [(s, w) for s, w in pliki if w["season"] == sezon]
+                moje = [(s, w) for s, w in razem if s in obejrzane]
+                zostawione += sum(s in DANE["zostaw"] for s, _ in moje)
+                moje = sorted(((s, w) for s, w in moje if s not in DANE["zostaw"]), key=lambda p: (p[1]["episode"] or 0, p[0]))
+                if moje:
+                    wynik.append({"key": k, "kind": moje[0][1]["kind"], "name": o.get("name") or moje[0][1]["title"],
+                                  "year": o.get("year") or moje[0][1]["year"], "poster": o.get("poster", ""), "season": sezon,
+                                  "episodes": sorted({w["episode"] for _, w in moje if w["episode"] is not None}),
+                                  "total": len({w["episode"] for _, w in razem}), "size": sum(w["size"] for _, w in moje),
+                                  "last": max(obejrzane[s] for s, _ in moje),
+                                  "files": [{"path": s, "size": w["size"], "there": True} for s, w in moje]})
+        return {"items": sorted(wynik, key=lambda x: -x["size"]), "kept": zostawione}
+
+
 class OperacjaNaPliku(ctypes.Structure):       # SHFILEOPSTRUCTW
     _fields_ = [("okno", ctypes.c_void_p), ("co", ctypes.c_uint), ("skad", ctypes.c_wchar_p), ("dokad", ctypes.c_wchar_p),
                 ("flagi", ctypes.c_ushort), ("przerwano", ctypes.c_int), ("nazwy", ctypes.c_void_p), ("tytul", ctypes.c_wchar_p)]
@@ -556,6 +600,7 @@ def usun(sciezka):
     with LOCK:
         DANE["pliki"].pop(sciezka, None)
         DANE["pobrane"].pop(sciezka, None)
+        zapomnij_zostawiony(sciezka)
         korzenie = {os.path.normcase(os.path.normpath(f)) for f in DANE["foldery"]}
         zapisz()
     try:

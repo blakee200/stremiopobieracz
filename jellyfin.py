@@ -119,11 +119,11 @@ def rok(x):
     return int(m.group(0)) if m else None
 
 
-def pasujace(dane, typ, co):
+def pasujace(dane, typ, co, **konto):
     """Pozycje z biblioteki, które są tym filmem albo serialem. co = {"id": imdb, "title", "year"}"""
     imdb, tytul, lata = str(co.get("id") or ""), uprosc(co.get("title")), rok(co.get("year"))
     wynik = []
-    for x in zapytaj(dane, IncludeItemTypes="Series" if typ == "series" else "Movie", Fields="ProviderIds,OriginalTitle,Path"):
+    for x in zapytaj(dane, IncludeItemTypes="Series" if typ == "series" else "Movie", Fields="ProviderIds,OriginalTitle,Path", **konto):
         ma = next((str(v) for k, v in (x.get("ProviderIds") or {}).items() if k.lower() == "imdb" and v), "")
         if ma and imdb.startswith("tt"):
             if ma == imdb:
@@ -145,6 +145,55 @@ def odcinki(dane, serial):
             if sezon is None or nr is None or x.get("LocationType") == "Virtual":
                 continue
             wynik |= {(sezon, n) for n in range(nr, max(nr, x.get("IndexNumberEnd") or nr) + 1)}
+    return wynik
+
+
+def konta(dane):
+    """-> [{"id", "name"}], bez wyłączonych"""
+    lista = [u for u in otworz(dane, "/Users")[1] or [] if not (u.get("Policy") or {}).get("IsDisabled")]
+    return [{"id": u["Id"], "name": u.get("Name") or "?"} for u in lista]
+
+
+def sciezka_id(p):
+    return os.path.normcase(os.path.normpath(p))
+
+
+def obejrzane(dane, konto, pliki):
+    """Które z tych plików to konto obejrzało do końca. pliki = {ścieżka: {"kind", "id", "title", "year", "season", "episode", "added"}}
+    -> {ścieżka: data ostatniego oglądania albo ""}. Ulubione, oglądane właśnie od nowa i pobrane ponownie po obejrzeniu
+    się nie liczą."""
+    filmy = zapytaj(dane, userId=konto, IncludeItemTypes="Movie", Fields="ProviderIds,OriginalTitle,Path")
+    odc = zapytaj(dane, userId=konto, IncludeItemTypes="Episode", IsMissing="false", Fields="Path")
+    seriale = zapytaj(dane, userId=konto, IncludeItemTypes="Series", Fields="ProviderIds,OriginalTitle,Path")
+    lubiane = {s["Id"] for s in seriale if (s.get("UserData") or {}).get("IsFavorite")}
+    po_sciezce = {sciezka_id(x["Path"]): x for x in filmy + odc if x.get("Path")}
+    po_numerze = {}
+    for x in odc:
+        nr = x.get("IndexNumber")
+        if nr is not None and x.get("LocationType") != "Virtual":
+            for n in range(nr, max(nr, x.get("IndexNumberEnd") or nr) + 1):
+                po_numerze.setdefault((x.get("SeriesId"), x.get("ParentIndexNumber"), n), []).append(x)
+
+    def widziane(x):
+        u = x.get("UserData") or {}
+        return bool(u.get("Played")) and not u.get("PlaybackPositionTicks") and not u.get("IsFavorite") and x.get("SeriesId") not in lubiane
+
+    wynik, znane = {}, {}
+    for p, w in pliki.items():
+        x = po_sciezce.get(sciezka_id(p))
+        if x:
+            trafione = [x]
+        else:       # serwer na innym komputerze albo w Dockerze widzi te pliki pod inną ścieżką
+            k = (w["kind"], w["id"], w["title"], w["year"])
+            if k not in znane:
+                znane[k] = pasujace(dane, w["kind"], w, userId=konto)
+            trafione = znane[k]
+            if w["kind"] == "series":
+                trafione = [o for s in trafione for o in po_numerze.get((s["Id"], w["season"], w["episode"]), [])]
+        if trafione and all(widziane(x) for x in trafione):
+            kiedy = max(str(x["UserData"].get("LastPlayedDate") or "")[:19] for x in trafione)      # czas UTC
+            if not kiedy or kiedy >= time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(w["added"])):
+                wynik[p] = kiedy[:10]
     return wynik
 
 

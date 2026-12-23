@@ -2,7 +2,7 @@
 
 Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
 
-Menu z boku dzieli aplikację na pięć ekranów: Szukaj, Watchlista, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
+Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
 
 ## Uruchomienie
 
@@ -15,6 +15,8 @@ Potrzebujesz [Pythona 3.13](https://www.python.org/downloads/) (bez napisów wys
 Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W Ustawieniach, w „Dodatki”, wklej link do manifestu dodatku ze Stremio.
 
 Na Windowsie możesz zamknąć kartę w każdej chwili, a pobierania dokończą się w tle. Start z Windowsem i przycisk „Wyłącz aplikację” są w Ustawieniach, w „Aplikacja i aktualizacje”. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Jeśli przeniesiesz folder aplikacji albo zmienisz wersję Pythona, uruchom raz `start.bat`, a ikona się odświeży. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
+
+Gdy film jest gotowy albo pobieranie się nie uda, Windows pokaże powiadomienie, a jego kliknięcie otworzy ekran „Pobieranie”. Odcinki jednego sezonu mają jedno wspólne powiadomienie, po ostatnim z nich. Anulowane pobrania są pomijane. Wyłączysz to w Ustawieniach, w „Aplikacja i aktualizacje”. W trybie „Nie przeszkadzać” powiadomienia trafiają od razu do centrum powiadomień.
 
 Na macOS nie zamykaj okna terminala podczas pobierania.
 
@@ -37,6 +39,14 @@ Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, apli
 W Ustawieniach, w „Watchlista”, wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
 
 Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które masz już w wybranym folderze albo w Jellyfin, są oznaczone „✓ pobrane” lub „✓ w Jellyfin”.
+
+## Obserwowane seriale
+
+Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliotece. Gdy wyjdzie nowy odcinek, ekran „Seriale” pokaże go z dobranym źródłem, a liczba przy nazwie ekranu w menu powie, ile odcinków czeka. Nic nie pobiera się samo: kliknij „Pobierz” przy odcinku albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła, a „Pomiń” usuwa odcinek z listy.
+
+Aplikacja zaczyna od ostatniego odcinka, który już masz na dysku albo w Jellyfin. Jeśli nie masz żadnego albo brakuje Ci więcej niż 26, pokazuje tylko odcinki, które wyjdą od tej pory. Pobrany odcinek nie wraca na listę, gdy usuniesz go po obejrzeniu. Odcinki specjalne są pomijane.
+
+Daty premier pochodzą z katalogu Stremio (Cinemeta) i są sprawdzane co kilka godzin. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
 
 ## Jellyfin
 
@@ -61,6 +71,18 @@ Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które do
 Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
 
 Pliki na odłączonym dysku zostają w bibliotece.
+
+### Sprzątanie obejrzanych
+
+Gdy Jellyfin jest połączony, biblioteka pokazuje, ile miejsca zajmują obejrzane pliki. Przycisk „Przejrzyj” otwiera ich listę: filmy i sezony (także te obejrzane w części), od największych. Nic nie znika samo: zaznaczasz, co usunąć, i potwierdzasz. Usuwanie działa tak samo jak w widoku filmu, czyli przez Kosz.
+
+Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki pobrane ponownie po obejrzeniu. „Zostaw” ukrywa pozycję na stałe, a „Pokaż je znowu” to cofa. Jeśli w Jellyfin jest kilka kont, najpierw wybierz to, na którym oglądasz. Aplikacja nie sprawdza, czy ktoś na innym koncie jest jeszcze w trakcie.
+
+## Miejsce na dysku
+
+W menu z boku widać wolne miejsce na dyskach, na które pobierasz, i to, ile zostanie po całej kolejce. Przed pobraniem aplikacja pokazuje, ile miejsca zostanie, i oznacza jakości sezonu, które się nie zmieszczą. Gdy brakuje miejsca, pyta, czy pobrać tylko tyle plików, ile się zmieści. Rozmiary pochodzą z opisów źródeł, więc są przybliżone.
+
+Wbudowanie napisów wymaga przez chwilę dodatkowego miejsca na drugą kopię pliku i aplikacja to uwzględnia. Dokładny rozmiar sprawdza jeszcze raz na początku pobierania. Gdy plik się nie zmieści, nie zaczyna go pobierać. Zwolnij wtedy miejsce i kliknij „Ponów”.
 
 ## Przerwane pobieranie i niedziałające źródła
 

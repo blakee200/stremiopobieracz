@@ -2540,17 +2540,35 @@ def retry(job):
     start(job)
 
 
+def drop(job):
+    """Skresla z listy. Pobrany plik zostaje, a niedokonczony znika z dysku."""
+    JOBS.pop(job["id"], None)
+    if not job["path"]:
+        for b in BATCHES:       # inaczej partia uznalaby brakujacy odcinek za pobrany
+            if job["id"] in b["ids"]:
+                b["ids"].remove(job["id"])
+        try:
+            Path(job["part"]).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def forget(job):
     with LOCK:
         if job["status"] in ACTIVE:
             raise AppError("To pobieranie jeszcze trwa. Najpierw je anuluj.")
-        JOBS.pop(job["id"], None)
-        if not job["path"]:
-            try:
-                Path(job["part"]).unlink(missing_ok=True)
-            except OSError:
-                pass
+        drop(job)
     save_queue()
+
+
+def forget_all(ids):
+    """Czysci zakonczone z tych, ktore widac na stronie. Ponowione w miedzyczasie zostaja."""
+    with LOCK:
+        jobs = [JOBS[i] for i in ids if i in JOBS and JOBS[i]["status"] not in ACTIVE]
+        for j in jobs:
+            drop(j)
+    save_queue()
+    return {"count": len(jobs)}
 
 
 def check_folder(folder):
@@ -3172,6 +3190,8 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/forget"):
             forget(JOBS[body["id"]])
             return {}
+        if key == ("POST", "/api/forget/all"):
+            return forget_all(body["ids"])
         if key == ("POST", "/api/subs"):
             return save_subs(body)
         if key == ("GET", "/api/update"):
@@ -3336,7 +3356,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <p class="dim s" id="clm" role="status"></p><div class="fill" id="clt"></div><div class="act" id="clgo" hidden></div></section>
 
 <section class="view" id="dl" hidden aria-label="Pobieranie"><div class="row"><h1>Pobieranie</h1><span class="dim s" id="bg" hidden>Możesz zamknąć tę kartę. Pobieranie dokończy się w tle.</span><span class="gap"></span><button type="button" id="stopall" hidden></button></div>
-<div class="fill"><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><h2>Zakończone</h2><div id="jobsf"></div></div></div></div></section>
+<div class="fill"><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><div class="row"><h2>Zakończone</h2><span class="gap"></span><button type="button" class="sm" id="endall" title="Czyści tylko listę. Pobrane pliki zostają na dysku." hidden>Usuń wszystko</button></div><div id="jobsf"></div></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
 <button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
@@ -3784,9 +3804,16 @@ function parts(){const now=new Map(P.map(p=>[p.id,[p.error,...pbad(p)]]));
    ...(run?[act(p,'Wstrzymaj','stop')]:p.state==='pause'?[act(p,'Wznów','go','main')]:[]),...(p.skipped.length&&!run?[act(p,'Szukaj pominiętych ponownie','again')]:[]),...(run?[]:[act(p,'Usuń z listy','remove')])),bar,
    el('span',{className:p.error?'s err':'dim s',textContent:p.error||(p.state==='done'?'Zakończone.':(run?p.step.replace(/^./,x=>x.toUpperCase())||'Zaczynam':'Wstrzymane')+(p.left.length?`. W następnych partiach: ${many(p.left.length,'odcinek','odcinki','odcinków')}.`:'.'))}),
    ...pbad(p).map(t=>el('span',{className:'s err',textContent:t})))}))}
+// czysci tylko liste; pyta, gdy przepadlaby mozliwosc ponowienia nieudanych
+function endAll(l){const bad=l.filter(j=>j.status==='błąd').length,go=guard(async()=>{await api('forget/all',{ids:l.map(j=>j.id)});await jobs();msg('Lista zakończonych wyczyszczona. Pobrane pliki zostały na dysku.')});
+ if(!bad)return go();
+ const D=$('fix'),no=el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()});
+ D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Wyczyścić listę zakończonych?'}),el('p',{textContent:`Na liście ${bad===1?'jest':bad%10>1&&bad%10<5&&(bad%100<12||bad%100>14)?'są':'jest'} ${many(bad,'nieudane pobieranie','nieudane pobierania','nieudanych pobierań')}. Po wyczyszczeniu nie będzie można użyć „Ponów”.`}),el('p',{className:'dim s',textContent:'Pobrane pliki zostaną na dysku.'}),
+  el('div',{className:'row'},el('span',{className:'gap'}),no,el('button',{type:'button',className:'main',textContent:'Usuń wszystko',onclick:()=>{D.close();go()}}))));D.showModal();no.focus()}
 async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie')]);if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify([r,P]);if(h===last||held)return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);busyUp();parts();
  const act=r.filter(j=>!fin.includes(j.status)).reverse().sort((a,b)=>(a.status==='w kolejce')-(b.status==='w kolejce')),end=r.filter(j=>fin.includes(j.status)),stop=act.filter(j=>j.status!=='napisy'&&j.status!=='telewizor');
  const on=P.filter(p=>p.state==='run');$('jn').textContent=act.length+P.reduce((a,p)=>a+(p.state==='run'?p.left.length:0),0)||'';$('stopall').hidden=stop.length<2&&!(stop.length&&on.length);$('stopall').textContent=`Anuluj wszystkie pobierania (${stop.length})`;$('stopall').onclick=guard(async()=>{await Promise.all(on.map(p=>api('partie',{id:p.id,do:'stop'})));await Promise.all(stop.map(j=>api('cancel',{id:j.id})))});
+ $('endall').hidden=!end.length;$('endall').onclick=()=>endAll(end);
  const focus=document.activeElement?.id,b=(j,t,f,c)=>el('button',{type:'button',id:'j_'+j.id+t,className:'sm '+(c||''),textContent:t,onclick:guard(f)});
  $('jobs').replaceChildren(...act.map(j=>{const wait=j.status==='w kolejce';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'n'+(wait?' dim s':''),textContent:wait?'w kolejce'+(j.total?', '+sz(j.total):''):pct(j)!==null?pc(j):''}),
   b(j,j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',()=>api('cancel',{id:j.id}))),...(wait?[]:[prog(j),...stages(j),el('span',{className:'dim s',textContent:info(j)})]))}),...(act.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Nic się teraz nie pobiera.'})]));

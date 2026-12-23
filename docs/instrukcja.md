@@ -33,7 +33,7 @@ Gdy film jest gotowy albo pobieranie się nie uda, Windows pokaże powiadomienie
 
 Na macOS nie zamykaj okna terminala podczas pobierania.
 
-Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska otwiera ekran „Pobieranie” ze szczegółami.
+Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska otwiera ekran „Pobieranie” ze szczegółami. „Usuń wszystko” przy „Zakończone” czyści tylko tę listę, a pobrane pliki zostają na dysku.
 
 ## Przeglądanie po gatunkach i latach
 

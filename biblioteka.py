@@ -234,26 +234,28 @@ def nazwa(vid):
     return (o["name"], o["year"]) if o and o.get("name") else None
 
 
-def folder_serialu(folder, vid):
-    """Nazwa folderu z tym serialem bezpośrednio w wybranym folderze, żeby nowy sezon nie założył drugiego obok. "" = brak."""
-    folder, znalezione = os.path.normcase(os.path.normpath(folder)), {}
+def foldery_serialu(vid):
+    """Foldery, w których jest już ten serial, od najlepszego. -> [(folder nadrzędny, nazwa)]"""
+    znalezione = {}
     with LOCK:
         tytul = norm((DANE["opisy"].get(vid) or {}).get("name") or "")
         for s, w in DANE["pliki"].items():
-            if w["kind"] != "series" or numer(w) != vid:
-                continue
-            p = Path(s).parent
-            p = p.parent if napisy.SEZON_DIR.match(p.name) else p
-            if os.path.normcase(os.path.normpath(p.parent)) == folder:
-                znalezione.setdefault(p, []).append((miejsce(w)[0], norm(w["title"])))
+            if w["kind"] == "series" and numer(w) == vid:
+                p = Path(s).parent
+                znalezione.setdefault(p.parent if napisy.SEZON_DIR.match(p.name) else p, []).append((miejsce(w)[0], norm(w["title"])))
     dobre = []
     for p, pliki in znalezione.items():
         nazwa, sezony = norm(napisy.tytul_rok(p.name)[0]), {s for s, _ in pliki}
         # folder nazwany tytułem jednego sezonu nie nadaje się na folder całego serialu
-        if nazwa == tytul or nazwa in {t for _, t in pliki} and (1 in sezony or len(sezony) > 1):
-            dobre.append((nazwa == tytul, len(pliki), p.name))
-    dobre = [d for d in sorted(dobre, reverse=True) if os.path.isdir(os.path.join(folder, d[2]))]
-    return dobre[0][2] if dobre else ""
+        if (nazwa == tytul or nazwa in {t for _, t in pliki} and (1 in sezony or len(sezony) > 1)) and p.is_dir():
+            dobre.append((nazwa == tytul, len(pliki), str(p.parent), p.name))
+    return [d[2:] for d in sorted(dobre, reverse=True)]
+
+
+def folder_serialu(folder, vid):
+    """Nazwa folderu z tym serialem bezpośrednio w wybranym folderze, żeby nowy sezon nie założył drugiego obok. "" = brak."""
+    folder = os.path.normcase(os.path.normpath(folder))
+    return next((n for f, n in foldery_serialu(vid) if os.path.normcase(os.path.normpath(f)) == folder), "")
 
 
 # ---------- plakaty i opisy ----------

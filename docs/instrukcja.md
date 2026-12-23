@@ -81,7 +81,7 @@ Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezon
 
 **Twoja lista:** ekran Watchlista ma zakładki Oglądane, AniList i Letterboxd. W Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList, a w jego zakładce pojawi się anime, które oglądasz albo planujesz. Zakładka „Oglądane” pokazuje to, co masz teraz na AniList w „Watching”: ile odcinków obejrzano i który jest następny. Ten odcinek otworzysz albo pobierzesz jednym przyciskiem. Profil musi być publiczny, chyba że zalogujesz się do AniList w „Obejrzane”. Aplikacja tylko odczytuje listę i niczego w niej nie zmienia.
 
-**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
+**Obejrzane w Jellyfinie i Stremio:** anime obejrzane poza Kinomatem też może trafiać na AniList. W Ustawieniach, w „Obejrzane”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. To, co oglądasz w Kinomacie, [zapisuje się osobno](#obejrzane-w-kinomacie).
 
 Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
 
@@ -171,7 +171,17 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Esc wraca.
 - **Ustawienia** w odtwarzaczu: o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka, wysokość i przesunięcie napisów w czasie, prędkość oraz wyłączniki trzech automatów powyżej.
 
-Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje. Obejrzane tutaj odcinki są oznaczone w Bibliotece, ale nie trafiają do Jellyfina, Stremio ani na AniList.
+Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje.
+
+### Obejrzane w Kinomacie
+
+Film albo odcinek obejrzany do końca, także na telewizorze, sam oznacza się jako obejrzany w Bibliotece i na kontach połączonych w Ustawieniach, w „Obejrzane” i „Jellyfin”:
+
+- **AniList:** tylko anime. Postęp nigdy się nie cofa, a ukończonych i oglądanych od nowa pozycji aplikacja nie zmienia.
+- **Jellyfin:** jeśli ten plik jest w jego bibliotece. Przy kilku kontach najpierw wybierz swoje na ekranie Biblioteka.
+- **Stremio:** tytuły z numerem IMDb. Film spoza biblioteki Stremio pojawia się w historii, ale nie jest do biblioteki dodawany.
+
+Koniec to początek endingu albo 93% filmu. Zapis dotyczy tego, co obejrzysz od połączenia konta, a starszych pozycji aplikacja nie dopisuje. Gdy serwis nie odpowiada, zapis czeka w kolejce do 30 dni i ponawia się sam. W „Obejrzane” zobaczysz ostatnie zapisy i wyłączysz całość jednym polem.
 
 ### Tryb telewizorowy i kontroler
 
@@ -193,7 +203,7 @@ Wielkość liter i plakatów dopasowuje się do ekranu, a zmienisz ją w „Ster
 
 ### Historia oglądania
 
-Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans i jest tylko do odczytu: aplikacja niczego nie zmienia w historii Jellyfina ani Stremio.
+Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans. Trafia do niej też to, co [obejrzysz w Kinomacie](#obejrzane-w-kinomacie), gdy połączysz któreś z tych kont.
 
 ### Sprzątanie obejrzanych
 

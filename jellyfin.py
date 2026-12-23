@@ -20,7 +20,8 @@ WYNIKI = {}             # (adres, klucz, pytanie) -> (kiedy, odpowiedź)
 
 
 class BladJellyfin(Exception):
-    """Błąd z komunikatem dla użytkownika."""
+    """Błąd z komunikatem dla użytkownika. kod = odpowiedź HTTP, jeśli serwer odpowiedział"""
+    kod = 0
 
 
 def otworz(dane, sciezka, parametry=None, tresc=None, timeout=15, metoda=None):
@@ -39,7 +40,9 @@ def otworz(dane, sciezka, parametry=None, tresc=None, timeout=15, metoda=None):
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
             raise BladJellyfin("Jellyfin odrzucił klucz API. Utwórz nowy i wklej go ponownie.")
-        raise BladJellyfin(f"Jellyfin odpowiedział błędem {e.code}.")
+        blad = BladJellyfin(f"Jellyfin odpowiedział błędem {e.code}.")
+        blad.kod = e.code
+        raise blad
     except ValueError:
         raise BladJellyfin("Pod tym adresem nie ma Jellyfina.")
     except OSError:
@@ -229,6 +232,33 @@ def obejrzane(dane, konto, pliki):
             if not kiedy or kiedy >= time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(w["added"])):
                 wynik[p] = kiedy[:10]
     return wynik
+
+
+def zaznacz(dane, konto, w):
+    """Oznacza film albo odcinek jako obejrzany na tym koncie. w = {"kind", "path", "id", "title", "year", "miejsca": [(sezon, odcinek)], "at"}
+    -> czy coś się zmieniło; czego nie ma w bibliotece Jellyfina, tego nie da się oznaczyć"""
+    typ = "Episode" if w["kind"] == "series" else "Movie"
+    x = next((x for x in zapytaj(dane, userId=konto, IncludeItemTypes=typ, Fields="Path") if x.get("Path") and sciezka_id(x["Path"]) == sciezka_id(w["path"])), None)
+    trafione = [x] if x else pasujace(dane, w["kind"], w, userId=konto)
+    if not x and typ == "Episode":      # serwer na innym komputerze widzi ten plik pod inną ścieżką
+        odc = [o for s in trafione for o in zapytaj(dane, userId=konto, ParentId=s["Id"], IncludeItemTypes="Episode", IsMissing="false")]
+        for sezon, nr in w["miejsca"]:
+            trafione = [o for o in odc if nr is not None and o.get("ParentIndexNumber") == sezon and o.get("IndexNumber") is not None
+                        and o["IndexNumber"] <= nr <= (o.get("IndexNumberEnd") or o["IndexNumber"])]
+            if trafione:
+                break
+    nowe = [o for o in trafione if not (o.get("UserData") or {}).get("Played")]
+    for o in nowe:
+        kiedy = {"datePlayed": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(w["at"]))}
+        try:
+            otworz(dane, f"/UserPlayedItems/{o['Id']}", {"userId": konto, **kiedy}, metoda="POST")
+        except BladJellyfin as e:
+            if e.kod not in (404, 405):
+                raise
+            otworz(dane, f"/Users/{konto}/PlayedItems/{o['Id']}", kiedy, metoda="POST")      # Jellyfin starszy niż 10.9
+    if nowe:
+        zapomnij()
+    return bool(nowe)
 
 
 def widziane(dane, konto):

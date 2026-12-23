@@ -2,6 +2,8 @@
 
 Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
 
+Menu z boku dzieli aplikację na pięć ekranów: Szukaj, Watchlista, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
+
 ## Uruchomienie
 
 Potrzebujesz [Pythona 3.13](https://www.python.org/downloads/) (bez napisów wystarczy 3.9). Stremio na komputerze jest potrzebne tylko do torrentów bez Real-Debrid.
@@ -10,13 +12,13 @@ Potrzebujesz [Pythona 3.13](https://www.python.org/downloads/) (bez napisów wys
 
 **macOS:** otwórz Terminal, wpisz `bash ` (ze spacją), przeciągnij do okna plik `start.command` i naciśnij Enter. Dwukrotne kliknięcie pliku pobranego z internetu macOS zwykle blokuje. Możesz je odblokować w Ustawieniach systemowych → Prywatność i ochrona → „Otwórz mimo to”.
 
-Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W sekcji „Dodatki” wklej link do manifestu dodatku ze Stremio.
+Aplikacja otworzy się w przeglądarce pod adresem `http://127.0.0.1:8765`. W Ustawieniach, w „Dodatki”, wklej link do manifestu dodatku ze Stremio.
 
-Na Windowsie możesz zamknąć kartę w każdej chwili, a pobierania dokończą się w tle. Start z Windowsem i przycisk „Wyłącz aplikację” są w sekcji „Aktualizacje”. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Jeśli przeniesiesz folder aplikacji albo zmienisz wersję Pythona, uruchom raz `start.bat`, a ikona się odświeży. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
+Na Windowsie możesz zamknąć kartę w każdej chwili, a pobierania dokończą się w tle. Start z Windowsem i przycisk „Wyłącz aplikację” są w Ustawieniach, w „Aplikacja i aktualizacje”. Komunikaty i błędy są w `%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`. Jeśli przeniesiesz folder aplikacji albo zmienisz wersję Pythona, uruchom raz `start.bat`, a ikona się odświeży. Aby działać po staremu, w oknie terminala, ustaw zmienną `PICKER_KONSOLA=1`.
 
 Na macOS nie zamykaj okna terminala podczas pobierania.
 
-Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska pokazuje szczegóły wszystkich pobrań.
+Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska otwiera ekran „Pobieranie” ze szczegółami.
 
 ## Cały sezon albo kilka odcinków naraz
 
@@ -24,7 +26,7 @@ Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku 
 2. Kliknij „Znajdź źródła”. Aplikacja pokaże, jakie jakości są w sezonie, dla ilu odcinków i ile zajmą, a do każdego odcinka dobierze źródło.
 3. Kliknij „Pobierz zaznaczone”. Odcinki pobierają się po kolei, domyślnie 2 naraz.
 
-„Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie.
+„Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Ten wybór, limit jakości, najmniejsza liczba seedów i „Tylko polskie” są pod jednym przyciskiem obok „Znajdź źródła” i działają wspólnie dla sezonów i watchlisty. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie.
 
 Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, aplikacja poszuka tego samego wydania w pozostałych zaznaczonych odcinkach (albo w całym sezonie, jeśli nic więcej nie zaznaczono): najpierw tego samego torrenta, potem tej samej nazwy bez numeru i tytułu odcinka, a na końcu tej samej grupy i jakości. Wybrane ręcznie wydanie omija limit jakości i seedów. Odcinki, w których go nie ma, dostają źródło dobrane automatycznie i są oznaczone jako „inne wydanie”.
 
@@ -32,13 +34,13 @@ Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, apli
 
 ## Watchlista z Letterboxd
 
-W sekcji „Watchlista” wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
+W Ustawieniach, w „Watchlista”, wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
 
 Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które masz już w wybranym folderze albo w Jellyfin, są oznaczone „✓ pobrane” lub „✓ w Jellyfin”.
 
 ## Jellyfin
 
-W sekcji „Jellyfin” wpisz adres serwera i klucz API (w Jellyfin: Kokpit → Klucze API → plus). Klucz jest zapisywany w postaci zaszyfrowanej. Potem aplikacja:
+W Ustawieniach, w „Jellyfin”, wpisz adres serwera i klucz API (w Jellyfin: Kokpit → Klucze API → plus). Klucz jest zapisywany w postaci zaszyfrowanej. Potem aplikacja:
 
 - **pokazuje, co już masz:** filmy i seriale w wyszukiwarce, odcinki w tabeli sezonu i filmy z watchlisty. „Zaznacz cały sezon” pomija odcinki z biblioteki, a posiadane filmy są oznaczone na watchliście. Tytuły są porównywane po numerze IMDb, a gdy Jellyfin go nie zna, po tytule i roku.
 - **zapisuje pliki w folderach biblioteki:** jeśli są widoczne na tym komputerze, ustawiają się same. Nowe odcinki trafiają do folderu, w którym serial już jest.
@@ -50,9 +52,9 @@ Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli 
 
 ## Biblioteka
 
-Zakładka „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej otworzyć plik w odtwarzaczu, pokazać go w folderze (oba przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku.
+Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej otworzyć plik w odtwarzaczu, pokazać go w folderze (oba przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku.
 
-Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz w „Foldery biblioteki”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
+Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz przyciskiem „Foldery”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 
 Pliki na odłączonym dysku zostają w bibliotece.
 
@@ -66,13 +68,13 @@ Gdy źródło zwraca błąd, stoi w miejscu przez 3 minuty albo przez 10 minut n
 
 Aplikacja przy uruchomieniu i potem co godzinę sprawdza GitHuba. Na Windowsie sama instaluje nową wersję, gdy nic się nie pobiera i od pół godziny nikt z niej nie korzysta. Możesz też nie czekać i kliknąć przycisk na stronie. Na macOS nowa wersja instaluje się przy uruchomieniu albo po kliknięciu przycisku. Poprzednia wersja zostaje w folderze `.poprzednia` i wraca automatycznie, jeśli nowa się nie uruchomi.
 
-Dopóki repo jest prywatne, potrzebny jest token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w sekcji „Aktualizacje”.
+Dopóki repo jest prywatne, potrzebny jest token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w Ustawieniach, w „Aplikacja i aktualizacje”.
 
 Aktualizuje się tylko kopia z ZIP-a. Folder sklonowany przez git zostaje nietknięty.
 
 ## Automatyczne napisy
 
-W sekcji „Napisy” zaznaczasz źródła. Są sprawdzane w tej kolejności, aż napisy będą pasować do dźwięku:
+W Ustawieniach, w „Napisy”, zaznaczasz źródła. Są sprawdzane w tej kolejności, aż napisy będą pasować do dźwięku:
 
 | Źródło | Co zawiera | Czego wymaga |
 |---|---|---|
@@ -99,11 +101,11 @@ Plik `napisy.py` pochodzi z repo NapiSync. Zmiany wprowadzaj tam i kopiuj tutaj.
 
 ## Oglądanie na telewizorze bez komputera
 
-W sekcji „Telewizor” wybierz pendrive albo dysk USB (sformatowany jako exFAT). Aplikacja kopiuje na niego gotowe filmy, automatycznie albo przyciskiem „Kopiuj na TV”. Dźwięk DTS, TrueHD i FLAC zamienia na Dolby Digital Plus, bo telewizory Samsung go nie odtwarzają. Obraz zostaje bez zmian, a oryginał na komputerze nietknięty.
+W Ustawieniach, w „Telewizor”, wybierz pendrive albo dysk USB (sformatowany jako exFAT). Aplikacja kopiuje na niego gotowe filmy, automatycznie albo przyciskiem „Kopiuj na TV”. Dźwięk DTS, TrueHD i FLAC zamienia na Dolby Digital Plus, bo telewizory Samsung go nie odtwarzają. Obraz zostaje bez zmian, a oryginał na komputerze nietknięty.
 
 ## Dźwięk i napisy na liście
 
-Kolumny „Dźwięk” i „Napisy” są rozpoznawane z opisu i nazwy pliku. „Nie podano” znaczy, że opis nic o tym nie mówi, a nie że ich brakuje. Pole „Tylko polskie” zostawia streamy, w których rozpoznano polski dźwięk lub napisy.
+Dźwięk i napisy są rozpoznawane z opisu i nazwy pliku. „Nie podano” znaczy, że opis nic o tym nie mówi, a nie że ich brakuje. Pole „Tylko polskie” zostawia streamy, w których rozpoznano polski dźwięk lub napisy.
 
 ## Real-Debrid
 

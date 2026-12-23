@@ -185,11 +185,7 @@ def kandydaci(e):
 
 def wyjmij(wzor, e, n, dokad):
     """Jedna ścieżka napisów z małego pliku z dźwiękiem."""
-    ktora = [x["nr"] for x in e["napisy"] if x["format"] in napisy.W_DZWIEKU].index(n["nr"])
-    ass = n["format"] in ("ass", "ssa")
-    out = dokad / f"film{n['nr']}{'.ass' if ass else '.srt'}"
-    napisy.uruchom([napisy.ffmpeg()[0], "-v", "error", "-y", "-copyts", "-i", wzor, "-map", f"0:s:{ktora}", "-c:s", "ass" if ass else "srt", out], limit=napisy.LIMIT_S)
-    return out if out.exists() else None
+    return napisy.wyjmij(wzor, [(x["nr"], x["format"]) for x in e["napisy"]], n["nr"], dokad)
 
 
 def dokladnie(p, e):
@@ -445,7 +441,7 @@ def sprawdz_jeden(s, nastepny):
         if not e or not p.is_file():
             return
         if nastepny:
-            threading.Thread(target=napisy.z_wyprzedzeniem, args=(Path(nastepny), jezyk(), lambda: STOP[0], True), daemon=True).start()
+            threading.Thread(target=napisy.z_wyprzedzeniem, args=(Path(nastepny), lambda: STOP[0]), daemon=True).start()
         napisy.WOLNY_DYSK.clear()
         try:
             with wydajnosc.plik("kontrola", p.stem):

@@ -7,6 +7,8 @@ Część lat poprawiono ręcznie, a największe klasyki i polskie filmy (cecha �
 
 Wiersz: numer|f albo s|tytuł|rok|reżyseria albo studio|gatunki|minuty|ocena (IMDb, przy anime AniList)|region|sezony|odcinki|cechy|listy
 Region: E Europa, U Stany, A Azja, - reszta świata. Lista to skrót:miejsce (ss) albo skrót:rok nagrody.
+Listy z 4chana to same tytuły: filmy z list /tv/ przepisanych na iCheckMovies (z dwóch dłuższych tylko początek), anime z grafik /a/
+zachowanych na edison23.net. Tytuły, których nie było w bazie, są w _4CHAN_FILMY i _4CHAN_ANIME, a miejsca na listach w _4CHAN.
 """
 
 LISTY = {
@@ -14,7 +16,16 @@ LISTY = {
     "palma": ("Złota Palma w Cannes", "https://en.wikipedia.org/wiki/Palme_d%27Or"),
     "lew": ("Złoty Lew w Wenecji", "https://en.wikipedia.org/wiki/Golden_Lion"),
     "oscar": ("Oscar za najlepszy film", "https://en.wikipedia.org/wiki/Academy_Award_for_Best_Picture"),
+    "tv": ("Ulubione filmy /tv/", "https://icheckmovies.com/lists/slashtvslashs+favorite+films/haipayazoo/"),
+    "tvtop": ("Top 100 filmów /tv/", "https://icheckmovies.com/lists/top+100+films+a+list+by+4chans+slashtvslash/jvct/"),
+    "tvess": ("Niezbędnik /tv/", "https://icheckmovies.com/lists/slashtvslashs+essential+chart/nbatt23/"),
+    "tvdziw": ("Przewodnik /tv/ po dziwnym kinie", "https://icheckmovies.com/lists/slashtvslashs+guide+to+entry+level+strange+shit/manwithpetgull/"),
+    "a1": ("Zanim zapytasz /a/, co obejrzeć", "https://edison23.net/dir/ar/img/_recommend01.jpg"),
+    "a2": ("Polecane przez /a/ według gatunków", "https://edison23.net/dir/ar/img/_recommend02.jpg"),
+    "a3": ("Dobre filmy anime z /a/", "https://edison23.net/dir/ar/img/anime_movies.jpg"),
+    "a4": ("Ukryte perełki z /a/", "https://edison23.net/dir/ar/img/hidden_gems.jpg"),
 }
+CZAN = {"tv", "tvtop", "tvess", "tvdziw", "a1", "a2", "a3", "a4"}         # listy z 4chana
 
 _FILMY = """\
 tt0000417|f|A Trip to the Moon|1902|Georges Méliès|Short, Adventure, Comedy|15|8.1|E|||Klasyka|
@@ -1758,6 +1769,278 @@ tt0983213|f|5 Centimeters per Second|2007|CoMix Wave|Drama, Romance, Slice of Li
 tt0056739|s|Astro Boy|1963|Mushi Production|Action, Adventure, Drama, Mecha, Sci-Fi|26|6.6|A|1|7|Shounen, Klasyka|
 """
 
+_4CHAN_FILMY = """\
+tt0019422|f|Steamboat Willie|1928|Ub Iwerks, Walt Disney|Animation, Short, Comedy|8|7.4|U||||
+tt0032910|f|Pinocchio|1940|Norman Ferguson, T. Hee, Wilfred Jackson|Animation, Adventure, Comedy|88|7.4|U||||
+tt0058275|f|Lemonade Joe|1964|Oldrich Lipský|Adventure, Comedy, Musical|99|7.4|E||||
+tt0061852|f|The Jungle Book|1967|Wolfgang Reitherman|Animation, Adventure, Comedy|78|7.6|U||||
+tt0061029|f|Happy End|1967|Oldrich Lipský|Comedy, Crime|71|7.9|E||||
+tt0062765|f|Bullitt|1968|Peter Yates|Action, Crime, Thriller|113|7.4|U||||
+tt0200301|f|Yokai Monsters: 100 Monsters|1968|Kimiyoshi Yasuda|Horror|80|6.5|A||||
+tt0063751|f|The Howl|1970|Tinto Brass|Comedy|93|5.0|E||||
+tt0066999|f|Dirty Harry|1971|Don Siegel, Clint Eastwood|Action, Crime, Thriller|102|7.7|U||||
+tt0070379|f|Mean Streets|1973|Martin Scorsese|Crime, Drama, Thriller|112|7.1|U||||
+tt0072962|f|F for Fake|1973|Orson Welles, Gary Graver, Oja Kodar|Documentary|89|7.7|E||||
+tt0070235|f|I Will Walk Like a Crazy Horse|1973|Fernando Arrabal|Drama|100|6.7|E||||
+tt0071615|f|The Holy Mountain|1973|Alejandro Jodorowsky|Adventure, Drama, Fantasy|115|7.7|-||||
+tt0069369|f|Themroc|1973|Claude Faraldo|Comedy|104|6.9|E||||
+tt0181947|f|Three Giant Men|1973|T. Fikret Uçak|Action, Crime, Sci-Fi|81|4.0|A||||
+tt0072979|f|Female Trouble|1974|John Waters|Comedy, Crime|98|7.1|U||||
+tt0073298|f|Lisztomania|1975|Ken Russell|Biography, Comedy, Music|103|6.1|E||||
+tt0076162|f|House|1977|Nobuhiko Obayashi|Comedy, Horror|88|7.2|A||||
+tt0081631|f|The Battle Wizard|1977|Hsueh-Li Pao|Action, Fantasy|77|6.2|A||||
+tt0079501|f|Mad Max|1979|George Miller|Action, Adventure, Sci-Fi|91|6.8|-||||
+tt0229520|f|Grass Labyrinth|1979|Shūji Terayama|Drama, Fantasy|42|7.3|A||||
+tt0080752|f|Forbidden Zone|1980|Richard Elfman|Comedy, Fantasy, Musical|74|6.5|U||||
+tt0082340|f|Escape from New York|1981|John Carpenter|Action, Adventure, Sci-Fi|99|7.1|U||||
+tt0200642|f|For Y'ur Height Only|1981|Eddie Nicart|Action, Adventure, Comedy|88|5.6|A||||
+tt0125434|f|School in the Crosshairs|1981|Nobuhiko Obayashi|Fantasy, Sci-Fi, Comedy|90|6.4|A||||
+tt0083944|f|First Blood|1982|Ted Kotcheff|Action, Adventure, Thriller|93|7.7|U||||
+tt0085852|f|Liquid Sky|1982|Slava Tsukerman|Sci-Fi, Thriller|113|6.0|U||||
+tt0085951|f|The Boxer's Omen|1983|Chih-Hung Kuei|Horror|105|7.0|A||||
+tt0338049|f|Futuropolis|1984|Steve Segal, Phil Trumbo|Animation, Sci-Fi|40|7.4|U||||
+tt0085628|f|Taoism Drunkard|1984|Cheung-Yan Yuen|Action, Comedy, Horror|95|6.2|A||||
+tt0089789|f|The Peanut Butter Solution|1985|Michael Rubbo|Adventure, Comedy, Family|93|5.9|-||||
+tt0093700|f|Pandemonium|1987|Haydn Keenan|Mystery, Comedy, Fantasy, Sci-Fi|88|4.3|-||||
+tt0096251|f|Tetsuo: The Iron Man|1989|Shin'ya Tsukamoto|Horror, Sci-Fi|67|6.9|A||||
+tt0097839|f|Marquis|1989|Henri Xhonneux|Animation, Comedy|83|6.8|E||||
+tt0222798|f|Battle Heater|1989|Jôji Iida|Comedy, Horror|93|6.4|A||||
+tt0122088|f|Ginseng King|1989|Wang Chu-Chin|Action, Fantasy, Horror|86|6.1|A||||
+tt0097228|f|Dr. Caligari|1989|Stephen Sayadian|Comedy, Horror, Sci-Fi|78|6.1|U||||
+tt0102511|f|Naked Lunch|1991|David Cronenberg|Drama, Mystery|115|6.9|-||||
+tt0104815|f|El Mariachi|1992|Robert Rodriguez|Action, Crime, Thriller|81|6.8|-||||
+tt0106977|f|The Fugitive|1993|Andrew Davis|Action, Crime, Drama|131|7.8|U||||
+tt0112851|f|Desperado|1995|Robert Rodriguez|Action, Crime, Drama|104|7.1|U||||
+tt0119094|f|Face/Off|1997|John Woo|Action, Crime, Sci-Fi|139|7.3|U||||
+tt0119346|f|I Married a Strange Person!|1997|Bill Plympton|Animation, Comedy, Drama|72|6.9|U||||
+tt0125381|f|Love God|1997|Frank Grow|Horror, Comedy|82|5.3|U||||
+tt0120623|f|A Bug's Life|1998|John Lasseter, Andrew Stanton|Animation, Adventure, Comedy|95|7.2|U||||
+tt0120762|f|Mulan|1998|Tony Bancroft, Barry Cook|Animation, Adventure, Comedy|88|7.7|U||||
+tt0120863|f|The Thin Red Line|1998|Terrence Malick|Drama, History, War|171|7.6|U||||
+tt0179196|f|Goodbye, 20th Century|1998|Darko Mitrevski, Aleksandar Popovski|Adventure, Comedy, Fantasy, Sci-Fi, Horror|85|6.5|E||||
+tt0144084|f|American Psycho|2000|Mary Harron|Crime, Drama, Horror|102|7.6|U||||
+tt0266308|f|Battle Royale|2000|Kinji Fukasaku|Action, Drama, Thriller|114|7.5|A||||
+tt0120917|f|The Emperor's New Groove|2000|Mark Dindal|Animation, Adventure, Comedy|78|7.4|U||||
+tt0286098|f|Zu Warriors|2001|Hark Tsui|Action, Fantasy|104|5.2|A||||
+tt0167261|f|The Lord of the Rings: The Two Towers|2002|Peter Jackson|Adventure, Drama, Fantasy|179|8.8|-||||
+tt0145487|f|Spider-Man|2002|Sam Raimi|Action, Adventure, Sci-Fi|121|7.4|U||||
+tt0285823|f|Once Upon a Time in Mexico|2003|Robert Rodriguez|Action, Crime, Thriller|102|6.3|U||||
+tt0266543|f|Finding Nemo|2003|Andrew Stanton, Lee Unkrich|Animation, Adventure, Comedy|100|8.2|U||||
+tt0378194|f|Kill Bill: Vol. 2|2004|Quentin Tarantino|Action, Crime, Thriller|136|8.0|U||||
+tt0375912|f|Layer Cake|2004|Matthew Vaughn|Crime, Drama, Thriller|105|7.2|E||||
+tt0316654|f|Spider-Man 2|2004|Sam Raimi|Action, Adventure, Sci-Fi|127|7.5|U||||
+tt0381681|f|Before Sunset|2004|Richard Linklater|Drama, Romance|80|8.1|U||||
+tt0430651|f|Survive Style 5+|2004|Gen Sekiguchi|Comedy, Fantasy, Horror|120|7.4|A||||
+tt0428662|f|The Calamari Wrestler|2004|Minoru Kawasaki|Comedy|91|6.0|A||||
+tt0420116|f|A Journey Into Bliss|2004|Wenzel Storch|Comedy, Fantasy|73|6.2|E||||
+tt0401792|f|Sin City|2005|Frank Miller, Robert Rodriguez|Crime, Thriller|124|8.0|U||||
+tt0451094|f|Sympathy for Lady Vengeance|2005|Park Chan-wook|Crime, Drama, Thriller|115|7.5|A||||
+tt0451829|f|Funky Forest: The First Contact|2005|Katsuhito Ishii, Hajime Ishimine, Shunichiro Miki|Comedy, Fantasy|150|6.6|A||||
+tt0477018|f|Jerkbeast|2005|Calvin Lee Reeder, Brady Hall|Comedy|83|6.6|U||||
+tt1077258|f|Planet Terror|2007|Robert Rodriguez|Action, Comedy, Horror|105|7.0|U||||
+tt0382932|f|Ratatouille|2007|Brad Bird, Jan Pinkava|Animation, Adventure, Comedy|111|8.1|U||||
+tt0780536|f|In Bruges|2008|Martin McDonagh|Comedy, Crime, Drama|108|7.9|E||||
+tt0383028|f|Synecdoche, New York|2008|Charlie Kaufman|Drama|124|7.5|U||||
+tt1136608|f|District 9|2009|Neill Blomkamp|Action, Sci-Fi, Thriller|112|7.9|-||||
+tt0327597|f|Coraline|2009|Henry Selick|Animation, Drama, Family|100|7.8|U||||
+tt1285016|f|The Social Network|2010|David Fincher|Biography, Drama|121|7.8|U||||
+tt0780504|f|Drive|2011|Nicolas Winding Refn|Action, Drama|100|7.8|U||||
+tt1345836|f|The Dark Knight Rises|2012|Christopher Nolan|Crime, Thriller|165|8.4|U||||
+tt1560747|f|The Master|2012|Paul Thomas Anderson|Drama|137|7.1|U||||
+tt2872718|f|Nightcrawler|2014|Dan Gilroy|Crime, Drama, Thriller|118|7.8|U||||
+tt2278388|f|The Grand Budapest Hotel|2014|Wes Anderson|Comedy, Drama|100|8.1|U||||
+"""
+
+_4CHAN_ANIME = """\
+tt0140644|s|Space Battleship Yamato|1974|Office Academy|Action, Adventure, Drama, Sci-Fi|25|7.2|A|3|77|Space, Military, Post-Apocalyptic|
+kitsu:890|s|Captain Harlock Space Pirate|1978|Toei Animation|Action, Adventure, Drama, Sci-Fi|25|7.3|A|1|42|Space, Seinen|
+tt0185066|s|Galaxy Express: 999|1978|Toei Animation|Adventure, Drama, Mecha, Sci-Fi|25|7.5|A|1|113|Space, Coming of Age, Philosophy, Tragedy|
+tt0142183|s|Super Dimension Fortress Macross|1982|Tatsunoko Production|Action, Drama, Mecha, Music, Romance, Sci-Fi|26|7.5|A|1|36|Military, Space, Philosophy, Tragedy|
+tt0235138|s|Space Cobra|1982|Tokyo Movie Shinsha|Action, Adventure, Sci-Fi|24|7.4|A|1|31|Space, Shounen|
+tt0085092|s|Armored Trooper VOTOMS|1983|Sunrise|Action, Drama, Mecha, Mystery, Romance, Sci-Fi|25|7.6|A|1|52|Military, Space, Post-Apocalyptic, Philosophy|
+tt0294497|s|Dallos|1983|Studio Pierrot|Action, Drama, Mecha, Sci-Fi|30|5.9|A|1|4|Space|
+tt0156403|s|Super Dimension Century Orguss|1983|Tokyo Movie Shinsha|Adventure, Mecha, Sci-Fi|25|6.2|A|1|35|Time Manipulation, Isekai|
+tt0087660|f|Macross: Do You Remember Love?|1984|Tatsunoko Production|Action, Mecha, Music, Romance, Sci-Fi|115|7.7|A|||Space, Military|
+tt0149893|f|BIRTH|1984|Kaname Production|Action, Adventure, Comedy, Fantasy, Mecha, Psychological, Sci-Fi|79|5.9|A|||Space, Shounen|
+tt0294208|s|Touch|1985|Group TAC|Drama, Romance, Slice of Life, Sports|25|7.8|A|1|101|School, Coming of Age, Tragedy, Shounen|
+tt0208502|f|Angel's Egg|1985|Studio DEEN|Drama, Fantasy, Psychological|71|7.6|A|||Philosophy, Tragedy, Post-Apocalyptic|
+tt0158615|s|Fight!! Iczer-One|1985|AIC|Action, Ecchi, Horror, Mecha, Sci-Fi|30|5.9|A|2|9|Gore, Space, Tragedy, Military|
+tt0158628|f|Gall Force 1: Eternal Story|1986|AIC|Action, Adventure, Mecha, Sci-Fi|86|6.0|A|||Military, Space|
+tt0093207|f|Royal Space Force: The Wings of Honnêamise|1987|GAINAX|Action, Drama, Sci-Fi|121|7.2|A|||Space, Military|
+tt0093896|f|Lupin the 3rd: The Fuma Conspiracy|1987|Tokyo Movie Shinsha|Adventure, Comedy|73|7.2|A||||
+tt1262969|s|Twilight Q|1987|Ajiado|Mystery, Psychological, Romance, Sci-Fi|30|6.1|A|1|2|Detective, Time Manipulation|
+tt0185481|f|Manie Manie: Neo Tokyo|1987|MADHOUSE|Adventure, Fantasy, Horror, Sci-Fi, Supernatural|16|6.8|A|||Cyberpunk, Work|
+tt0093871|f|Robot Carnival|1987|APPP|Action, Adventure, Comedy, Drama, Fantasy, Mecha, Sci-Fi|10|7.0|A|||Post-Apocalyptic|
+tt2722696|f|X Densha de Ikou|1987|MADHOUSE|Comedy, Mystery, Psychological, Sci-Fi, Supernatural|50|5.8|A|||Satire|
+tt0098492|s|Gunbuster|1988|GAINAX|Action, Comedy, Mecha, Sci-Fi|30|7.4|A|2|12|Space, Coming of Age, Super Power, Tragedy|
+tt0160423|s|Patlabor: Early Days|1988|Studio DEEN|Comedy, Mecha, Sci-Fi|30|7.2|A|1|7|Work|
+tt0100339|f|Patlabor: The Movie|1989|Production I.G|Drama, Mecha, Sci-Fi|99|7.6|A|||Cyberpunk, Detective, Philosophy|
+tt2404235|f|Maroko|1990||Comedy, Sci-Fi|90|6.4|A||||
+tt0102812|f|Roujin Z|1991|APPP|Action, Comedy, Drama, Mecha, Sci-Fi|79|6.8|A|||Cyberpunk, Satire, Military|
+tt0159567|s|Mobile Suit Gundam 0083: Stardust Memory|1991|Sunrise|Adventure, Drama, Mecha, Sci-Fi|30|6.7|A|1|13|Space, Military|
+tt1740055|f|Who's Left Behind?|1991|Mushi Production|Drama, Slice of Life|90|6.9|A|||Historical, Family Life, Coming of Age|
+tt0106076|s|The Irresponsible Captain Tylor|1993|Tatsunoko Production|Adventure, Comedy, Sci-Fi|24|7.6|A|1|26|Military, Space, Parody, Satire|
+tt0108432|f|Ocean Waves|1993|Studio Ghibli|Drama, Romance, Slice of Life|72|6.3|A|||School, Coming of Age|
+tt0159145|s|Golden Boy|1995|APPP|Adventure, Comedy, Ecchi|29|7.8|A|1|6|Work, Satire, Seinen|
+tt0112166|s|The Slayers|1995|E&G Films|Adventure, Comedy, Fantasy|23|7.4|A|5|104|Parody|
+tt0113799|f|Memories|1995|Studio 4°C|Adventure, Comedy, Drama, Horror, Mystery, Psychological, Sci-Fi|37|7.6|A|||Seinen, Cyberpunk, Space, Military, Tragedy, Work|
+tt0159569|s|Mobile Suit Gundam: The 08th MS Team|1996|Sunrise|Adventure, Drama, Mecha, Romance, Sci-Fi|24|7.7|A|1|12|Military|
+tt0115263|s|Martian Successor Nadesico|1996|Xebec|Action, Comedy, Mecha, Romance, Sci-Fi|23|7.3|A|1|26|Space, Parody, Time Manipulation|
+tt0380887|f|Eternal Family|1997|Studio 4°C|Comedy, Psychological|28|5.6|A|||Family Life|
+tt0266171|s|Outlaw Star|1998|Sunrise|Action, Adventure, Comedy, Sci-Fi|25|7.5|A|1|26|Space, Seinen|
+tt0202430|s|His and Her Circumstances|1998|GAINAX|Comedy, Drama, Romance, Slice of Life|24|7.6|A|1|26|Coming of Age, Shoujo, School, Philosophy, Tragedy|
+tt1160947|s|Yokohama Kaidashi Kikou|1998|Ajiado|Sci-Fi, Slice of Life|29|7.5|A|2|4|Iyashikei, Post-Apocalyptic, Philosophy|
+tt2402540|f|Glassy Ocean|1998|Ai ga areba Daijobu|Drama, Fantasy|22|6.3|A|||Time Manipulation, Iyashikei|
+tt0272402|s|Infinite Ryvius|1999|Sunrise|Drama, Mecha, Psychological, Sci-Fi|23|7.2|A|1|26|Space|
+tt0240493|s|Excel Saga|1999|J.C.STAFF|Comedy, Sci-Fi|24|7.1|A|1|26|Parody|
+tt0206013|f|My Neighbors the Yamadas|1999|Studio Ghibli|Comedy, Slice of Life|104|6.9|A|||Family Life|
+tt0280240|s|The Big O|1999|Sunrise|Action, Mecha, Mystery, Psychological, Sci-Fi|24|7.4|A|2|26|Philosophy, Tragedy, Cyberpunk|
+tt0286390|s|Crest of the Stars|1999|Sunrise|Action, Romance, Sci-Fi|25|7.3|A|3|36||
+tt0279570|s|Love Hina|2000|Xebec|Comedy, Ecchi, Romance, Slice of Life|23|6.6|A|1|25|Shounen|
+tt0324700|s|Boogiepop Never Laughs: Boogiepop Phantom|2000|MADHOUSE|Drama, Horror, Mystery, Psychological, Supernatural|24|7.1|A|1|12|Philosophy|
+tt0193253|f|Jin-Roh: The Wolf Brigade|2000|Production I.G|Action, Drama, Psychological, Romance, Thriller|102|7.7|A|||Philosophy, Tragedy, Military, Seinen, Gore|
+tt0275230|f|Blood: The Last Vampire|2000|Production I.G|Horror, Supernatural|48|6.6|A|||Gore, Historical, School|
+tt0299357|s|NieA_7|2000|Triangle Staff|Comedy, Sci-Fi, Slice of Life|23|6.6|A|1|13|Family Life, Work|
+tt0833572|s|Galaxy Angel|2001|MADHOUSE|Comedy, Sci-Fi|13|6.9|A|4|74|Military, Parody, Space|
+tt0466352|s|The Prince of Tennis|2001|Production I.G|Action, Comedy, Sports|22|7.5|A|7|178|Shounen|
+tt0293416|f|Metropolis|2001|MADHOUSE|Adventure, Drama, Romance, Sci-Fi|109|7.4|A|||Detective, Cyberpunk|
+tt0306474|f|Princess Arete|2001|Studio 4°C|Adventure, Fantasy|105|6.7|A|||Philosophy, Coming of Age|
+tt0385586|f|Cat Soup|2001|J.C.STAFF|Comedy, Horror, Psychological|32|7.1|A|||Philosophy, Seinen|
+tt0372650|s|Cyborg 009: The Cyborg Soldier|2001|Vistec Entertainment|Action, Adventure, Mecha, Sci-Fi|25|7.0|A|1|51|Super Power, Shounen, Time Manipulation|
+kitsu:1447|s|SALARYMAN KINTARO|2001|JCF|Action, Comedy, Drama|25|6.9|A|1|20|Work, Seinen|
+tt0374454|s|The SoulTaker|2001|Tatsunoko Production|Action, Horror, Sci-Fi, Supernatural|25|6.0|A|1|13||
+tt0398412|s|Magical Shopping Arcade Abenobashi|2002|GAINAX|Comedy, Ecchi, Fantasy|24|6.9|A|1|13|Parody, Isekai, Coming of Age, Tragedy, Philosophy|
+tt0328739|s|Full Metal Panic!|2002|GONZO|Action, Comedy, Mecha, Sci-Fi|24|7.2|A|4|61|Military, School, Super Power|
+tt0327386|s|The Twelve Kingdoms|2002|Studio Pierrot|Action, Adventure, Fantasy, Supernatural|25|7.7|A|4|45|Isekai, Coming of Age, Tragedy, Military|
+tt0364863|s|RahXephon|2002|bones|Drama, Mecha, Music, Mystery, Psychological, Romance, Sci-Fi|23|7.1|A|1|26|Coming of Age, Philosophy, Post-Apocalyptic, Time Manipulation, Military|
+tt0374407|s|Mobile Suit Gundam SEED|2002|Sunrise|Action, Drama, Mecha, Sci-Fi|24|7.3|A|2|100|Military, Tragedy, Space, Gore|
+tt0378730|s|Yukikaze|2002|GONZO|Action, Drama, Psychological, Sci-Fi|37|6.9|A|1|5|Military|
+tt0347618|f|The Cat Returns|2002|Studio Ghibli|Adventure, Comedy, Drama, Fantasy|75|7.5|A|||Isekai, Shoujo|
+tt0426265|s|Trava: Fist Planet|2002|MADHOUSE|Action, Comedy, Mecha, Sci-Fi|13|6.1|A|1|4|Space|
+kitsu:990|s|Digital Juice|2002|Studio 4°C|Comedy, Fantasy, Psychological, Romance, Sci-Fi|3|4.9|A|1|6||
+tt5776342|s|Hanada Shounen-shi|2002|MADHOUSE|Comedy, Drama, Slice of Life, Supernatural|25|7.5|A|1|25|Seinen, Coming of Age, Family Life|
+tt1415212|f|Sweat Punch|2002|Studio 4°C|Action, Fantasy, Horror, Mecha, Music, Sci-Fi|11|6.3|A|||Historical|
+tt0425710|s|R.O.D the TV|2003|J.C.STAFF|Action, Drama, Mystery, Sci-Fi|25|7.5|A|1|26|Super Power, Seinen|
+tt0411002|s|Rumbling Hearts|2003|Studio Fantasia|Drama, Romance, Slice of Life|23|6.6|A|1|14|Tragedy, Work|
+tt0387775|s|Cromartie High School|2003|Production I.G|Comedy|12|7.5|A|1|26|School, Parody, Shounen|
+tt0367439|s|Wolf's Rain|2003|bones|Action, Adventure, Drama, Fantasy, Mystery, Sci-Fi|23|7.4|A|1|30|Tragedy, Post-Apocalyptic|
+tt0476042|s|Gunslinger Girl|2003|MADHOUSE|Action, Drama, Psychological, Sci-Fi|24|7.1|A|2|26|Tragedy, Seinen, Gore|
+tt0434723|s|Stellvia|2003||Action, Mecha, Romance, Sci-Fi|23|7.0|A|1|26|Space, School|
+tt0444953|s|Kaleido Star|2003|GONZO|Comedy, Drama, Sports, Supernatural|23|7.6|A|2|51|Coming of Age, Work|
+tt0409630|s|Texhnolyze|2003|MADHOUSE|Action, Drama, Psychological, Sci-Fi|23|7.7|A|1|22|Cyberpunk, Philosophy, Tragedy, Post-Apocalyptic, Gore|
+tt0409612|s|Scrapped Princess|2003|bones|Adventure, Comedy, Drama, Fantasy, Mecha, Sci-Fi|23|7.1|A|1|24|Philosophy, Super Power|
+tt0382868|f|Nasu: Summer in Andalusia|2003|MADHOUSE|Sports|47|6.7|A||||
+tt3370400|s|The Diary of Tortov Roddle|2003|Robot|Adventure, Fantasy|3|6.6|A|1|6|Iyashikei|
+tt2091114|s|Rumiko Takahashi Anthology|2003|TMS Entertainment|Comedy, Drama, Romance, Slice of Life, Supernatural|25|6.9|A|1|13||
+tt1290729|s|Requiem from the Darkness|2003|TMS Entertainment|Horror, Mystery, Psychological, Supernatural|24|6.7|A|1|13|Gore, Historical|
+tt0473578|s|Genshiken|2004|Palm Studio|Comedy, Slice of Life|25|7.4|A|3|37|Parody, Seinen|
+tt0808082|s|Magical Girl Lyrical Nanoha|2004|Seven Arcs|Action, Comedy, Drama, Fantasy, Mahou Shoujo|25|7.8|A|5|76|Super Power, Space, Military, Tragedy|
+tt0439533|f|Dead Leaves|2004|Production I.G|Action, Adventure, Comedy, Psychological, Sci-Fi|50|6.9|A|||Gore, Space|
+tt0407414|s|Tweeny Witches|2004|Studio 4°C|Adventure, Comedy, Fantasy|9|6.7|A|1|40|Isekai|
+tt0774065|s|Fantastic Children|2004|Nippon Animation|Adventure, Drama, Fantasy, Mystery, Romance, Sci-Fi|24|7.2|A|1|26|Tragedy, Historical, Philosophy, Space, Detective|
+tt0878036|s|School Rumble|2004|Studio Comet|Comedy, Romance, Slice of Life|23|7.6|A|2|52|School, Parody|
+tt0861287|s|Rozen Maiden|2004|Nomad|Action, Comedy, Drama, Supernatural|24|7.1|A|2|24|Seinen, Family Life|
+tt1693435|s|MAJOR|2004|Studio Hibari|Comedy, Drama, Sports|25|8.0|A|6|154|Coming of Age, Tragedy, Shounen|
+tt0452039|f|Mind Game|2004|Studio 4°C|Adventure, Comedy, Psychological, Romance|104|7.6|A|||Philosophy, Seinen|
+tt0348121|f|Steamboy|2004|Sunrise|Action, Adventure, Drama, Sci-Fi|126|7.0|A|||Military, Historical, Coming of Age|
+tt1863338|f|NITABOH: Tsugaru Shamisen Shiso Gaibun|2004|WAO World|Drama, Music|99|6.6|A|||Historical|
+tt1256124|s|Area 88|2004|Studio Pierrot|Action, Adventure, Drama, Romance|25|7.3|A|1|12|Tragedy, Military, Seinen|
+tt2185700|f|Hijikata Toshizo: Shiro no Kiseki|2004|Studio 4°C|Action, Drama|30|5.5|A||||
+tt1324042|s|Phoenix|2004||Adventure, Drama, Sci-Fi, Supernatural|25|6.6|A|1|13|Historical, Philosophy|
+tt0961173|s|Kamichu!|2005|Brain's Base|Comedy, Slice of Life, Supernatural|26|7.1|A|1|12|Iyashikei, School|
+tt0765491|s|Eureka Seven|2005|bones|Action, Adventure, Drama, Mecha, Romance, Sci-Fi|24|7.8|A|2|74|Coming of Age, Philosophy, Tragedy, Military|
+tt0977907|s|Aria|2005|Hal Film Maker|Fantasy, Sci-Fi, Slice of Life|24|7.6|A|3|52|Iyashikei, Work, Philosophy|
+tt1094084|s|Pani Poni Dash!|2005|Shaft|Comedy|24|7.0|A|1|26|School, Parody, Shounen|
+tt0872308|s|Noein: To Your Other Self|2005|Satelight|Adventure, Drama, Psychological, Sci-Fi, Slice of Life|25|7.1|A|1|24|Time Manipulation, Tragedy, Coming of Age, Post-Apocalyptic, Super Power|
+tt0810056|s|Strawberry Marshmallow|2005|Daume|Comedy, Slice of Life|24|7.5|A|1|12|Iyashikei, School|
+tt0940874|s|Air|2005|Kyoto Animation|Drama, Romance, Slice of Life, Supernatural|24|6.9|A|1|13|Tragedy, Historical, Family Life|
+tt0478838|s|Honey and Clover|2005|J.C.STAFF|Comedy, Drama, Romance, Slice of Life|23|7.6|A|2|36|Coming of Age, Josei|
+tt0962740|s|Hell Girl|2005|Studio DEEN|Drama, Horror, Mystery, Psychological, Supernatural|25|7.2|A|4|90|Tragedy, Detective, School, Gore|
+tt0498448|s|Starship Operators|2005|J.C.STAFF|Drama, Sci-Fi|24|6.4|A|1|13|Space, Military|
+tt0910592|s|Akagi|2005|MADHOUSE|Psychological, Sports, Thriller|23|7.7|A|1|26|Seinen, Historical|
+tt0996695|s|Eyeshield 21|2005|Studio Gallop|Action, Comedy, Sports|23|7.6|A|1|145|School, Shounen, Coming of Age, Tragedy|
+tt0856348|s|Basilisk|2005|GONZO|Action, Adventure, Drama, Romance|25|7.1|A|1|24|Seinen, Martial Arts, Super Power, Historical, Tragedy|
+tt1506448|f|Pale Cocoon|2005|Studio Rikka|Drama, Sci-Fi|23|6.8|A|||Post-Apocalyptic, Tragedy, Space|
+tt0904056|f|Open Your Mind|2005||Fantasy|35|5.2|A||||
+tt6087358|f|Hotori ~Simply Wishing For Hope~|2005|Sunrise|Drama, Sci-Fi|40|6.5|A|||Tragedy|
+tt0816407|s|The Melancholy of Haruhi Suzumiya|2006|Kyoto Animation|Comedy, Mystery, Sci-Fi, Slice of Life, Supernatural|23|7.6|A|2|28|School, Time Manipulation, Philosophy, Parody|
+tt0928094|s|Kemonozume|2006|MADHOUSE|Action, Horror, Romance, Supernatural|24|7.1|A|1|13|Tragedy, Gore|
+tt0831888|f|Tekkonkinkreet|2006|Studio 4°C|Action, Psychological, Supernatural|111|7.7|A|||Coming of Age, Seinen, Philosophy|
+tt0985285|s|Ghost Hunt|2006|J.C.STAFF|Comedy, Horror, Mystery, Supernatural|25|7.3|A|1|25|Detective, Tragedy, Super Power|
+tt0972751|s|Zegapain|2006|Sunrise|Action, Mecha, Romance, Sci-Fi|23|7.0|A|1|26|Isekai, Post-Apocalyptic, Time Manipulation, Philosophy|
+tt0791205|s|Ergo Proxy|2006|Manglobe|Adventure, Mystery, Psychological, Sci-Fi|25|7.6|A|1|23|Post-Apocalyptic, Philosophy, Cyberpunk, Detective, Tragedy|
+tt1687093|s|The Story of Saiunkoku|2006|MADHOUSE|Adventure, Comedy, Drama, Fantasy, Romance|25|7.4|A|2|78|Historical, Philosophy, Work, Coming of Age, Family Life|
+tt0875778|s|Bartender|2006|Palm Studio|Drama, Slice of Life|23|7.0|A|1|11|Work, Seinen, Philosophy|
+tt0928093|s|Kanon|2006|Kyoto Animation|Drama, Romance, Slice of Life, Supernatural|24|7.6|A|1|24|School, Tragedy, Coming of Age, Family Life, Super Power|
+tt0774809|s|Fate/stay night|2006|Studio DEEN|Action, Fantasy, Romance, Supernatural|24|6.9|A|1|24|Super Power|
+tt0845738|s|When They Cry|2006|Studio DEEN|Horror, Mystery, Psychological, Supernatural, Thriller|24|7.6|A|3|55|Time Manipulation, Tragedy, Gore|
+tt0488477|s|XXXHOLiC|2006|Production I.G|Comedy, Drama, Horror, Mystery, Psychological, Supernatural|24|7.7|A|2|37|Philosophy, Seinen, Work|
+tt0928385|s|Freedom|2006|Sunrise|Action, Adventure, Sci-Fi|27|7.0|A|1|7|Space, Post-Apocalyptic|
+tt0493247|f|Origin: Spirits of the Past|2006|GONZO|Adventure, Drama, Fantasy, Romance, Sci-Fi|94|6.5|A|||Post-Apocalyptic, Philosophy|
+tt0991062|s|Simoun|2006|Studio DEEN|Drama, Fantasy, Romance|23|7.0|A|1|26|Coming of Age, Military, Philosophy, Isekai, Time Manipulation, Tragedy, Super Power|
+kitsu:1798|s|Amazing Nuts!|2006|Studio 4°C|Action, Adventure, Drama, Fantasy, Music, Romance, Sci-Fi|10|5.6|A|1|4||
+tt8023846|s|Demon Prince Enma|2006|Brain's Base|Ecchi, Fantasy, Horror, Mystery, Supernatural, Thriller|40|6.5|A|1|4|Gore, Seinen, Detective|
+tt1033796|s|Den-noh Coil|2007|MADHOUSE|Adventure, Comedy, Drama, Mystery, Sci-Fi|25|7.7|A|1|26|Tragedy, Coming of Age, Philosophy|
+tt1739796|s|My Bride Is a Mermaid|2007|GONZO|Comedy, Romance|24|7.3|A|1|26|Parody, School|
+kitsu:2357|f|the Garden of sinners Chapter 1: Thanatos. (Overlooking View)|2007|ufotable|Action, Mystery, Supernatural, Thriller|50|7.3|A|||Philosophy, Super Power, Gore, Tragedy|
+tt2171086|s|Ani*Kuri15|2007|Studio 4°C|Adventure, Comedy, Drama, Fantasy|1|6.2|A|3|15|Work, Historical|
+tt0962762|f|Genius Party|2007|Studio 4°C|Action, Fantasy, Mecha, Music, Psychological, Romance, Sci-Fi|14|6.6|A||||
+tt0985492|s|Toward the Terra|2007|Minami Machi Bugyousho|Action, Drama, Sci-Fi|24|7.5|A|1|24|Space, Shounen, Super Power, Philosophy, Tragedy|
+tt1409383|s|Big Windup!|2007|A-1 Pictures|Comedy, Sports|25|7.6|A|2|38|Seinen, Coming of Age|
+tt1143514|s|Tales of Agriculture|2007|Telecom Animation Film|Comedy, Supernatural|23|7.2|A|2|22|School, Seinen|
+tt0995941|s|Darker Than Black|2007|bones|Action, Mystery, Sci-Fi|24|7.7|A|2|37|Super Power, Tragedy, Gore|
+tt0972656|s|Hidamari Sketch|2007|Shaft|Comedy, Slice of Life|24|7.4|A|5|51|Iyashikei, School, Seinen|
+tt1086236|s|Lucky Star|2007|Kyoto Animation|Comedy, Slice of Life|24|7.5|A|1|24|Parody, School, Coming of Age, Philosophy|
+tt1132205|s|Minami-ke|2007|Daume|Comedy, Slice of Life|24|7.3|A|4|52|Family Life, School|
+tt1118543|s|Sketchbook ~full color's~|2007|Hal Film Maker|Comedy, Slice of Life|23|7.2|A|1|13|Iyashikei, School|
+tt1132203|s|Ef: A Tale of Memories.|2007|Shaft|Drama, Mystery, Psychological, Romance|24|7.5|A|2|24|Philosophy, Tragedy|
+tt1120961|s|Sola|2007|Nomad|Drama, Romance, Slice of Life, Supernatural|24|6.7|A|1|13|Super Power, Tragedy|
+tt1161699|s|Sayonara Zetsubou Sensei|2007|Shaft|Comedy|24|7.6|A|3|38|Satire, Parody, School, Philosophy|
+tt1068993|s|School Days|2007|TNK|Drama, Psychological, Romance|25|5.0|A|1|12|School, Tragedy|
+tt1433670|s|Heroic Age|2007|Xebec|Action, Mecha, Sci-Fi|23|7.1|A|1|26|Military, Space, Time Manipulation|
+tt1155604|s|Bamboo Blade|2007|AIC A.S.T.A.|Comedy, Sports|24|7.2|A|1|26|School, Coming of Age, Martial Arts|
+tt0985344|s|Claymore|2007|MADHOUSE|Action, Adventure, Fantasy, Horror|23|7.4|A|1|26|Tragedy, Gore, Super Power|
+tt1179773|f|Summer Days with Coo|2007|Shin-Ei Animation|Adventure, Comedy, Drama, Supernatural|138|7.2|A|||Coming of Age, Family Life, School|
+tt1077274|f|Yobi, The Five Tailed Fox|2007||Fantasy|86|6.6|A|||School|
+tt1119194|f|Piano no Mori|2007|MADHOUSE|Adventure, Comedy, Drama, Music|100|7.3|A||||
+tt1118665|f|Franz Kafka's A Country Doctor|2007||Drama, Psychological|21|6.4|A|||Philosophy, Historical|
+tt1161426|f|Iblard Jikan|2007|Studio Ghibli|Fantasy|30|6.3|A||||
+tt1161688|s|Shigofumi: Letters from the Departed|2008|J.C.STAFF|Drama, Fantasy, Psychological, Supernatural, Thriller|24|7.1|A|1|13|Work, Tragedy, School, Coming of Age|
+tt1216131|s|Kurenai|2008|Brain's Base|Action, Comedy, Drama|25|6.9|A|1|12|Martial Arts|
+tt1245698|s|Birdy the Mighty Decode|2008|A-1 Pictures|Action, Comedy, Sci-Fi|24|7.1|A|2|25|Seinen|
+tt1301842|s|Hyakko|2008|Nippon Animation|Comedy, Slice of Life|24|6.8|A|1|13|School, Shounen|
+tt1216223|s|Library War|2008|Production I.G|Action, Comedy, Romance|23|7.1|A|1|13|Military|
+tt1300170|s|Xam'd: Lost Memories|2008|bones|Action, Sci-Fi|24|7.3|A|1|26|Military, Super Power|
+tt1354538|s|Detroit Metal City|2008|Studio 4°C|Comedy, Music|13|7.6|A|1|12|Parody, Seinen|
+tt0235119|s|Casshern Sins|2008|MADHOUSE|Action, Adventure, Drama, Psychological, Sci-Fi|24|7.4|A|1|24|Post-Apocalyptic, Philosophy, Super Power, Tragedy|
+tt1216150|s|Macross Frontier|2008|Satelight|Action, Mecha, Music, Romance, Sci-Fi|24|7.6|A|1|25|Military, Space|
+tt1279025|s|Tytania|2008|Artland|Adventure, Psychological, Romance, Sci-Fi|24|6.3|A|1|26|Space, Military|
+tt1213889|s|Real Drive|2008|Production I.G|Action, Mystery, Sci-Fi|22|6.7|A|1|26|Cyberpunk|
+tt1056437|f|The Sky Crawlers|2008|Production I.G|Drama, Psychological|122|7.1|A|||Tragedy, Military, Philosophy|
+tt2172914|s|Box of Goblins|2008|MADHOUSE|Mystery, Supernatural, Thriller|23|6.8|A|1|13|Historical, Detective, Philosophy|
+tt1361566|f|La Maison en Petits Cubes|2008|Robot|Drama|12|7.6|A|||Post-Apocalyptic, Coming of Age, Family Life, Tragedy|
+tt1305678|f|Genius Party Beyond|2008|Studio 4°C|Action, Fantasy, Music, Sci-Fi|15|6.7|A||||
+tt2636966|s|Electromagnetic Girlfriend|2009|Brain's Base|Horror, Mystery, Thriller|42|7.0|A|1|2|Tragedy, Detective, School, Gore|
+tt1474276|f|Summer Wars|2009|MADHOUSE|Action, Comedy, Drama, Romance, Sci-Fi|114|7.7|A|||Family Life, Coming of Age|
+kitsu:2783|f|Cencoroll|2009|Think Corporation|Action, Sci-Fi|27|6.8|A|||Military|
+tt1695823|s|TO|2009|Oxybot|Action, Sci-Fi|43|5.6|A|1|2|Space|
+tt1715210|f|Time of Eve: The Movie|2010|Studio Rikka|Sci-Fi, Slice of Life|106|7.7|A|||Philosophy, Cyberpunk|
+tt1546649|f|Bungaku Shoujo|2010|Production I.G|Drama, Mystery, Psychological, Romance|100|6.9|A|||Coming of Age, School|
+tt2629754|s|Tamayura: Hitotose|2010|Hal Film Maker|Comedy, Slice of Life|18|7.0|A|3|28|Iyashikei, Coming of Age|
+kitsu:5298|s|Shoka|2010||Action, Fantasy|24|5.4|A|1|1|Historical, Super Power|
+"""
+
+_4CHAN = {
+    "tv": "tt1345836 tt0060196 tt0083658 tt0103064 tt0780504 tt0062622 tt0499549 tt0068646 tt0080684 tt0084787 tt0073486 tt0137523 tt0118715 tt0075314 tt2582802 tt0078748 tt0056172 tt0090605 tt0057012 tt0099685 tt0133093 tt0078788 tt0144084 tt0120737 tt0469494 tt0093058 tt0167260 tt0066921 tt0050083 tt0047478 tt0338013 tt0477348 tt0071315 tt0088247 tt0105236 tt0071562 tt1285016 tt2872718 tt0033467 tt1136608 tt0245429 tt0076759 tt1392214 tt0209144 tt0120338 tt0169547 tt2278388 tt0107290 tt0109830 tt0088763 tt0172495 tt0110413 tt0110912 tt0059578 tt0114369 tt0095016 tt2106476 tt0457430 tt0091763 tt0780536 tt0206634 tt0034583",
+    "tvtop": "tt0060196 tt0083658 tt0780504 tt0062622 tt0068646 tt0137523 tt0075314 tt0056172 tt0057012 tt0078788 tt0120737 tt0469494 tt0066921 tt0047478 tt0338013 tt0477348 tt0033467 tt0172495 tt0034583 tt0079944 tt0383028 tt0064116 tt0077405 tt0118694 tt0335266 tt0166924 tt0081398 tt0478304 tt0019254 tt0087843 tt0050634 tt0120863 tt0090756 tt0049730 tt0047396 tt0050825 tt0056801 tt0109424 tt0017136 tt1560747 tt0057565 tt0072962 tt0108394 tt0451094 tt0070047 tt0019760 tt0082096 tt0088846 tt0111341 tt0381681",
+    "tvess": "tt0103064 tt0090605 tt0099685 tt0133093 tt0120737 tt0167260 tt0047478 tt0088247 tt0245429 tt0110912 tt0114369 tt0095016 tt0043265 tt0058946 tt0266308 tt0062765 tt0407887 tt0112851 tt0066999 tt0104815 tt0082340 tt0119094 tt0083944 tt0067116 tt0106977 tt0104684 tt0082971 tt0338564 tt0266697 tt0378194 tt0097202 tt0375912 tt0167261 tt0079501 tt0070379 tt0053125 tt0364569 tt0285823 tt1077258 tt0401792 tt0145487 tt0316654 tt0120623 tt0092067 tt0327597 tt0120917 tt0432283 tt0266543 tt0317705 tt0129167 tt0347149 tt0061852 tt0110357 tt0198781 tt0120762 tt0096283 tt0032910 tt0119698 tt0382932 tt0019422 tt0114709",
+    "tvdziw": "tt0070235 tt0102511 tt0089789 tt0096251 tt0085852 tt0071615 tt0069369 tt0072979 tt0451829 tt0085951 tt0080752 tt0200642 tt0076162 tt0119346 tt0229520 tt0073298 tt0430651 tt0428662 tt0181947 tt0286098 tt0420116 tt0200301 tt0097839 tt0081631 tt0058275 tt0222798 tt0122088 tt0097228 tt0338049 tt0061029 tt0477018 tt0125381 tt0085628 tt0125434 tt0063751 tt0093700 tt0179196",
+    "a1": "tt0079833 tt0315008 tt0096633 tt0182629 tt0142183 tt0251439 tt0266171 tt0159145 tt0112166 tt0159186 tt0202430 tt0272402 tt0240493 tt0119698 tt0318871 tt0159569 tt0398412 tt0347149 tt0961173 tt1033796 tt0113568 tt0765491 tt0948103 tt0808506 tt0807832 tt0291350 tt0245429 tt0213338 tt0206013 tt0816398 tt0087544 tt0098492 tt0328739 tt0423731 tt1334722 tt0473578 tt0112159 tt0962826 tt0977907 tt0425710 tt0339955 tt1739796 tt0816407 tt0433722 tt1202625 tt1094084 tt0279077 tt0444745 tt0994314 tt0833572 tt0434706 tt0808082 tt0280240 tt0380113 tt0500092 tt0113799 tt0439533 kitsu:2357 tt0437719 tt0928094 tt1121794 tt2171086 tt2636966 tt0831888 tt0872308 tt0407414 tt0495212 tt1992935 tt0962762 tt1715210 tt1161688 tt1216131 tt0102812 tt0985492 tt1029248 tt0985285 tt0327386 tt1245698 tt0774065 tt1409383 tt1301842 tt1143514 tt0972751 tt0791205 tt1216223 tt1687093",
+    "a2": "tt0091211 tt0318871 tt0266171 tt0251439 tt0213338 tt0328739 tt0421357 tt0423731 tt0962826 tt0495212 tt1334722 tt0995941 tt1300170 tt1160947 tt0315008 tt0473578 tt0434662 tt0977907 tt0810056 tt0961173 tt0875778 tt0972656 tt1086236 tt1132205 tt1143514 tt1118543 tt0202430 tt0279570 tt0940874 tt0478838 tt0808506 tt0928093 tt0810705 tt0983213 tt1132203 tt0928099 tt1120961 tt1118804 tt0411002 tt0159145 tt0240493 tt0279077 tt0398412 tt0339955 tt0387775 tt0878036 tt1094084 tt0816407 tt0816397 tt1161699 tt1354538 tt0280240 tt0324700 tt0861287 tt0434706 tt0962740 tt0774809 tt0845738 tt0928094 tt0488477 tt0877057 tt1033796 kitsu:2357 tt1161688 tt0085218 tt0095327 tt0205410 tt0182629 tt0388473 tt0367439 tt0476042 tt0437719 tt0872308 tt0857297 tt0994314 tt1068993 tt0235119 tt0159172 tt0142183 tt0085092 tt0087660 tt0160423 tt0159567 tt0112159 tt0159569 tt0364863 tt0374407 tt0765491 tt0948103 tt1216150 tt0140644 kitsu:890 tt0185066 tt0096633 tt0106076 tt0115263 tt0272402 tt0286390 tt0434723 tt0498448 tt1433670 tt0985492 tt1279025 tt0294208 tt0965547 tt0385426 tt0481256 tt0426711 tt0466352 tt0444953 tt1693435 tt0910592 tt0996695 tt1155604 tt1202625 tt1411815 tt0113568 tt0193253 tt0500092 tt0156887 tt0380113 tt0433498 tt0409630 tt0452039 tt0433722 tt0807832 tt0851578 tt1992935 tt1209386 tt0087544 tt0096283 tt0112166 tt0221735 tt0245429 tt0444745 tt0409612 tt0808082 tt0407414 tt0856348 tt0985344 tt1029248 tt1158671 tt0235138 tt0093207 tt0094625 tt0113799 tt0346314 tt0378730 tt0816398 tt0774065 tt1506448 tt0791205 tt0928385 tt1213889 tt1715210",
+    "a3": "tt0245429 tt0808506 tt0095327 tt1121794 tt0291350 tt0831888 tt1056437 tt0452039 tt0193253 tt0094625 tt1179773 tt0093207 tt0100339 tt0107692 tt1077274 tt0208502 tt0113799 kitsu:2357 tt0085218 tt0093896 tt0079833 tt0439533 tt1715210 tt0087544 tt0156887 tt0347618 tt0348121 tt0388473 tt0102587 tt0113824 tt0851578 tt0293416 tt1863338 tt0119698 tt0275230 tt0493247 tt0113568 tt0096283 tt1474276 tt0983213 tt0382868 tt0104652 tt0347149 tt0306474 tt1119194 tt0092067 tt0097814 tt0108432",
+    "a4": "tt2171086 tt1740055 tt1256124 tt0294497 tt0158615 tt0158628 tt3370400 tt0102812 tt2172914 tt0385586 tt0904056 tt0928385 tt1361566 tt0426265 tt1506448 tt0991062 tt0299357 tt0962762 tt1305678 tt2185700 tt6087358 tt0774065 tt2091114 tt0372650 tt0156403 tt0093207 tt0306474 tt1546649 kitsu:990 tt5776342 kitsu:1447 tt0380887 kitsu:1798 tt2404235 tt1262969 tt0831888 tt2629754 tt1290729 tt0113799 tt0185481 kitsu:2783 tt0093871 tt1695823 tt1118665 tt0102587 tt0374454 tt8023846 tt1324042 tt0149893 kitsu:5298 tt1161426 tt2402540 tt1415212 tt2722696",
+}
+
 
 def _tytul(wiersz):
     vid, typ, name, year, director, genres, minutes, rating, region, seasons, episodes, tags, listy = wiersz.split("|")
@@ -1768,8 +2051,16 @@ def _tytul(wiersz):
 
 
 BAZA = {dzial: {t["id"]: t for t in map(_tytul, wiersze.splitlines())} for dzial, wiersze in (("film", _FILMY), ("serial", _SERIALE), ("anime", _ANIME))}
+for _dzial, _wiersze in (("film", _4CHAN_FILMY), ("anime", _4CHAN_ANIME)):
+    for _t in map(_tytul, _wiersze.splitlines()):
+        BAZA[_dzial].setdefault(_t["id"], _t)
+for _skrot, _numery in _4CHAN.items():
+    for _vid in _numery.split():
+        next(d[_vid] for d in BAZA.values() if _vid in d)["lists"][_skrot] = 0
 
 
 def opis(skrot, liczba):
     nazwa, link = LISTY[skrot]
+    if skrot in CZAN:
+        return {"name": nazwa + " (4chan)", "url": link}
     return {"name": nazwa + (f", miejsce {liczba}" if skrot == "ss" else "" if skrot == "oscar" else f", {liczba}"), "url": link}

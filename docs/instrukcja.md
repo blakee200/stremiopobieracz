@@ -7,6 +7,7 @@ Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, 
 **Spis treści**
 
 - [Działanie w tle i powiadomienia](#działanie-w-tle-i-powiadomienia)
+- [Przeglądanie po gatunkach i latach](#przeglądanie-po-gatunkach-i-latach)
 - [Cały sezon albo kilka odcinków naraz](#cały-sezon-albo-kilka-odcinków-naraz)
 - [Anime](#anime)
 - [Watchlista z Letterboxd](#watchlista-z-letterboxd)
@@ -32,6 +33,17 @@ Gdy film jest gotowy albo pobieranie się nie uda, Windows pokaże powiadomienie
 Na macOS nie zamykaj okna terminala podczas pobierania.
 
 Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku na dole strony i w tytule karty. Kliknięcie paska otwiera ekran „Pobieranie” ze szczegółami.
+
+## Przeglądanie po gatunkach i latach
+
+Ekran „Szukaj” pokazuje rzędy tytułów jak w Stremio: popularne filmy i seriale, horrory, thrillery, filmy z lat 90., 80. i 70. oraz kolejne gatunki. „Zobacz wszystko” otwiera cały rząd. Po zmianie „Film” na „Serial” albo „Anime” rzędy dotyczą tego rodzaju.
+
+Pod wyszukiwarką są filtry, które można łączyć: gatunek, dekada albo jeden rok, najniższa ocena i kolejność. Na przykład „Horror” i „Lata 70.” pokazuje same horrory z tamtych lat.
+
+- Listy filmów i seriali pochodzą z katalogów Stremio (Cinemeta), a anime z AniList. Aplikacja pamięta je przez 6 godzin.
+- Pierwsze wczytanie całej dekady trwa kilka sekund, a przy najnowszych kilkanaście, bo aplikacja zbiera wszystkie tytuły rok po roku.
+- Przy serialach liczy się rok premiery pierwszego odcinka.
+- „Najlepiej oceniane” pokazuje najpierw znane tytuły, żeby na górze nie było filmów ocenionych przez kilka osób. Bez wybranych lat ocena i kolejność dotyczą około tysiąca najpopularniejszych tytułów.
 
 ## Cały sezon albo kilka odcinków naraz
 
@@ -101,6 +113,8 @@ Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli 
 Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej obejrzeć film w przeglądarce („Oglądaj”), otworzyć plik w odtwarzaczu na komputerze, pokazać go w folderze (te przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku, chyba że włączysz polskie.
 
 **Polskie opisy:** załóż darmowe konto na [themoviedb.org](https://www.themoviedb.org/signup), w [Ustawienia → API](https://www.themoviedb.org/settings/api) poproś o klucz do użytku osobistego i wklej go w aplikacji w Ustawieniach, w „Polskie opisy”. Klucz jest zapisywany w postaci zaszyfrowanej. Tytuły i nazwy odcinków zostają bez zmian, a gdy TMDB nie ma polskiego opisu, widać angielski. This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+Pobrane tytuły możesz zawęzić do gatunku oraz do dekady albo roku. Na listach są tylko te, które naprawdę masz.
 
 Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz przyciskiem „Foldery”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 

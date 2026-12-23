@@ -8,6 +8,7 @@ Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i ot
 
 ## Co potrafi
 
+- **[Przeglądanie](docs/instrukcja.md#przeglądanie-po-gatunkach-i-latach):** popularne tytuły w rzędach jak w Stremio, z filtrami gatunku, dekady, roku i oceny.
 - **[Całe sezony naraz](docs/instrukcja.md#cały-sezon-albo-kilka-odcinków-naraz):** zaznaczasz odcinki, a aplikacja sama dobiera źródła, ważąc jakość, seedy i rozmiar.
 - **[Napisy](docs/instrukcja.md#automatyczne-napisy):** szuka ich w ośmiu bazach, dopasowuje do dźwięku i wbudowuje w plik.
 - **[Odtwarzacz](docs/instrukcja.md#odtwarzacz):** gra pliki z dysku w przeglądarce, pomija openingi i endingi i włącza następny odcinek.

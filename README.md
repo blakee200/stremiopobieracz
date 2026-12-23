@@ -28,6 +28,15 @@ Postęp (procent, prędkość, pozostały czas i etap napisów) widać na pasku 
 2. Kliknij „Znajdź źródła”. Aplikacja pokaże, jakie jakości są w sezonie, dla ilu odcinków i ile zajmą, a do każdego odcinka dobierze źródło.
 3. Kliknij „Pobierz zaznaczone”. Odcinki pobierają się po kolei, domyślnie 2 naraz.
 
+### Długi sezon partiami
+
+Gdy zaznaczysz więcej niż 5 odcinków, aplikacja domyślnie pobiera je partiami po 5: szuka źródeł dla pierwszych pięciu, pobiera je i dopiero wtedy szuka źródeł dla następnych. Dodatki nie dostają więc setki zapytań naraz, a pierwsze odcinki są szybko gotowe. Wielkość partii (od 5 do 10 albo „wszystkie naraz”) wybierasz nad listą odcinków.
+
+- „Sprawdź źródła” pokazuje tylko pierwszą partię. Wybrana w niej jakość albo wydanie obowiązuje też w następnych. Możesz też od razu kliknąć „Pobierz partiami”.
+- Reszta pobiera się sama, także po zamknięciu karty i po ponownym uruchomieniu aplikacji. Postęp jest na ekranie „Pobieranie”, gdzie możesz go wstrzymać i wznowić.
+- Odcinki bez źródła są pomijane i wypisane z powodem. Na końcu można poszukać ich jeszcze raz jednym przyciskiem. O kłopotach mówi też powiadomienie Windows.
+- Gdy dodatki nie odpowiadają, aplikacja ponawia pytanie po coraz dłuższej przerwie. Zatrzymuje się i podaje powód, gdy nie uda się cała partia, dwie partie z rzędu nie mają źródeł albo brakuje miejsca na dysku.
+
 „Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Ten wybór, limit jakości, najmniejsza liczba seedów i „Tylko polskie” są pod jednym przyciskiem obok „Znajdź źródła” i działają wspólnie dla sezonów i watchlisty. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie.
 
 Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, aplikacja poszuka tego samego wydania w pozostałych zaznaczonych odcinkach (albo w całym sezonie, jeśli nic więcej nie zaznaczono): najpierw tego samego torrenta, potem tej samej nazwy bez numeru i tytułu odcinka, a na końcu tej samej grupy i jakości. Wybrane ręcznie wydanie omija limit jakości i seedów. Odcinki, w których go nie ma, dostają źródło dobrane automatycznie i są oznaczone jako „inne wydanie”.

@@ -11,12 +11,14 @@ import threading
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
 ANILIST = os.environ.get("PICKER_ANILIST", "https://graphql.anilist.co")
+MAL = os.environ.get("PICKER_MAL", "https://api.myanimelist.net")
 LISTA = os.environ.get("PICKER_ANIME_LISTA", "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json")
 KITSU = re.compile(r"kitsu:\d+")
 SWIEZA = 3 * 86400          # nowe anime dochodzą do listy na bieżąco
@@ -217,7 +219,8 @@ def szukaj(tekst, katalog):
     with ThreadPoolExecutor(8) as ex:
         pary = [(m, p) for m, p in zip(wpisy, ex.map(lambda m: polacz(m, katalog), wpisy)) if p]
     out, szukane = {}, uprosc(tekst)
-    for m, p in pary:
+    # reklamówki i kilkuminutowe dodatki, których nie ma w IMDb, na koniec
+    for m, p in sorted(pary, key=lambda x: x[1]["id"].startswith("kitsu:") and 0 < (x[0].get("duration") or 0) < 10):
         t, o = m.get("title") or {}, p["opis"]
         w = out.setdefault((p["kind"], p["id"]), {"id": p["id"], "kind": p["kind"], "name": o["name"], "year": o["year"],
                                                   "poster": o["poster"] or na_opis(m)["poster"], "native": "", "sezon": 999})
@@ -245,3 +248,76 @@ def rozpoznaj(tytul, rok, jest_film, katalog):
         if p and p["kind"] == ("movie" if jest_film else "series"):
             return {k: p[k] for k in ("id", "season", "offset")}
     return None
+
+
+# ---------- listy użytkownika ----------
+KATALOG = {}        # (rodzaj, imdb) -> (czas, skrót opisu z Cinemeta), żeby odświeżenie listy nie pytało o wszystko od nowa
+
+
+def z_pamiecia(katalog):
+    def szukaj_w(kind, imdb):
+        czas, o = KATALOG.get((kind, imdb), (0, None))
+        if time.time() - czas > 86400:
+            o = katalog(kind, imdb)
+            o = o and {**{k: o[k] for k in ("name", "year", "poster", "runtime")}, "episodes": bool(o["episodes"])}
+            KATALOG[kind, imdb] = time.time(), o
+        return o
+    return szukaj_w
+
+
+def lista_anilist(nazwa):
+    """-> [(wpis AniList, czy właśnie ogląda)] z publicznego profilu"""
+    d = pytaj("query($n: String) { MediaListCollection(userName: $n, type: ANIME, status_in: [CURRENT, PLANNING], sort: ADDED_TIME_DESC) "
+              "{ lists { isCustomList entries { status media { " + POLA + " } } } } }", n=nazwa).get("MediaListCollection")
+    if not d:
+        raise BladAnime(f"AniList nie pokazuje listy użytkownika „{nazwa}”. Sprawdź nazwę i to, czy profil jest publiczny.")
+    return [(e["media"], e["status"] == "CURRENT") for l in d.get("lists") or [] if not l.get("isCustomList") for e in l.get("entries") or []]
+
+
+def lista_mal(nazwa, klucz):
+    """To samo z MyAnimeList. Stamtąd bierzemy tylko numery, a resztę zna AniList."""
+    numery = {}
+    for status in ("watching", "plan_to_watch"):
+        for od in range(0, 10_000, 1000):
+            r = urllib.request.Request(f"{MAL}/v2/users/{urllib.parse.quote(nazwa, safe='')}/animelist?"
+                                       + urllib.parse.urlencode({"status": status, "sort": "list_updated_at", "limit": 1000, "offset": od}),
+                                       headers={"Accept": "application/json", "User-Agent": "StremioPicker"})
+            r.add_unredirected_header("X-MAL-CLIENT-ID", klucz)
+            try:
+                with urllib.request.urlopen(r, timeout=30) as o:
+                    d = json.loads(o.read(20_000_000).decode("utf-8"))
+                numery.update({int(x["node"]["id"]): status == "watching" for x in d["data"]})
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 401):
+                    raise BladAnime("MyAnimeList odrzucił Client ID. Skopiuj go jeszcze raz.") from None
+                if e.code in (403, 404):
+                    raise BladAnime(f"MyAnimeList nie pokazuje listy użytkownika „{nazwa}”. Sprawdź nazwę i to, czy lista jest publiczna.") from None
+                raise BladAnime(f"MyAnimeList odpowiedział błędem {e.code}. Spróbuj później.") from None
+            except (OSError, ValueError, KeyError, TypeError):
+                raise BladAnime("MyAnimeList nie odpowiada. Spróbuj później.") from None
+            if not (d.get("paging") or {}).get("next"):
+                break
+    wpisy, wszystkie = {}, list(numery)
+    for i in range(0, len(wszystkie), 50):
+        d = pytaj("query($i: [Int]) { Page(perPage: 50) { media(idMal_in: $i, type: ANIME) { idMal " + POLA + " } } }", i=wszystkie[i:i + 50])
+        wpisy.update({m["idMal"]: m for m in (d.get("Page") or {}).get("media") or []})
+    return [(wpisy[n], numery[n]) for n in wszystkie if n in wpisy]
+
+
+def listy(konta, katalog):
+    """Połączone listy z AniList i MyAnimeList, najpierw to, co jest właśnie oglądane. -> pozycje dla watchlisty"""
+    wpisy = {}
+    for m, oglada in [*(lista_anilist(konta["anilist"]) if konta.get("anilist") else []),
+                      *(lista_mal(konta["mal"], konta["klucz"]) if konta.get("mal") else [])]:
+        wpisy[m["id"]] = m, oglada or wpisy.get(m["id"], (m, False))[1]
+    wpisy = sorted(wpisy.values(), key=lambda x: not x[1])
+    mapa()
+    katalog, out = z_pamiecia(katalog), {}
+    with ThreadPoolExecutor(8) as ex:
+        for (m, oglada), p in zip(wpisy, ex.map(lambda x: polacz(x[0], katalog), wpisy)):
+            if p and p["id"] not in out:        # kilka sezonów jednego serialu to jedna pozycja
+                o = p["opis"]
+                czas = re.match(r"\d+", str(m.get("duration") or ""))
+                out[p["id"]] = {"id": p["id"], "kind": p["kind"], "name": o["name"], "year": o["year"], "poster": o["poster"] or na_opis(m)["poster"],
+                                "runtime": int(czas[0]) if czas else 0, "season": p["season"], "watching": oglada, "anime": True}
+    return list(out.values())

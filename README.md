@@ -2,7 +2,7 @@
 
 Lokalna aplikacja na Windows i macOS (Intel oraz Apple Silicon, np. M2): wyszukujesz film lub serial, widzisz listę streamów ze swoich dodatków Stremio, klikasz jeden i pobierasz go do wybranego folderu. Po pobraniu aplikacja sama dobiera, synchronizuje i wbudowuje napisy.
 
-Menu z boku dzieli aplikację na pięć ekranów: Szukaj, Watchlista, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
+Menu z boku dzieli aplikację na sześć ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej.
 
 ## Uruchomienie
 
@@ -42,6 +42,8 @@ Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego
 
 Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
 
+**Twoje listy:** w Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList lub MyAnimeList. Anime, które oglądasz albo planujesz, dołączą do watchlisty. Profil musi być publiczny. AniList nie potrzebuje klucza, a MyAnimeList wymaga darmowego [Client ID](https://myanimelist.net/apiconfig). Aplikacja tylko odczytuje listy i niczego w nich nie zmienia.
+
 Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
 
 ## Watchlista z Letterboxd
@@ -49,6 +51,14 @@ Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb
 W Ustawieniach, w „Watchlista”, wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.
 
 Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło tak samo jak przy sezonie. Nic nie pobiera się samo: kliknij „Pobierz” przy filmie albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła. Nagrania z kina (CAM, TS) są pomijane przy doborze. Filmy, które masz już w wybranym folderze albo w Jellyfin, są oznaczone „✓ pobrane” lub „✓ w Jellyfin”.
+
+## Obserwowane seriale
+
+Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliotece. Gdy wyjdzie nowy odcinek, ekran „Seriale” pokaże go z dobranym źródłem, a liczba przy nazwie ekranu w menu powie, ile odcinków czeka. Nic nie pobiera się samo: kliknij „Pobierz” przy odcinku albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła, a „Pomiń” usuwa odcinek z listy.
+
+Aplikacja zaczyna od ostatniego odcinka, który już masz na dysku albo w Jellyfin. Jeśli nie masz żadnego albo brakuje Ci więcej niż 26, pokazuje tylko odcinki, które wyjdą od tej pory. Pobrany odcinek nie wraca na listę, gdy usuniesz go po obejrzeniu. Odcinki specjalne są pomijane.
+
+Daty premier pochodzą z katalogu Stremio (Cinemeta) i są sprawdzane co kilka godzin. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
 
 ## Jellyfin
 
@@ -64,13 +74,21 @@ Nowe seriale zapisują się jako `Tytuł (rok)/Season 01/Tytuł S01E01`. Jeśli 
 
 ## Biblioteka
 
-Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej otworzyć plik w odtwarzaczu, pokazać go w folderze (oba przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku.
+Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oceną, obsadą oraz jakością, dźwiękiem i napisami każdego pliku. Możesz z niej otworzyć plik w odtwarzaczu, pokazać go w folderze (oba przyciski są też przy ukończonych pobraniach) albo pobrać brakujące odcinki sezonu. Opisy pochodzą z katalogu Stremio (Cinemeta) i są po angielsku, chyba że włączysz polskie.
+
+**Polskie opisy:** załóż darmowe konto na [themoviedb.org](https://www.themoviedb.org/signup), w [Ustawienia → API](https://www.themoviedb.org/settings/api) poproś o klucz do użytku osobistego i wklej go w aplikacji w Ustawieniach, w „Polskie opisy”. Klucz jest zapisywany w postaci zaszyfrowanej. Tytuły i nazwy odcinków zostają bez zmian, a gdy TMDB nie ma polskiego opisu, widać angielski. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz przyciskiem „Foldery”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 
 Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
 
 Pliki na odłączonym dysku zostają w bibliotece.
+
+### Sprzątanie obejrzanych
+
+Gdy Jellyfin jest połączony, biblioteka pokazuje, ile miejsca zajmują obejrzane pliki. Przycisk „Przejrzyj” otwiera ich listę: filmy i sezony (także te obejrzane w części), od największych. Nic nie znika samo: zaznaczasz, co usunąć, i potwierdzasz. Usuwanie działa tak samo jak w widoku filmu, czyli przez Kosz.
+
+Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki pobrane ponownie po obejrzeniu. „Zostaw” ukrywa pozycję na stałe, a „Pokaż je znowu” to cofa. Jeśli w Jellyfin jest kilka kont, najpierw wybierz to, na którym oglądasz. Aplikacja nie sprawdza, czy ktoś na innym koncie jest jeszcze w trakcie.
 
 ## Miejsce na dysku
 

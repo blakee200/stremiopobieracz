@@ -46,6 +46,8 @@ import odtwarzacz
 import odtwarzacz_strona
 import partie
 import podglad_strona
+import podsumowanie
+import podsumowanie_strona
 import postep
 import powiadomienia
 import przegladanie
@@ -1132,11 +1134,54 @@ def watch_history(refresh=False):
     cfg = load_config()
     data, key, sources = cfg["jellyfin"], cfg["postep"].get("stremio_klucz"), {}
     if data.get("url"):
-        sources["Jellyfin"] = lambda: historia.z_jellyfin(data, jellyfin_user(data))
+        def from_jellyfin():
+            user = jellyfin_user(data)
+            podsumowanie.z_jellyfina(data, user)
+            return historia.z_jellyfin(data, user)
+        sources["Jellyfin"] = from_jellyfin
     if key:
-        sources["Stremio"] = lambda: historia.ze_stremio(key, episodes)
+        def from_stremio():
+            items = historia.ze_stremio(key, episodes, podsumowanie.ze_stremio(cfg["postep"].get("stremio_nazwa", "").lower()))
+            podsumowanie.zapisz()
+            return items
+        sources["Stremio"] = from_stremio
     historia.odswiez(sources, refresh)
     return {**historia.spis(), "linked": list(sources)}
+
+
+# ---------- podsumowanie roku (podsumowanie.py) ----------
+podsumowanie.otworz(CONFIG.with_name("podsumowanie.json"))
+odtwarzacz.PO_OBEJRZENIU.append(podsumowanie.z_kinomatu)
+
+
+def year_backfill():
+    """Obejrzane w odtwarzaczu, zanim powstal dziennik."""
+    for path, p in list(odtwarzacz.DANE["pozycje"].items()):
+        if p.get("done"):
+            podsumowanie.z_kinomatu(odtwarzacz.nazwa(path), p.get("dur") or 0, p.get("at") or 0, zapis=False)
+    podsumowanie.zapisz()
+
+
+def year_summary(year, bulk):
+    cfg = load_config()
+    linked = watch_history()["linked"]
+    acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
+    podsumowanie.odswiez_anilist(name, acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else "")
+    accounts = {"Kinomat"}
+    if "Stremio" in linked:
+        accounts.add("Stremio:" + acc.get("stremio_nazwa", "").lower())
+    if "Jellyfin" in linked:        # wylaczony serwer nie zabiera tego, co juz zapisano
+        saved = {a for w in list(podsumowanie.DZIENNIK["obejrzane"].values()) for a in list(w["kto"]) if a.startswith("Jellyfin:")}
+        user = cfg["jellyfin"].get("konto")
+        if not user:
+            try:
+                user = jellyfin_user(cfg["jellyfin"])
+            except jellyfin.BladJellyfin:
+                user = next(iter(saved))[9:] if len(saved) == 1 else ""
+        accounts.add("Jellyfin:" + user)
+    if name:
+        accounts.add("AniList:" + name)
+    return {**podsumowanie.policz(accounts, year, bulk), "linked": linked + (["AniList"] if name else [])}
 
 
 # ---------- rekomendacje (rekomendacje.py) ----------
@@ -3287,6 +3332,8 @@ class Handler(BaseHTTPRequestHandler):
             return library_fix(body)
         if key == ("GET", "/api/historia"):
             return watch_history(a.get("refresh") == "1")
+        if key == ("GET", "/api/podsumowanie"):
+            return year_summary(int(a.get("rok") or 0), a.get("hurt") == "1")
         if key == ("GET", "/api/rekomendacje"):
             return recommend(a.get("section", "film"), a.get("source"), [i for i in a.get("ids", "").split(",") if i])
         if key == ("GET", "/api/rekomendacje/film"):
@@ -3506,7 +3553,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
-/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*TRYB_TV*/</style></head><body>
+/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*PODSUMOWANIE*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
@@ -3545,12 +3592,13 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div id="osh" class="stack" style="padding-top:16px"></div></div>
 <div class="act" id="ogo" hidden></div></section>
 
-<section class="view" id="lib" hidden aria-label="Biblioteka"><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button></span><button type="button" id="ltb" aria-controls="ltg">Filtry</button><input class="grow" id="lq" style="flex-basis:90px;min-width:0" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj"><select id="lgr" aria-label="Podział na rzędy"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select><select id="ls" aria-label="Kolejność"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select>
+<section class="view" id="lib" hidden aria-label="Biblioteka"><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button></span><button type="button" id="ltb" aria-controls="ltg">Filtry</button><input class="grow" id="lq" style="flex-basis:90px;min-width:0" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj"><select id="lgr" aria-label="Podział na rzędy"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select><select id="ls" aria-label="Kolejność"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select>
 <details id="lf"><summary>Foldery</summary><div class="pop stack" style="width:380px"><h2>Foldery biblioteki</h2><div class="stack s" id="lfl"></div><button id="lfa" class="dom" type="button">Dodaj folder</button><p class="dim s">Foldery, do których pobiera aplikacja, dodają się same. Usunięcie folderu z tej listy nie kasuje plików.</p></div></details><button id="knb" type="button" title="Sprawdź i napraw napisy w całej bibliotece">Napisy</button><button id="lr" type="button">Odśwież</button></div>
 <div id="lb"><aside id="ltg" aria-label="Filtry"></aside><div class="fill" id="lc"><p class="dim s" id="lm" role="status"></p><div id="lo" hidden></div><div class="row" id="cln" hidden></div><div class="grid" id="lg"></div></div></div></div><div id="li" hidden style="display:contents"></div></section>
 
-<section class="view" id="hi" hidden aria-label="Historia oglądania"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="true" data-h="historia">Historia</button></span><input class="grow" id="hq" type="search" aria-label="Szukaj w historii" placeholder="Szukaj w historii"><select id="hk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option></select><button type="button" id="hr">Odśwież</button></div>
+<section class="view" id="hi" hidden aria-label="Historia oglądania"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="true" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button></span><input class="grow" id="hq" type="search" aria-label="Szukaj w historii" placeholder="Szukaj w historii"><select id="hk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option></select><button type="button" id="hr">Odśwież</button></div>
 <p class="dim s" id="hm" role="status"></p><div class="fill"><div id="ht"></div><p style="padding-top:12px"><button type="button" id="hmore" hidden></button></p></div></section>
+<!--PODSUMOWANIE-->
 
 <!--REKOMENDACJE-->
 <!--KONTROLA-->
@@ -4158,6 +4206,7 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
 //KONTROLA
 //WYDAJNOSC
 //PODGLAD
+//PODSUMOWANIE
 $('fix').onclose=()=>document.body.append($('msg'));
 const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',wydajnosc:'wy',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
@@ -4168,12 +4217,12 @@ function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!
  else if(v==='seriale')oload(old).catch(ERR);
  else{histLoad(old).catch(v==='historia'?ERR:()=>{});if(old&&v==='biblioteka')api('biblioteka/odswiez',{}).then(libLoad).catch(ERR)}}
 document.addEventListener('visibilitychange',()=>{const[v,k]=location.hash.slice(1).split('/');if(!document.hidden)enter(v,k)});
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
- for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
- for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','podsumowanie','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
+ for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
+ for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','podsumowanie','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -4191,7 +4240,7 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", rekomendacje_strona.JS),
-                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 
@@ -4268,6 +4317,10 @@ def main():
     wydajnosc.uruchomiono(time.monotonic() - STARTED)
     biblioteka.odswiez(library_dirs)
     kontrola.wznow()
+    try:
+        year_backfill()
+    except Exception as e:
+        print("Podsumowanie roku:", explain(e))
     threading.Thread(target=watch_updates, daemon=True).start()
     threading.Thread(target=watch_progress, daemon=True).start()
     threading.Thread(target=watch_watched, daemon=True).start()

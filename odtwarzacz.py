@@ -22,6 +22,7 @@ LOCK = threading.RLock()
 DANE = {"pozycje": {}, "segmenty": {}}
 # pozycje:  ścieżka -> {"pos", "dur", "at", "done"}: gdzie przerwano i czy obejrzane do końca
 # segmenty: ścieżka -> {"size", "mtime", "ile", "op", "ed"}: czas openingu i endingu; ile = z iloma odcinkami można było porównać
+PO_OBEJRZENIU = []          # funkcje (nazwa(ścieżka), długość w sekundach) wołane, gdy coś obejrzano do końca
 STAN = {"plik": None, "koder": None, "filtry": None}
 SONDY = OrderedDict()       # (ścieżka, rozmiar, data) -> wynik ffprobe
 ZAPAS = 10                  # sekundy dodane do czasów w strumieniu, żeby pierwsze klatki nie miały ujemnych
@@ -336,7 +337,7 @@ def nazwa(sciezka):
         s, e = biblioteka.miejsce(w)
         tytul = next((n for a, b, n, _ in o.get("episodes", []) if (a, b) == (s, e)), "") if w["kind"] == "series" else ""
         return {"path": sciezka, "id": vid, "key": f"{w['kind']}|{vid}" if vid else biblioteka.klucz(w["kind"], w["title"], w["year"]), "kind": w["kind"],
-                "name": o.get("name") or w["title"], "poster": o.get("poster", ""), "season": s, "episode": e, "title": tytul}
+                "name": o.get("name") or w["title"], "year": str(o.get("year") or w["year"] or "")[:4], "poster": o.get("poster", ""), "season": s, "episode": e, "title": tytul}
 
 
 # ---------- gdzie przerwano ----------
@@ -350,6 +351,11 @@ def zapisz_pozycje(sciezka, pos, dur, koniec=False):
                                     "end": koniec}
         zapisz()
     if koniec and not stara.get("end"):
+        for f in PO_OBEJRZENIU:
+            try:
+                f(nazwa(sciezka), dur)
+            except Exception as e:      # dodatki nie mogą zepsuć zapisania miejsca
+                print("Po obejrzeniu:", repr(e))
         po_obejrzeniu(sciezka)
 
 

@@ -24,7 +24,7 @@ KITSU = re.compile(r"kitsu:\d+")
 SWIEZA = 3 * 86400          # nowe anime dochodzą do listy na bieżąco
 LOCK = threading.RLock()
 STAN = {"plik": None, "czas": 0.0, "proba": 0.0, "przerwa": 0.0}
-MAPA = {}       # numer AniList -> [imdb, kitsu, sezon, przesunięcie odcinków]
+MAPA = {}       # numer AniList -> [imdb, kitsu, sezon, przesunięcie odcinków, rodzaj, mal]
 POLA = """id format episodes duration averageScore description(asHtml: false) genres synonyms bannerImage
  title { romaji english native } coverImage { extraLarge } startDate { year month day }
  nextAiringEpisode { episode airingAt }"""
@@ -41,17 +41,21 @@ def otworz(plik):
 
 
 # ---------- źródła ----------
-def pytaj(zapytanie, **zmienne):
+def pytaj(zapytanie, token="", **zmienne):
     if time.time() < STAN["przerwa"]:
         raise BladAnime("Baza anime (AniList) ma chwilowo za dużo zapytań. Spróbuj ponownie za minutę.")
     r = urllib.request.Request(ANILIST, json.dumps({"query": zapytanie, "variables": zmienne}).encode(),
                                {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "StremioPicker"})
+    if token:
+        r.add_unredirected_header("Authorization", "Bearer " + token)
     try:
         with urllib.request.urlopen(r, timeout=20) as o:
             dane = json.loads(o.read(10_000_000).decode("utf-8")).get("data")
     except urllib.error.HTTPError as e:
         if e.code == 404:       # tak AniList mówi, że nie ma takiego wpisu
             return {}
+        if token and e.code in (400, 401, 403):
+            raise BladAnime("AniList odrzucił logowanie. Zaloguj się ponownie w Ustawieniach, w „Obejrzane anime”.") from None
         if e.code == 429:
             czekaj = str(e.headers.get("Retry-After") or "")
             STAN["przerwa"] = time.time() + (min(int(czekaj), 300) if czekaj.isdigit() else 60)
@@ -73,7 +77,8 @@ def skroc(lista):
             skad = "tvdb" if "tvdb" in sezon else "tmdb"        # Cinemeta liczy sezony tak jak TVDB
             sezon, od = sezon.get(skad), od.get(skad)
             out.setdefault(int(x["anilist_id"]), [imdb if re.fullmatch(r"tt\d{5,10}", imdb) else "", int(x.get("kitsu_id") or 0),
-                                                  sezon if isinstance(sezon, int) else 1, od if isinstance(od, int) else 0])
+                                                  sezon if isinstance(sezon, int) else 1, od if isinstance(od, int) else 0,
+                                                  str(x.get("type") or ""), int(x.get("mal_id") or 0)])
     return out
 
 
@@ -197,7 +202,7 @@ def polacz(m, katalog):
     z = mapa().get(m["id"])
     if not z:
         return None
-    imdb, kitsu, sezon, od = z
+    imdb, kitsu, sezon, od = z[:4]
     if imdb:
         for kind in ("movie", "series") if film(m) else ("series", "movie"):
             try:

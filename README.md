@@ -44,6 +44,8 @@ Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezon
 
 **Twoje listy:** w Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList lub MyAnimeList. Anime, które oglądasz albo planujesz, dołączą do watchlisty. Profil musi być publiczny. AniList nie potrzebuje klucza, a MyAnimeList wymaga darmowego [Client ID](https://myanimelist.net/apiconfig). Aplikacja tylko odczytuje listy i niczego w nich nie zmienia.
 
+**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane anime”, zaloguj się do AniList lub MyAnimeList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
+
 Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
 
 ## Watchlista z Letterboxd

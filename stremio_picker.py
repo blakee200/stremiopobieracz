@@ -258,6 +258,38 @@ def show_file(body):
     return {}
 
 
+def library_delete(body):
+    """Usuwa wskazane pliki z dysku. Klopot z jednym nie zatrzymuje reszty."""
+    paths = [str(x) for x in body.get("paths") or []]
+    with LOCK:
+        if any(j["path"] in paths and j["status"] in ACTIVE for j in JOBS.values()):
+            raise AppError("Ten plik jest jeszcze w pobieraniu. Poczekaj, aż się skończy, albo je anuluj.")
+    gone, errors = [], []
+    for path in paths:
+        try:
+            if biblioteka.usun(path):
+                gone.append(path)
+            else:
+                errors.append(f"{Path(path).name}: nie widzę tego pliku")
+        except OSError as e:
+            errors.append(f"{Path(path).name}: {explain(e)}. Zamknij odtwarzacz i spróbuj ponownie")
+    for j in list(JOBS.values()):
+        if j["path"] in gone and j["status"] not in ACTIVE:
+            forget(j)
+    data = load_config()["jellyfin"]
+
+    def tell():
+        try:
+            for path in gone:
+                if "przegląda" in jellyfin.odswiez(data, path, "Deleted"):
+                    break       # serwer sprawdza juz calosc
+        except Exception as e:
+            print("Jellyfin:", explain(e))
+    if gone and data.get("url"):
+        threading.Thread(target=tell, daemon=True).start()
+    return {"gone": gone, "errors": errors}
+
+
 def library_folders(body=None):
     if body:
         folder = check_folder(body.get("folder")) if body.get("add") else str(body.get("folder"))
@@ -1675,6 +1707,8 @@ class Handler(BaseHTTPRequestHandler):
             return library_folders()
         if key == ("POST", "/api/biblioteka/foldery"):
             return library_folders(body)
+        if key == ("POST", "/api/biblioteka/usun"):
+            return library_delete(body)
         if key == ("POST", "/api/biblioteka/pokaz"):
             return show_file(body)
         if key == ("POST", "/api/library"):
@@ -2138,12 +2172,19 @@ async function libFolders(b){const r=await api('biblioteka/foldery',b);$('lfl').
 const langs=(x,none)=>x?x.length?x.join(', '):none:'';
 async function libGet(m,season,miss){await pick(m.kind,{id:m.id,name:m.name,year:m.year,poster:m.poster});if(!eps.length)return;sNo=season;fillEps();const want=new Set(miss.map(e=>e.episode));
  sel=new Set(eps.filter(e=>e.season===season&&want.has(e.episode)).map(e=>e.id));table();if(sel.size)find()}
+// pyta, a potem usuwa z dysku; name = co dokladnie znika
+function libDel(m,files,name,sea){const D=$('fix'),l=files.filter(f=>f.there),off_=files.length-l.length,no=el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),yes=el('button',{type:'button',className:'main',textContent:'Usuń z dysku'});
+ yes.onclick=guard(async()=>{yes.disabled=no.disabled=true;msg('Usuwam…');let r;try{r=await api('biblioteka/usun',{paths:l.map(f=>f.path)})}finally{yes.disabled=no.disabled=false}D.close();
+  jobs();if(wl.linked)wload().catch(()=>{});libLoad().catch(()=>{});if(r.gone.length===m.files.length)location.hash='#biblioteka';else await libItem(m.key,sea);
+  msg(r.errors.length?'Nie usunięto: '+r.errors.join('; ')+'.':'Usunięto: '+name+'.',r.errors.length)});
+ D.replaceChildren(el('div',{className:'stack'},el('h2',{style:'overflow-wrap:anywhere',textContent:'Usunąć '+name+'?'}),el('p',{textContent:`Z dysku ${l.length===1?'zniknie 1 plik':'znikną pliki: '+l.length} (${sz(l.reduce((a,f)=>a+f.size,0))}), razem z osobnymi napisami.`+(off_?` Pliki na odłączonym dysku (${off_}) zostaną.`:'')}),
+  el('p',{className:'dim s',textContent:'Pliki trafią do Kosza, więc miejsce zwolni się po jego opróżnieniu. Z pendrive’a i dysku sieciowego znikną od razu, bez możliwości przywrócenia.'}),el('div',{className:'row'},el('span',{className:'gap'}),no,yes)));D.showModal();no.focus()}
 async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+encodeURIComponent(key));if(libKey()!==key)return;const ser=m.kind==='series',box=$('li');
- const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:main?'main':'',type:'button',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)})];
+ const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:main?'main':'',type:'button',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),...(ser||m.files.length>1?[' ',el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],ser?`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`:`„${f.name}”`,f.season)})]:[])];
  const gone=f=>f.there?'':' (dysk odłączony)',dl=l=>el('dl',{},...l.filter(x=>x[1]).flatMap(([n,v])=>[el('dt',{textContent:n}),el('dd',{textContent:v})]));
  const parts=[el('p',{textContent:m.description||(m.id?'Brak opisu.':'Nie wiem na pewno, co to za tytuł. Wskaż go, a pobiorę plakat i opis.')}),dl([['Gatunek',m.genres.join(', ')],['Reżyseria',m.director.join(', ')],['Obsada',m.cast.slice(0,5).join(', ')]])];
  if(ser){const all=[...new Set(m.files.map(f=>f.season))],body=el('div',{className:'stack'}),name=s=>s?'Sezon '+s:'Specjalne';
-  const show=s=>{sea=s;const miss=m.missing.filter(e=>e.season===s);body.replaceChildren(el('div',{className:'row'},...all.map(x=>{const b=el('button',{type:'button',className:'chip',textContent:name(x),onclick:()=>show(x)});b.setAttribute('aria-pressed',x===s);return b}),el('span',{className:'gap'}),
+  const show=s=>{sea=s;const miss=m.missing.filter(e=>e.season===s);body.replaceChildren(el('div',{className:'row'},...all.map(x=>{const b=el('button',{type:'button',className:'chip',textContent:name(x),onclick:()=>show(x)});b.setAttribute('aria-pressed',x===s);return b}),el('span',{className:'gap'}),...(all.length>1?[el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!m.files.some(f=>f.season===s&&f.there),onclick:()=>libDel(m,m.files.filter(f=>f.season===s),`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]:[]),
    ...(miss.length?[el('span',{className:'dim s',textContent:'Brakuje: '+miss.map(e=>e.episode).join(', ')}),el('button',{type:'button',className:'main',textContent:'Pobierz brakujące ('+miss.length+')',onclick:guard(()=>libGet(m,s,miss))})]:[])),
    el('table',{},el('thead',{},el('tr',{},...['Odcinek','Jakość','Rozmiar','Dźwięk','Napisy',''].map((x,i)=>el('th',{textContent:x,className:i===3?'hide':i===4?'m2':''})))),el('tbody',{},...m.files.filter(f=>f.season===s).map(f=>el('tr',{},el('td',{title:f.path,textContent:f.episode+'. '+(f.title||f.name)+gone(f)}),el('td',{className:'n',textContent:f.quality||'nieznana'}),el('td',{className:'n',textContent:sz(f.size)}),
     el('td',{className:'hide',textContent:langs(f.audio,'brak')}),el('td',{className:'m2',textContent:langs(f.subs,'brak')}),el('td',{},...btns(f)))))))};show(all.includes(sea)?sea:all[0]);parts.push(body)}
@@ -2155,7 +2196,7 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
   res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',style:'height:auto;min-height:40px;white-space:normal',textContent:yr(x),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},q,el('button',{className:'main',textContent:'Szukaj'})),res,
   el('div',{className:'row'},...(m.id?[el('button',{type:'button',textContent:'Usuń dopasowanie',onclick:set('')})]:[]),el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}))));D.showModal();q.focus()};
  box.replaceChildren(el('div',{className:'row'},el('button',{type:'button',textContent:'Wróć',onclick:()=>location.hash='#biblioteka'}),el('h1',{style:'overflow-wrap:anywhere;flex:0 1 auto',textContent:m.name}),el('span',{className:'dim s',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(', ')}),
-  el('span',{className:'gap'}),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
+  el('span',{className:'gap'}),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
 $('fix').onclose=()=>document.body.append($('msg'));
 const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',aplikacja:'uf'};
 function view(){let[v,s]=location.hash.slice(1).split('/');if(!['watchlista','biblioteka','pobieranie','ustawienia'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v;

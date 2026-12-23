@@ -56,6 +56,8 @@ Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oce
 
 Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz przyciskiem „Foldery”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 
+Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
+
 Pliki na odłączonym dysku zostają w bibliotece.
 
 ## Przerwane pobieranie i niedziałające źródła

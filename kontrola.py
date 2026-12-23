@@ -22,6 +22,7 @@ LOCK = threading.RLock()
 DANE = {"pliki": {}, "powody": {}, "w_toku": False}       # ścieżka -> wynik; powody: czemu nie ma napisów; w_toku: sprawdzanie przerwane zamknięciem aplikacji
 STAN = {"plik": None, "trwa": "", "nr": 0, "ile": 0, "sciezka": "", "blad": "", "wersja": 1, "praca": None, "czas": 0.0, "zrobione": 0}
 NAPRAWY, STOP = [], [False]
+PRZERWY = (1, 3, 12, 24, 24, 24)            # co ile godzin próbować, gdy źródło nie odpowiada; potem koniec prób
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
 OBRAZKI = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 DOBRE = ("dobre", "obrazkowe", "dubbing")   # film da się oglądać, więc obce języki są zbędne
@@ -36,6 +37,7 @@ zrodla = lambda: []
 bez_klucza = lambda: []                             # zaznaczone źródła, których nie można sprawdzić
 zmieniono = lambda stara, nowa: None                # plik ma nową zawartość albo nazwę
 zajety = lambda sciezka: False                      # czy plik jest właśnie pobierany albo przerabiany
+dodano = lambda sciezka: None                       # ten plik ma już napisy
 po_pracy = lambda: None                             # biblioteka powinna odczytać pliki na nowo
 
 
@@ -50,7 +52,10 @@ class Blad(Exception):
 
 
 class BrakNapisow(Blad):
-    """Źródła sprawdzone, ale nie ma w nich dobrych napisów. Treść mówi dlaczego."""
+    """Źródła sprawdzone, ale nie ma w nich dobrych napisów. Treść mówi dlaczego, a ponow, czy warto jeszcze raz."""
+    def __init__(self, tekst, ponow=None):
+        super().__init__(tekst)
+        self.ponow = ponow
 
 
 # ---------- zapamiętane wyniki ----------
@@ -62,6 +67,8 @@ def otworz(plik):
             d = json.loads(STAN["plik"].read_text("utf-8"))
             if isinstance(d.get("pliki"), dict):
                 DANE.update(pliki=d["pliki"], powody=d.get("powody") or {}, w_toku=bool(d.get("w_toku")))
+                for w in DANE["powody"].values():
+                    ze_starej_wersji(w)
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -78,14 +85,77 @@ def zapisz(teraz=True):
         os.replace(tmp, STAN["plik"])
 
 
-def zapamietaj_powod(sciezka, tekst=""):
-    """Czemu ten plik nie ma napisów. Bez tekstu: napisy już są albo powód przestał być aktualny."""
+def ze_starej_wersji(w):
+    """Powody zapisane, zanim aplikacja umiała próbować sama. Te przejściowe też mają się doczekać."""
+    if ", spróbuj jutro" in w["tekst"] or ", spróbuj później" in w["tekst"]:
+        w["tekst"] = w["tekst"].replace(", spróbuj jutro", "").replace(", spróbuj później", "")
+        bazy = re.findall(r"([\w.]+): (?:są napisy \(\d+\), ale )?dzienny limit", w["tekst"])
+        if bazy or napisy.przejsciowy(w["tekst"]):
+            w.update(czeka=time.time(), od=time.time(), proby=0, bazy=bazy)
+
+
+def zapamietaj_powod(sciezka, tekst="", ponow=None, obok=None, niepewne=False):
+    """Czemu ten plik nie ma napisów. Bez tekstu: napisy już są albo powód przestał być aktualny.
+    ponow: przeszkoda jest przejściowa (patrz napisy.do_ponowienia), więc aplikacja sama spróbuje jeszcze raz.
+    ponow["w_filmie"]: film ma własne napisy, ale nie są dobre. obok: napisy mają być w osobnym pliku; niepewne: obok filmu leżą napisy, które mogą nie pasować."""
     with LOCK:
         stary = DANE["powody"].pop(str(sciezka), None)
         if tekst:
-            DANE["powody"][str(sciezka)] = {"tekst": tekst, "kiedy": time.strftime("%Y-%m-%d")}
+            w = DANE["powody"][str(sciezka)] = {"tekst": tekst, "kiedy": time.strftime("%Y-%m-%d")}
+            if ponow:
+                stare = stary if stary and stary.get("czeka") else {}
+                w.update(od=stare.get("od") or time.time(), proby=stare.get("proby", 0), bazy=ponow["limit"],
+                         obok=stare.get("obok", False) if obok is None else obok, niepewne=niepewne,
+                         w_filmie=ponow.get("w_filmie") or stare.get("w_filmie", False))
+                odloz(w, ponow["kiedy"])
         if tekst or stary:
             zapisz()
+
+
+def odloz(w, kiedy=0):
+    """Ustala następną próbę: po odnowieniu limitu, a gdy źródło nie odpowiadało, po coraz dłuższej przerwie."""
+    teraz = time.time()
+    if w["bazy"]:
+        # gdy baza nie podała godziny, przyjmujemy północ UTC; kilka minut zapasu na różnicę zegarów
+        kiedy = kiedy or (teraz // 86400 + 1) * 86400
+        w.update(czeka=min(max(kiedy, teraz) + 300, teraz + 25 * 3600), proby=0)
+    elif w["proby"] < len(PRZERWY):
+        w.update(czeka=teraz + PRZERWY[w["proby"]] * 3600, proby=w["proby"] + 1)
+    else:
+        w.pop("czeka", None)
+
+
+def czekajace():
+    """-> {ścieżka: powód} plików, którym aplikacja sama poszuka napisów. Od najdłużej czekających."""
+    with LOCK, biblioteka.LOCK:
+        return {s: w for s, w in sorted(DANE["powody"].items(), key=lambda x: x[1].get("od", 0))
+                if w.get("czeka") and s in biblioteka.DANE["pliki"] and (DANE["pliki"].get(s) or {}).get("ocena") != "dobre"}
+
+
+def ponow_czekajace():
+    """Wywoływane co minutę: pliki, na które przyszła pora, trafiają do kolejki naprawy."""
+    if STOP[0] and STAN["trwa"] or not zrodla():
+        return
+    pora = [s for s, w in czekajace().items() if w["czeka"] <= time.time() and not zajety(s) and os.path.isfile(s)]
+    with LOCK:
+        nowe = [s for s in pora if s not in NAPRAWY and s != STAN["sciezka"]]
+        NAPRAWY.extend(nowe)
+        if nowe:
+            STAN["wersja"] += 1
+            uruchom()
+
+
+def odloz_reszte(sciezka):
+    """Limit znowu wyczerpany: pozostałe pliki czekające na tę samą bazę nie próbują po kolei na darmo."""
+    with LOCK:
+        w = DANE["powody"].get(sciezka) or {}
+        if not w.get("czeka") or not w["bazy"]:
+            return
+        for s in list(NAPRAWY):
+            x = DANE["powody"].get(s) or {}
+            if x.get("czeka") and set(x["bazy"]) & set(w["bazy"]):
+                x["czeka"] = w["czeka"]
+                NAPRAWY.remove(s)
 
 
 def powod(sciezka):
@@ -280,6 +350,9 @@ def napraw(p, e):
         t, nowe = Path(t), None
         if e["ocena"] in SZUKAJ:
             nowe = szukaj(p, t)
+            if e.get("osobno"):     # tak użytkownik wybrał przy pobieraniu
+                shutil.copyfile(nowe, napisy.cel(p, e["jezyk"]))
+                return p, ""
         elif e["ocena"] == "przesuniete":
             nowe = Path(e.get("poprawione") or "")
             if not nowe.is_file():
@@ -351,7 +424,7 @@ def szukaj(p, t):
         else:
             cel.unlink(missing_ok=True)
     wydajnosc.wynik(wynik)
-    raise BrakNapisow(k["powod"])
+    raise BrakNapisow(k["powod"], k["ponow"])
 
 
 # ---------- praca w tle ----------
@@ -454,12 +527,30 @@ def sprawdz_jeden(s, nastepny):
         zapisz(False)
 
 
+def do_uzupelnienia(p, w):
+    """Świeży opis pliku, który czekał na napisy. None, gdy w międzyczasie ktoś je dodał."""
+    napisy.przygotuj_silnik()
+    e = zawartosc(p)
+    obok = [o for o in e["obok"] if o["jezyk"] == e["jezyk"]]
+    if w.get("niepewne") and obok:
+        e.update(ocena="niepewne", skad=["obok", next((o for o in obok if o["pewne"]), obok[0])["plik"]])
+    elif e["ocena"] in DOBRE or e["ocena"] == "brak":      # DOBRE bez porównania z dźwiękiem to obrazkowe albo dubbing
+        e["ocena"] = "brak"
+    elif w.get("w_filmie") and not obok:
+        e.update(ocena="obce", skad=["film", kandydaci(e)[0][1]["nr"]])
+    else:
+        return None
+    return {**e, "osobno": w.get("obok", False)}
+
+
 def napraw_jeden(s):
     praca, p = nowa_praca(), Path(s)
     praca["path"] = s
     with LOCK:
-        e = DANE["pliki"].get(s)
-    if not e:
+        e, czeka = DANE["pliki"].get(s), powod(s)
+    if not czeka.get("czeka"):
+        czeka = None
+    if not e and not czeka:
         return
     with kolej(praca) as moge:
         if not moge:
@@ -469,6 +560,13 @@ def napraw_jeden(s):
                 raise Blad("ten plik jest jeszcze w pobieraniu")
             if not p.is_file():
                 raise Blad("nie widzę tego pliku, może dysk jest odłączony")
+            if czeka:
+                stary, e = e, do_uzupelnienia(p, czeka)
+                if not e:
+                    zapamietaj_powod(s)
+                    dodano(s)
+                    return
+                e = {**(stary or {}), **e}
             with wydajnosc.plik("naprawa", p.stem):
                 out, uwaga = napraw(p, e)
             nowy = zawartosc(out)
@@ -479,13 +577,26 @@ def napraw_jeden(s):
             with LOCK:
                 DANE["pliki"].pop(s, None)
                 DANE["pliki"][str(out)] = nowy
+            zapamietaj_powod(s)
             zapamietaj_powod(out)
+            dodano(str(out))
         except (napisy.Limit, napisy.Niedostepne, BrakNapisow) as x:
-            e["nieudane"] = str(x)
-            zapamietaj_powod(s, str(x))
+            nieudane(s, str(x))
+            zapamietaj_powod(s, str(x), x.ponow, niepewne=bool(czeka and czeka.get("niepewne")))
+            odloz_reszte(s)
         except (Blad, napisy.BladApi, OSError, ValueError) as x:
-            e["nieudane"] = "plik jest otwarty w innym programie" if isinstance(x, PermissionError) else str(x)
+            nieudane(s, "plik jest otwarty w innym programie" if isinstance(x, PermissionError) else str(x))
+            with LOCK:
+                if czeka and s in DANE["powody"]:       # powód zostaje, a próba powtórzy się za jakiś czas
+                    DANE["powody"][s]["bazy"] = []
+                    odloz(DANE["powody"][s])
         zapisz()
+
+
+def nieudane(s, tekst):
+    with LOCK:
+        if s in DANE["pliki"]:
+            DANE["pliki"][s]["nieudane"] = tekst
 
 
 def pracuj():
@@ -557,7 +668,12 @@ def rozkaz(co, sciezki=()):
             uruchom()
         elif co == "stop":
             STOP[0] = True
+            for s in [*NAPRAWY, STAN["sciezka"]]:       # inaczej ruszyłyby znowu za minutę
+                w = DANE["powody"].get(s) or {}
+                if w.get("czeka"):
+                    w["czeka"] = max(w["czeka"], time.time() + 3 * 3600)
             NAPRAWY.clear()
+            zapisz()
             if STAN["praca"]:
                 STAN["praca"]["cancel"] = True
         elif co == "napraw":
@@ -571,6 +687,22 @@ def rozkaz(co, sciezki=()):
             STAN["wersja"] += 1
             if NAPRAWY:
                 uruchom()
+        elif co == "teraz":         # nie czekaj na odnowienie limitu
+            if STOP[0] and STAN["trwa"]:
+                raise Blad("Poczekaj chwilę, kończę poprzednią pracę.")
+            if not zrodla():
+                raise Blad("Żadne źródło napisów nie jest gotowe, uzupełnij je w Ustawieniach.")
+            moje = [s for s in czekajace() if s in sciezki and s != STAN["sciezka"]]
+            NAPRAWY.extend(s for s in moje if s not in NAPRAWY)
+            STAN["wersja"] += 1
+            if NAPRAWY:
+                uruchom()
+        elif co == "odpusc":        # powód zostaje przy filmie, ale aplikacja nie szuka już sama
+            for s in sciezki:
+                DANE["powody"].get(s, {}).pop("czeka", None)
+                if s in NAPRAWY:
+                    NAPRAWY.remove(s)
+            zapisz()
         elif co == "dobre":         # użytkownik obejrzał i napisy pasują
             for s in sciezki:
                 e = DANE["pliki"].get(s)
@@ -578,6 +710,7 @@ def rozkaz(co, sciezki=()):
                     wyrzuc_poprawione(e)
                     e.pop("poprawione", None)
                     e.update(ocena="dobre", o_ile=0, nieudane="")
+                    zapamietaj_powod(s)
             zapisz()
 
 
@@ -616,4 +749,11 @@ def spis(wersja=0):
                               "side": osobne(e), "failed": e.get("nieudane") or ("brak" in kto and powod(s).get("tekst")) or "", "error": e["blad"], "mkv": s.lower().endswith(".mkv"), "waiting": s in czekaja,
                               "checked": bool(e["ocena"])})
         items.sort(key=lambda x: (napisy.norm(x["name"]), x["season"] or 0, x["episode"] or 0))
-        return {**out, "items": items, "good": dobre, "unchecked": czeka, "fixed": sum(bool(e.get("naprawione")) for e in DANE["pliki"].values()), "ever": bool(DANE["pliki"])}
+        lista = []
+        for s, w in czekajace().items():
+            b = biblioteka.DANE["pliki"][s]
+            o, sezon_odc = biblioteka.DANE["opisy"].get(biblioteka.numer(b)) or {}, biblioteka.miejsce(b)
+            lista.append({"path": s, "name": o.get("name") or b["title"], "season": sezon_odc[0], "episode": sezon_odc[1], "poster": o.get("poster", ""),
+                          "why": w["tekst"], "at": w["czeka"], "waiting": s in czekaja})
+        lista.sort(key=lambda x: (napisy.norm(x["name"]), x["season"] or 0, x["episode"] or 0))
+        return {**out, "items": items, "later": lista, "good": dobre, "unchecked": czeka, "fixed": sum(bool(e.get("naprawione")) for e in DANE["pliki"].values()), "ever": bool(DANE["pliki"])}

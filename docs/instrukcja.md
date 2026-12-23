@@ -311,6 +311,8 @@ Napisy z baz dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwpo
 
 Gdy film zostaje bez napisów, przy nim samym (w „Pobieraniu”, w Bibliotece i na ekranie „Napisy”) jest powód: które źródła sprawdzono i czy napisów tam nie ma, są, ale nie pasują, czy źródło nie odpowiedziało albo skończył się dzienny limit.
 
+Gdy przeszkodził dzienny limit albo źródło, które nie odpowiadało, film trafia na listę „Czekają na napisy” (Biblioteka → „Napisy”) z godziną następnej próby. Po odnowieniu limitu aplikacja sama szuka tych napisów jeszcze raz, od najdłużej czekających, i dodaje tylko te, których jest pewna. Gdy limit znowu się skończy, reszta czeka do następnego odnowienia. Komputer nie musi być wtedy włączony, bo zaległe próby ruszają po uruchomieniu aplikacji. Źródło, które nie odpowiada, jest sprawdzane po godzinie, a potem coraz rzadziej, przez kilka dni. Filmy, do których napisów nie ma w żadnym źródle, nie trafiają na tę listę. „Spróbuj teraz” nie czeka na limit, a „Nie szukaj” zdejmuje film z listy.
+
 Film jest czytany z dysku raz. Dźwięk następnego filmu w kolejce aplikacja odczytuje, gdy poprzedni jest jeszcze dopasowywany.
 
 Za pierwszym razem AutoSubSync instaluje się sam w folderze `.napisync` w katalogu domowym. Wymaga to Pythona 3.10-3.14 (najlepiej 3.13).

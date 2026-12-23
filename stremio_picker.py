@@ -2493,7 +2493,7 @@ class Handler(BaseHTTPRequestHandler):
     def send_film(self, a):
         """Strumien bez konca znanego z gory. Gdy strona przestaje czytac, ffmpeg czeka, a gdy sie rozlaczy, znika."""
         path = player_file(a.get("path"))
-        proc, log = odtwarzacz.film(path, max(0.0, float(a.get("t") or 0)), int(a.get("a") or -1), a.get("v") == "h264")
+        proc, log = odtwarzacz.film(path, max(0.0, float(a.get("t") or 0)), int(a.get("a") or -1), a.get("v") == "h264", int(a.get("q") or 0))
         try:
             data = proc.stdout.read(1 << 12)
             if not data:

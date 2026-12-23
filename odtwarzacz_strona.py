@@ -19,6 +19,8 @@ body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
 .oi{height:auto;display:grid;grid-template-columns:168px minmax(0,1fr);gap:14px;align-items:start;text-align:left;white-space:normal;font-weight:400;font-size:14px;padding:9px;background:none}.oi:hover{background:var(--up)}.oi[aria-current]{background:var(--up);border-color:var(--acc2)}.oi:disabled{opacity:1}.oi:disabled:hover{background:none}.oi:disabled .th{opacity:.4}.oi:disabled b{color:var(--dim)}.oi b{font-size:15px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.oi .tx{display:grid;gap:3px}.oi .ds{line-height:1.4;color:var(--dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.oi progress{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0}
 #lo>div{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(270px,330px);gap:10px;overflow-x:auto;padding:3px 3px 6px;scrollbar-width:thin}#lo h2{font-size:15px;margin-bottom:6px}
 .lo{position:relative;display:flex;background:var(--card);border-radius:12px}.lo .go{flex:1;height:auto;display:flex;gap:12px;align-items:center;text-align:left;background:none;padding:8px 34px 8px 8px;white-space:normal;font-weight:400;font-size:14px}.lo:hover{background:var(--up)}.lo .pst{width:44px;flex:none;border-radius:6px;padding:2px;font-size:0}.lo .go>span{flex:1;display:grid;gap:3px}.lo b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lo progress{height:4px}.lo .x{position:absolute;right:3px;top:3px;height:28px;width:28px;padding:0;background:none;color:var(--dim)}
+@media(max-width:1750px){#odb label span{display:none}#odb select{max-width:138px}}
+@media(max-width:1340px){#odb select{max-width:104px}}
 @media(max-width:760px){.oi{grid-template-columns:120px minmax(0,1fr)}#odb label span,#odb .wide{display:none}#odb select{max-width:120px}#odv2{width:70px}}
 """
 
@@ -27,7 +29,7 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><div class="o
 <div class="odh" id="odb"><div id="odpas" role="slider" tabindex="0" aria-label="Miejsce w filmie" aria-valuemin="0"><i class="all"></i><i class="buf"></i><i class="pos"></i><span id="odg"></span><i class="dot"></i><span id="odx" hidden></span></div>
 <div class="row"><button type="button" class="sq" id="ody" aria-label="Odtwarzaj albo zatrzymaj (spacja)"></button><button type="button" id="odo">Następny odcinek</button><button type="button" id="odj" aria-expanded="false">Odcinki</button>
 <button type="button" class="sq" id="odu" aria-label="Wycisz (M)"></button><input type="range" id="odv2" min="0" max="1" step="0.05" aria-label="Głośność"><span class="n" id="odd"></span><span class="n s" id="odz" title="O tej godzinie skończy się film, bez fragmentów, które zostaną pominięte"></span><span class="gap"></span>
-<label><span>Dźwięk</span><select id="oda" aria-label="Dźwięk"></select></label><label><span>Napisy</span><select id="odk" aria-label="Napisy"></select></label><button type="button" id="ode" aria-expanded="false">Ustawienia</button><button type="button" id="odw">Pełny ekran</button></div></div>
+<label><span>Jakość</span><select id="odqs" title="Jakość" aria-label="Jakość"></select></label><label><span>Dźwięk</span><select id="oda" title="Dźwięk" aria-label="Dźwięk"></select></label><label><span>Napisy</span><select id="odk" title="Napisy" aria-label="Napisy"></select></label><button type="button" id="ode" aria-expanded="false">Ustawienia</button><button type="button" class="sq" id="odw" aria-label="Pełny ekran (F)" title="Pełny ekran (F)"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button></div></div>
 <div id="odc" hidden></div>
 <div id="odi" role="dialog" aria-label="Odcinki" hidden><div class="row"><h2 class="gap" id="odin"></h2><select id="odis" aria-label="Sezon"></select><button type="button" id="odix">Zamknij</button></div><div class="l" id="odil"></div></div>
 <div id="odp" hidden><h2>Wygląd napisów</h2>
@@ -49,11 +51,11 @@ JS = r"""
 // ---------- odtwarzacz ----------
 const{hms,watch,recent,playerRoute}=(()=>{
 const LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'},KEY='odtwarzacz',AHEAD=40;
-const S={step:5,rate:1,op:true,ed:true,next:true,vol:1,mute:false,audio:'',sub:'auto',...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
+const S={step:5,rate:1,op:true,ed:true,next:true,vol:1,mute:false,audio:'',sub:'auto',q:0,...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
 const keep=()=>{localStorage[KEY]=JSON.stringify(S)},sleep=t=>new Promise(r=>setTimeout(r,t)),box=$('od'),v=$('odv');
 const hms=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=String(t%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`};
 const ico=d=>`<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`,PLAY=ico('M5 3l12 7-12 7z'),PAUSE=ico('M4 3h4v14H4zM12 3h4v14h-4z'),VOL=ico('M2 7h4l5-4v14l-5-4H2zM13 6q3 4 0 8l1.3 1q4-5 0-10z'),MUTE=ico('M2 7h4l5-4v14l-5-4H2zM13 8l1.2-1.2 5 5L18 13zM18 7l1.2 1.2-5 5L13 12z');
-let cur='',F=null,inside=false,gen=0,ctrl=null,ms=null,sb=null,mime='',mode='copy',aud=-1,target=null,want=true,flow=false,tries=0,seekT=0,moved=false,
+let cur='',F=null,inside=false,gen=0,ctrl=null,ms=null,sb=null,mime='',mode='copy',aud=-1,q=0,target=null,want=true,flow=false,tries=0,seekT=0,moved=false,
  segs={},free={},stay=false,cardK='',cardT=0,idleT=0,flashT=0,saved=0,delay=0;
 const now=()=>target??v.currentTime,span=t=>{for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=t+.05&&t<v.buffered.end(i))return[v.buffered.start(i),v.buffered.end(i)]};
 const note=(t,...b)=>$('odm').replaceChildren(...(t===true?[el('div',{className:'spin'})]:t?[el('div',{className:'spin',hidden:b.length>0}),el('div',{textContent:t}),...b]:[]));
@@ -67,7 +69,7 @@ async function start(t){const g=++gen;clearTimeout(seekT);ctrl?.abort();ctrl=new
   if(!ms||ms.readyState==='closed'||mime!==ty||v.error){ms=new MediaSource;const m=ms,u=URL.createObjectURL(m);await new Promise(r=>{m.addEventListener('sourceopen',r,{once:true});v.src=u});URL.revokeObjectURL(u);if(g!==gen)return;sb=m.addSourceBuffer(ty);mime=ty}
   else{await idle();if(g!==gen)return;if(ms.readyState==='open')sb.abort();sb.remove(0,Infinity);await idle();if(g!==gen)return}
   sb.timestampOffset=-F.offset;ms.duration=F.dur;v.currentTime=t;target=null;v.playbackRate=v.defaultPlaybackRate=+S.rate;if(want)play();
-  const r=await fetch('/api/odtwarzacz/film?'+new URLSearchParams({path:cur,t,a:aud,v:mode}),{headers:{'X-Picker':'1'},signal:ctrl.signal});
+  const r=await fetch('/api/odtwarzacz/film?'+new URLSearchParams({path:cur,t,a:aud,v:mode,q}),{headers:{'X-Picker':'1'},signal:ctrl.signal});
   if(!r.ok)throw Error((await r.json()).error);const rd=r.body.getReader();
   for(;;){while(g===gen&&(span(v.currentTime)?.[1]??0)-v.currentTime>AHEAD)await sleep(300);if(g!==gen)return;
    const{done,value}=await rd.read();if(g!==gen)return;if(done)break;if(!await put(value,g))return;
@@ -79,6 +81,11 @@ async function start(t){const g=++gen;clearTimeout(seekT);ctrl?.abort();ctrl=new
  catch(e){if(g!==gen||e.name==='AbortError')return;if(v.error||mode==='copy'&&e.name!=='Error'&&e.name!=='TypeError')return recode();fail(e.name==='TypeError'?'Aplikacja nie odpowiada. Uruchom ją ponownie.':e.message)}}
 async function put(d,g){for(;;){await idle();if(g!==gen)return false;if(v.error)throw Error('Przeglądarka nie umie odtworzyć tego pliku.');
  try{sb.appendBuffer(d);await idle();return g===gen}catch(e){if(e.name!=='QuotaExceededError')throw e;const c=v.currentTime;if(v.buffered.length&&v.buffered.start(0)<c-6){sb.remove(0,c-5);await idle()}await sleep(400)}}}
+// jakosc: nizsza jest przeliczana na biezaco i ma gorna granice transferu. Oryginal zostaje, gdy i tak jest lzejszy
+const plain=()=>!!F.codec&&MediaSource.isTypeSupported(type('copy')),gb=k=>k?', ok. '+dec((k*3600/8e6).toFixed(1))+' GB/godz.':'';
+function quality(){const ok=plain(),can=Object.keys(F.rates).map(Number).filter(h=>h<=Math.max(F.height,360)&&(!ok||!F.rate||F.rates[h]<F.rate*.9)).sort((a,b)=>b-a);
+ q=!S.q||ok&&F.rate&&F.rate<=F.rates[S.q]?0:can.find(h=>h<=S.q)||0;mode=q||!ok?'h264':'copy';
+ $('odqs').replaceChildren(el('option',{value:0,textContent:`oryginał ${F.height}p`+(ok?gb(F.rate):''),selected:!q}),...can.map(h=>el('option',{value:h,textContent:h+'p'+gb(F.rates[h]),selected:h===q})))}
 // przegladarka nie poradzila sobie z oryginalnym obrazem, wiec ffmpeg zamienia go na H.264
 function recode(){if(!cur)return;if(mode==='h264')return fail('Nie udało się odtworzyć tego pliku.');const t=now();mode='h264';flash('Przekodowuję obraz');start(t)}
 v.onerror=()=>{if(cur&&v.getAttribute('src'))recode()};
@@ -131,7 +138,7 @@ async function open_(p,at){cur=p;F=null;segs={};free={};stay=false;moved=false;w
   const nm=x=>[x.name||(x.title?'':'nieznany język'),x.title,x.info].filter(Boolean).join(', ');
   $('oda').replaceChildren(...(F.audio.length?F.audio.map(a=>el('option',{value:a.i,textContent:nm(a),selected:a.i===aud})):[el('option',{textContent:'brak'})]));
   $('odk').replaceChildren(el('option',{value:'',textContent:'wyłączone'}),...F.subs.map(s=>el('option',{value:s.i,textContent:nm(s)+(s.forced?', wymuszone':'')+(s.ok?'':' (obrazkowe, nieobsługiwane)'),disabled:!s.ok,selected:s.i===subI})));
-  mode=F.codec&&MediaSource.isTypeSupported(type('copy'))?'copy':'h264';const t=at??(F.watch.pos>5&&F.watch.pos<F.dur-10?F.watch.pos:0);
+  quality();const t=at??(F.watch.pos>5&&F.watch.pos<F.dur-10?F.watch.pos:0);
   if(at===undefined&&t)flash('Od '+hms(t));panel();start(t);subs(t);findSegs(p)}
  catch(e){if(cur===p)fail(e.message)}}
 // ---- spis odcinkow: tytuly i zdjecia z katalogu, a pliki z dysku ----
@@ -171,9 +178,9 @@ v.onplaying=()=>{moved=true;note();ui();wake()};v.onwaiting=()=>{if(cur)note(tru
 v.onplay=()=>{want=true;ui()};v.onpause=()=>{const g=gen;setTimeout(()=>{if(g===gen&&cur&&v.paused&&!v.ended&&target===null){want=false;ui();wake()}},50)};
 v.onended=()=>{save();ui();wake();cardK==='next'||end(5)};
 v.onclick=()=>{if(!$('odi').hidden)openList(false);else if(!$('odp').hidden)panel(false);else toggle()};v.ondblclick=full;$('ody').onclick=toggle;$('odo').onclick=go;$('odu').onclick=mute;$('odw').onclick=full;$('odq').onclick=quit;
-document.addEventListener('fullscreenchange',()=>$('odw').textContent=document.fullscreenElement?'Zamknij pełny ekran':'Pełny ekran');
 box.onpointermove=wake;box.addEventListener('focusin',wake);box.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail)b.blur()});
 $('odv2').oninput=e=>{S.vol=+e.target.value;S.mute=false;keep();ui()};$('odv2').onchange=e=>e.target.blur();
+$('odqs').onchange=e=>{S.q=+e.target.value;keep();e.target.blur();quality();tries=0;start(now())};
 $('oda').onchange=e=>{aud=+e.target.value;S.audio=F.audio.find(a=>a.i===aud)?.lang||'';keep();e.target.blur();tries=0;start(now())};
 $('odk').onchange=e=>{subI=e.target.value;S.sub=subI?F.subs.find(s=>s.i===subI).lang||'auto':'off';keep();e.target.blur();subs(now())};
 {const L=$('odpas'),at=e=>{const r=L.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))},tip=e=>{if(!F)return;const x=at(e);$('odx').hidden=false;$('odx').style.left=x*100+'%';$('odx').textContent=hms(x*F.dur)};let drag=false;

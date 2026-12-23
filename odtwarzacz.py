@@ -27,6 +27,8 @@ SONDY = OrderedDict()       # (ścieżka, rozmiar, data) -> wynik ffprobe
 ZAPAS = 10                  # sekundy dodane do czasów w strumieniu, żeby pierwsze klatki nie miały ujemnych
 TEKSTOWE = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}
 HDR = {"smpte2084", "arib-std-b67"}
+# mniejsza jakość do oglądania przez słabsze łącze: wysokość -> (szerokość, obraz kb/s, dźwięk kb/s)
+JAKOSCI = {1080: (1920, 5000, 160), 720: (1280, 2500, 128), 480: (854, 1200, 96), 360: (640, 600, 96)}
 
 
 class BladOdtwarzacza(Exception):
@@ -133,6 +135,12 @@ def kodek(v):
     return ""
 
 
+def wysokosc(v):
+    """Rozdzielczość w potocznej nazwie; film panoramiczny 1920x800 to nadal 1080p."""
+    s, w = int(v.get("width") or 0), int(v.get("height") or 0)
+    return next((q for q, a, b in ((2160, 3000, 1700), (1440, 2200, 1300), (1080, 1700, 900), (720, 1100, 650), (480, 750, 420)) if s >= a or w >= b), 360)
+
+
 def opis(o, sciezka):
     """Ścieżki dźwięku i napisów do wyboru na stronie."""
     def tagi(s):
@@ -161,7 +169,8 @@ def opis(o, sciezka):
         k = biblioteka.KODY.get(k, k)
         k = k if k in biblioteka.JEZYKI else ""
         sub.append({"i": f"x{nr}", "lang": k, "name": biblioteka.JEZYKI.get(k, ""), "title": "osobny plik", "main": False, "ok": True, "forced": False})
-    return {"dur": dlugosc(o), "offset": poczatek(o) + ZAPAS, "codec": kodek(v), "height": int(v.get("height") or 0),
+    return {"dur": dlugosc(o), "offset": poczatek(o) + ZAPAS, "codec": kodek(v), "height": wysokosc(v),
+            "rate": round(liczba((o.get("format") or {}).get("bit_rate")) / 1000), "rates": {h: b + d for h, (_, b, d) in JAKOSCI.items()},
             "audio": dzwiek, "subs": sub}
 
 
@@ -176,8 +185,8 @@ def obok(sciezka):
 KODERY = ("h264_videotoolbox",) if sys.platform == "darwin" else ("h264_nvenc", "h264_qsv", "h264_amf")
 
 
-def koder(ff):
-    """Karta graficzna, jeśli umie, a jeśli nie, procesor. Sprawdzamy raz, krótką próbą."""
+def koder(ff, kbps=0):
+    """Karta graficzna, jeśli umie, a jeśli nie, procesor. Sprawdzamy raz, krótką próbą. kbps = górna granica transferu"""
     if not STAN["koder"]:
         for k in KODERY:
             p = proces([ff, "-v", "error", "-f", "lavfi", "-i", "color=s=640x360:r=24:d=0.3", "-c:v", k, "-f", "null", "-"], stderr=subprocess.DEVNULL)
@@ -187,15 +196,18 @@ def koder(ff):
                 p.kill()
                 p.communicate()
             if p.returncode == 0:
-                STAN["koder"] = [k, "-b:v", "8M", "-maxrate", "12M", "-bufsize", "16M"]
+                STAN["koder"] = k
                 break
         else:
-            STAN["koder"] = ["libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "12M", "-bufsize", "24M"]
-    return STAN["koder"]
+            STAN["koder"] = "libx264"
+    granica = ["-maxrate", f"{kbps or 12000}k", "-bufsize", f"{2 * (kbps or 12000)}k"]
+    if STAN["koder"] == "libx264":
+        return ["libx264", "-preset", "veryfast", "-crf", "23" if kbps else "21", *granica]
+    return [STAN["koder"], "-b:v", f"{kbps * 85 // 100 or 8000}k", *granica]
 
 
-def filtr_obrazu(ff, v):
-    f = ["yadif=deint=interlaced", "scale='min(1920,iw)':-2"]
+def filtr_obrazu(ff, v, szer=1920):
+    f = ["yadif=deint=interlaced", f"scale='min({szer},iw)':-2"]
     if v.get("color_transfer") in HDR:
         if STAN["filtry"] is None:
             STAN["filtry"] = wynik([ff, "-v", "error", "-filters"], 30).decode("utf-8", "replace")
@@ -204,22 +216,25 @@ def filtr_obrazu(ff, v):
     return ",".join([*f, "format=yuv420p"])
 
 
-def film(sciezka, od, dzwiek, przekoduj):
+def film(sciezka, od, dzwiek, przekoduj, jakosc=0):
     """Uruchamia ffmpeg, który od podanej sekundy wysyła MP4 w kawałkach. -> (proces, plik z błędami)"""
     o, ff = sonda(sciezka), programy()[0]
     v = obraz(o)
     if not v:
         raise BladOdtwarzacza("W tym pliku nie ma obrazu.")
     a = next((s for s in o["streams"] if s["index"] == dzwiek and s.get("codec_type") == "audio"), None)
+    szer, kbps, kbps_dzwieku = JAKOSCI.get(jakosc) or (1920, 0, 0)
+    przekoduj = przekoduj or bool(kbps)
+    kanaly = min(int((a or {}).get("channels") or 2), 2 if kbps else 6)
     cmd = [ff, "-v", "error", "-nostdin"]
     if od > 0:
         cmd += [*([] if przekoduj else ["-noaccurate_seek"]), "-ss", f"{od:.3f}"]       # bez przekodowania zaczynamy od klatki kluczowej
     cmd += ["-copyts", "-i", sciezka, "-map", f"0:{v['index']}"]
     if a:
-        cmd += ["-map", f"0:{a['index']}", "-c:a", "aac", "-ac", min(int(a.get("channels") or 2), 6), "-ar", "48000",
-                "-b:a", "384k" if int(a.get("channels") or 2) > 2 else "192k", "-af", "aresample=async=1000"]
+        cmd += ["-map", f"0:{a['index']}", "-c:a", "aac", "-ac", kanaly, "-ar", "48000",
+                "-b:a", f"{kbps_dzwieku or (384 if kanaly > 2 else 192)}k", "-af", "aresample=async=1000"]
     if przekoduj:
-        cmd += ["-vf", filtr_obrazu(ff, v), "-c:v", *koder(ff), "-g", "48"]
+        cmd += ["-vf", filtr_obrazu(ff, v, szer), "-c:v", *koder(ff, kbps), "-g", "48"]
     else:
         cmd += ["-c:v", "copy", *(["-tag:v", "hvc1"] if v.get("codec_name") == "hevc" else [])]
     cmd += ["-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-output_ts_offset", ZAPAS, "-max_muxing_queue_size", "4096",

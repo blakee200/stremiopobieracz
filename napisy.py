@@ -23,7 +23,6 @@ import hashlib
 import html
 import http.client
 import http.cookiejar
-import io
 import json
 import os
 import re
@@ -42,9 +41,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import formaty
 import miernik
 
 MAC = sys.platform == "darwin"
@@ -59,6 +60,7 @@ API = os.environ.get("OPENSUBTITLES_API", "https://api.opensubtitles.com/api/v1"
 AGENT = "NapisyAutomat v1.0"
 WIDEO = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".ts", ".webm", ".wmv"}
 MAKS_PROB = 3            # ile różnych napisów wypróbować z jednej bazy
+MAKS_WERSJI = 6          # ile razy w sumie, bo w jednej paczce bywa kilka wersji do różnych wydań
 ZGODA = 0.7              # taka część filmu musi potwierdzać wynik; przy wyciętych scenach mniej znaczy, że pasuje tylko kawałek
 PEWNE = 7.0              # od takiego wyniku wspólnego miernika napisy na pewno pasują; obce mają do 5, dobre od 7,5
 PEWNA_CZESC = 0.8        # i taka część filmu musi to potwierdzać
@@ -496,6 +498,7 @@ def na_srt(b, fps=None):
     if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
         b = b.decode("utf-16", "replace").encode("utf-8")
     t = na_tekst(b)
+    fps = formaty.klatki(t) or fps
     linie, kwestie = [x.strip() for x in t.split("\n") if x.strip()], []
     h = lambda x: sum(float(a) * m for a, m in zip(reversed(x.replace(",", ".").split(":")), (1, 60, 3600)))
     if "[Events]" in t:
@@ -546,23 +549,17 @@ def nr_odcinka(nazwa):
     return int(m[1]) if m else None
 
 
-def z_paczki(b, odcinek=None):
-    """Wyjmuje właściwy plik z ZIP-a; zwykły plik oddaje bez zmian."""
+def z_paczki(b, odcinek=None, wydanie="", fps=None, dlugosc=0):
+    """Sprawdza paczkę -> [(nazwa, srt, początki sklejonych płyt albo [])], od najbardziej pasujących do wydania."""
     if b[:4] == b"Rar!" or b[:2] == b"7z":
         raise BladApi("napisy są w archiwum RAR/7z, którego nie obsługuję")
-    if b[:2] != b"PK":
-        return b
     try:
-        with zipfile.ZipFile(io.BytesIO(b)) as z:
-            pl = [x for x in z.infolist() if x.filename.lower().endswith((".srt", ".ass", ".ssa", ".sub", ".txt", ".vtt"))
-                  and not x.filename.startswith("__MACOSX") and x.file_size < 10_000_000]
-            if odcinek is not None and len(pl) > 1:
-                pl = [x for x in pl if nr_odcinka(Path(x.filename).stem) == odcinek]
-            if not pl:
-                raise BladApi("w paczce nie ma napisów do tego odcinka")
-            return z.read(max(pl, key=lambda x: x.file_size))
-    except (zipfile.BadZipFile, RuntimeError, NotImplementedError):
+        wynik = formaty.wersje(b, odcinek, wydanie, fps, dlugosc, nr_odcinka)
+    except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError):
         raise BladApi("uszkodzona paczka z napisami")
+    if not wynik:
+        raise BladApi("w paczce nie ma napisów do tego odcinka" if b[:2] == b"PK" else "pobrany plik nie zawiera napisów")
+    return wynik
 
 
 # ---------- pozostałe bazy ----------
@@ -629,7 +626,9 @@ class Baza:
             raise BladApi(f"{self.nazwa}: niezrozumiała odpowiedź")
 
     def pobierz(self, co, dokad):
-        dokad.write_text(na_srt(z_paczki(self.plik(co), self.odcinek), self.fps), encoding="utf-8")
+        """Zapisuje najlepszą wersję, a pozostałe z tego samego pliku zostawia w self.wersje."""
+        self.wersje = z_paczki(self.plik(co), self.odcinek, " ".join(self.wydanie), self.fps, self.dlugosc)
+        dokad.write_text(self.wersje[0][1], encoding="utf-8")
 
     def szukaj(self, p, i, jezyk):
         self.odcinek, self.fps, self.dlugosc = i["odcinek"], *obraz(p)
@@ -759,10 +758,13 @@ class AnimeSub(Baza):
                 opis, pocz = bez_znacznikow(t[pocz:m.start()] + ">"), m.end()
                 if serial and not re.match(rf"odc-0*{odcinek}(?!\d)", m[1]):
                     continue
+                opis = re.split(r"\b(?:Odcinek \d+|Film|Special|OVA)\b", opis)[-1][-200:]        # bez menu strony: wydanie, autor, data
                 razy = re.search(r"(\d+)\s+pobra", opis)
+                obce = set(norm(i["tytul"]).split()) | {str(odcinek), str(i.get("rok"))}
+                trafne = 10 * len((self.wydanie & set(norm(opis).split())) - obce)
                 url = f"{self.URL}/anime/{slug}/napisy/{m[1]}/pobierz"
                 self.numery[url] = odcinek
-                wynik.append((min(int(razy[1]) if razy else 0, 5000) / 100 - 60 * bool(re.search(r"\bAI\b", opis)), url, False, f"{m[1]} (AnimeSub.info)"))
+                wynik.append((min(int(razy[1]) if razy else 0, 5000) / 100 + trafne - 60 * bool(re.search(r"\bAI\b", opis)), url, False, f"{m[1]} (AnimeSub.info)"))
         return wynik
 
     def pobierz(self, co, dokad):
@@ -1384,13 +1386,36 @@ def porownaj(wzor, wej, srt, pierwszy, ocena, tmp, jezyk):
     return p, "nothing" if ocena == "nothing" and wynik < PEWNE and lapse()[2] else "unsure", wynik
 
 
-def dopasuj(wideo, srt, tmp, jezyk):
+def rozstaw_plyty(wzor, srt, tmp, plyty):
+    """Napisy z kilku płyt: każda trafia tam, gdzie najlepiej pokrywa się z mową, zawsze po poprzedniej."""
+    lapsem(wzor, srt, tmp / f"{srt.stem}.mowa.srt")         # przy okazji zapisuje miejsca mowy
+    mowa = [x for p in sorted(pamiec_mowy(wzor).glob("*.spans"))[:1] for x in miernik.z_pliku_mowy(p)]
+    k = kwestie(srt)
+    if len(mowa) < 10:
+        return
+    mow("      napisy są na kilku płytach, ustawiam każdą osobno...")
+    wzorzec, nowe, koniec, tempa = miernik.Wzorzec(mowa), [], None, (1.0, 25 / 23.976, 23.976 / 25)
+    for od, do in zip(plyty, [*plyty[1:], float("inf")]):
+        czesc = [(a - od, z - od) for a, z in k if od <= a < do]
+        zakres = (-60.0, 90.0) if koniec is None else (koniec - czesc[0][0] - 1, koniec + 240)
+        d, tempo = miernik.ustaw(czesc, wzorzec, *zakres, tempa)
+        nowe += [(max(0.0, a * tempo + d), max(0.1, z * tempo + d)) for a, z in czesc]
+        koniec, tempa = nowe[-1][1], (tempo,)
+    po_kolei = iter(nowe)
+    srt.write_text(re.sub(r"(?m)^\d+:\d\d:\d\d,\d+ --> \d+:\d\d:\d\d,\d+$", lambda m: " --> ".join(map(formaty.czas, next(po_kolei))),
+                          srt.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+def dopasuj(wideo, srt, tmp, jezyk, plyty=()):
     """Dopasowuje napisy do dźwięku, a gdy główny silnik nie jest pewny, wybiera najlepszy z trzech wyników.
+    plyty: gdzie zaczynają się kolejne płyty, gdy napisy są sklejone z kilku.
     -> (plik|None, ocena: 'solid' | 'unsure' | 'nothing', pewność)"""
     wzor = dzwiek(wideo)
     WOLNY_DYSK.set()
     mow("      dopasowuję napisy do dźwięku...")
     try:
+        if plyty:
+            rozstaw_plyty(wzor, srt, tmp, plyty)
         plik, ocena, pewnosc, zgoda = lapsem(wzor, srt, tmp / f"{srt.stem}.la.srt")
     except Zawieszone:
         raise
@@ -1863,16 +1888,25 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                         m["znalezione"] = len(kandydaci)
                     mow(f"  {baza.nazwa}: znalezionych napisów: {len(kandydaci)}")
                 r.update(ile=len(kandydaci), stan="zle" if kandydaci else "brak")
-                for _, fid, hash_ok, wydanie in kandydaci[:MAKS_PROB]:
+                kolejka, dopasowania = [(*x[1:], None) for x in kandydaci[:MAKS_PROB]], 0
+                while kolejka and dopasowania < MAKS_WERSJI:
+                    fid, hash_ok, wydanie, wersja = kolejka.pop(0)
                     licznik += 1
-                    srt = t / f"{licznik}.srt"
-                    if wlasne:
+                    srt, plyty = t / f"{licznik}.srt", ()
+                    if wersja:          # inny plik z tej samej paczki
+                        nazwa, tresc, _ = wersja
+                        srt.write_text(tresc, encoding="utf-8")
+                        mow(f"  [{licznik}] inna wersja z tej samej paczki: {nazwa}")
+                    elif wlasne:
                         srt.write_text(na_srt(Path(wlasne).read_bytes(), obraz(p)[0]), encoding="utf-8")
                     else:
                         try:
                             with mierz("bazy", baza.nazwa) as m:
                                 zostalo = baza.pobierz(fid, srt)
                                 m["pobrane"] = 1
+                            wersje = getattr(baza, "wersje", None) or [None]
+                            kolejka[:0] = [(fid, hash_ok, wydanie, x) for x in wersje[1:4]]
+                            plyty = wersje[0][2] if wersje[0] else ()
                         except BladApi as e:        # jeden zły plik nie skreśla całej bazy
                             r["opis"] = krotki_blad(baza.nazwa, e)
                             mow(f"  ! {e}")
@@ -1881,8 +1915,9 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                     if not czasy(srt):
                         mow("      to nie są poprawne napisy, pomijam")
                         continue
-                    wynik, ocena, pewnosc = dopasuj(p, srt, t, jezyk)
-                    r["proby"] += 1
+                    wynik, ocena, pewnosc = dopasuj(p, srt, t, jezyk, plyty) if plyty else dopasuj(p, srt, t, jezyk)
+                    dopasowania += 1
+                    r["proby"] += not wersja
                     if r["stan"] != "niepewne":
                         r["stan"] = "niepewne" if ocena == "unsure" else "niepasuja"
                     if hash_ok and ocena != "nothing" and (ocena == "unsure" or rozjazd(srt, wynik) <= BEZ_ZMIAN_S):

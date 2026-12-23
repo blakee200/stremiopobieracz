@@ -3329,7 +3329,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <button id="bar" type="button" hidden title="Pokaż szczegóły"></button>
 <dialog id="dr" aria-labelledby="dn"><div><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="pst" id="dimg"></div><div class="gap" style="padding-left:6px"><h1 id="dn" style="font-size:21px"></h1><p class="dim s" id="dm"></p></div><button type="button" id="dx">Zamknij</button></div>
 <div class="row" id="own" hidden></div>
-<div class="row"><input id="f" style="flex:1 1 130px" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><select id="so" aria-label="Sortowanie"><option value="rate">Złoty środek</option><option value="q">Najlepsza jakość</option><option value="seeds">Najwięcej seedów</option><option value="size">Najmniejsze</option><option value="">Jak w dodatku</option></select><label class="ln s"><input type="checkbox" id="pl"> Tylko polskie</label><label class="ln s" id="otl" hidden><input type="checkbox" id="ot_"> <span id="otn"></span></label></div>
+<div class="row"><input id="f" style="flex:1 1 130px" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><select id="so" aria-label="Sortowanie"><option value="">Jak w Stremio</option><option value="rate">Złoty środek</option><option value="q">Najlepsza jakość</option><option value="seeds">Najwięcej seedów</option><option value="size">Najmniejsze</option></select><label class="ln s"><input type="checkbox" id="pl"> Tylko polskie</label><label class="ln s" id="otl" hidden><input type="checkbox" id="ot_"> <span id="otn"></span></label></div>
 <div class="fill"><p class="err s" id="de"></p><div id="streams"></div><div class="row"><span class="dim s gap" id="cnt" role="status" style="flex:1 1 200px"></span><button class="bare sm" type="button" id="csv">Eksportuj listę (CSV)</button><button class="bare sm dom" type="button" id="ds">Otwórz w Stremio</button></div></div>
 <div class="act" id="dgo" hidden></div></div></dialog>
 <dialog id="fix"></dialog>
@@ -3457,7 +3457,7 @@ function openDr(){const ser=cur.kind==='series',e=ser?curEp():null,c=cur,id=vid(
  $('dn').textContent=ser?e.episode+'. '+e.name:cur.name;$('dm').textContent=ser?`${cur.name}, ${e.season?'sezon '+e.season:'odcinki specjalne'}`:[cur.year,cur.runtime&&cur.runtime+' min'].filter(Boolean).join(', ');$('dimg').replaceChildren(...pic(cur).childNodes);
  const own=t=>{if(cur!==c||vid()!==id)return;$('own').hidden=!t;$('own').replaceChildren(el('span',{className:'own grow',textContent:t}),...fileBtns(c.kind,c.id,e))};
  own(ser?!c.ep&&here.has(epId)?'✓ '+had(e):'':f?.state==='have'?f.where==='jellyfin'?'✓ w Jellyfin':'✓ pobrane':onShelf('movie',cur.id)?'✓ pobrane':'');if(!ser&&$('own').hidden)owned('movie',[cur]).then(o=>{if(o.has(c.id))own('✓ w Jellyfin')});
- $('f').value='';$('ot_').checked=false;$('otl').hidden=true;list=[];openId=null;$('de').textContent='';$('streams').replaceChildren();st.one_dir=st[ser?'series_dir':'movie_dir'];target($('dgo'),'one_dir',goOne);where(cur.kind,cur.id).then(f=>{if(cur===c)$('dgo').set(f)}).catch(()=>{});
+ $('f').value='';$('ot_').checked=localStorage.zrodlaInne==='1';$('otl').hidden=true;list=[];openId=null;$('de').textContent='';$('streams').replaceChildren();st.one_dir=st[ser?'series_dir':'movie_dir'];target($('dgo'),'one_dir',goOne);where(cur.kind,cur.id).then(f=>{if(cur===c)$('dgo').set(f)}).catch(()=>{});
  const then=g=>()=>{const s=list.find(s=>s.id===openId),v=vid();$('dr').close();g(v,s)};
  if(ser&&!c.ep)$('dgo').append(el('button',{type:'button',textContent:'Tylko ten odcinek',onclick:then((v,s)=>{own_(v,s)})}),el('button',{type:'button',textContent:'Dopasuj resztę sezonu',onclick:then((v,s)=>follow(v,s))}));
  $('dgo').append(el('button',{type:'button',id:'dgb',className:'main',onclick:()=>$('dgo').go()}));if(!$('dr').open)$('dr').showModal();$('dx').focus();return load()}
@@ -3470,6 +3470,7 @@ async function load(){const n=++req,id=vid(),had_=cur.ep?osrc[id]?.l:cur.kind===
  if(!r){$('streams').replaceChildren();$('cnt').textContent='Szukam źródeł…';try{r=await api(`streams?kind=${cur.kind}&id=`+encodeURIComponent(id))}catch(e){if(n===req){$('cnt').textContent='';$('de').textContent=e.message}return}
   if(n!==req)return;if(cur.ep){osrc[id]={l:r.streams,t:Date.now()};otable()}else if(cur.kind==='series'){found[id]=r.streams;table()}}
  list=r.streams;openId=null;$('de').textContent=r.errors.length?'Nie odpowiedziały: '+r.errors.join('; '):'';draw()}
+// bez wybranego sortowania zostaje kolejnosc z dodatku, czyli taka sama jak w Stremio
 const shown=()=>{const o={rate:s=>rate(s,hours(),'mid'),q:s=>(QP[s.quality]||0)*1e6+sd(s),seeds:sd,size:s=>-(s.bytes||1e15)}[$('so').value],l=filtered();
  return o?l.map(s=>[o(s),s]).sort((a,b)=>(b[1].ok-a[1].ok)||b[0]-a[0]).map(x=>x[1]):l};
 const filtered=()=>{const w=$('f').value.toLowerCase().split(/\s+/).filter(Boolean);return list.filter(s=>(!s.other||$('ot_').checked)&&(!$('pl').checked||s.polish)&&w.every(x=>(s.quality+' '+s.addon+' '+s.audio+' '+s.subs+' '+s.text).toLowerCase().includes(x)))};
@@ -3698,7 +3699,7 @@ function draw(){const v=shown();if(!v.some(s=>s.id===openId&&s.ok))openId=v.find
  el('span',{textContent:'Dźwięk: '+(s.audio||'nie podano')}),el('span',{textContent:'Napisy: '+(s.subs||'nie podano')}),el('span',{className:'f',textContent:[name,s.note||s.addon].join(', ')}),el('span',{className:'f t',textContent:s.text}));b.dataset.id=s.id;return b});
  const show=()=>{const s=list.find(s=>s.id===openId);for(const b of rows)b.setAttribute('aria-pressed',b.dataset.id===String(openId));$('dgo').hidden=!s;$('dgo').say?.(s?[s]:[]);if(s)$('dgb').textContent='Pobierz'+(s.bytes?` (${sz(s.bytes)})`:'')};
  $('streams').replaceChildren(...rows);show()}
-$('f').oninput=$('pl').onchange=$('ot_').onchange=$('so').onchange=draw;
+$('f').oninput=$('pl').onchange=$('so').onchange=draw;$('ot_').onchange=()=>{localStorage.zrodlaInne=$('ot_').checked?'1':'';draw()};
 $('csv').onclick=()=>{const c=x=>{x=String(x??'').replace(/\n/g,' | ');if(/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
  const t='\ufeff'+[['Jakość','Rozmiar','Dźwięk','Napisy','Seedy','Dodatek','Typ','Opis','Plik'],...shown().map(s=>[s.quality,s.size,s.audio||'nie podano',s.subs||'nie podano',s.seeds,s.addon,s.kind,s.text,s.filename])].map(r=>r.map(c).join(';')).join('\r\n');
  const e=curEp(),a=el('a',{href:URL.createObjectURL(new Blob([t],{type:'text/csv'})),download:(cur.name+(cur.kind==='series'&&e?` S${e.season}E${e.episode}`:'')).replace(/[^\p{L}\d ._-]/gu,'')+' - streamy.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)};

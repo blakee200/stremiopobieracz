@@ -70,26 +70,41 @@ def autostart(wlacz):
                 pass
 
 
-def zrob_ikone(folder):
-    """Ikona na pulpicie, raz dla danego położenia aplikacji i Pythona: usuniętej nie przywraca. -> True, gdy powstała."""
-    cel = Path(sys.executable).with_name("pythonw.exe")
-    znak, opis = folder / "ikona.txt", f"{cel}\n{APKA}"
-    if not cel.exists() or znak.exists() and znak.read_text("utf-8") == opis:
-        return False
-    ico = folder / "ikona.ico"
-    ico.write_bytes(IKONA)
+def powershell(kod, **zmienne):
     # ścieżki przez zmienne środowiskowe, żeby znaki specjalne nie trafiły do polecenia
-    kod = ("$ErrorActionPreference='Stop';$p=[Environment]::GetFolderPath('Desktop');"
-           "$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $p 'Stremio Picker.lnk'));"
-           "$s.TargetPath=$env:SP_CEL;$s.Arguments='\"'+$env:SP_APKA+'\"';$s.WorkingDirectory=$env:SP_TU;"
-           "$s.IconLocation=$env:SP_ICO+',0';$s.Save()")
-    env = dict(os.environ, SP_CEL=str(cel), SP_APKA=str(APKA), SP_TU=str(TU), SP_ICO=str(ico))
-    p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", kod], env=env, timeout=60,
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+    p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", kod], env=dict(os.environ, **zmienne),
+                       timeout=60, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
     if p.returncode:
         raise OSError("Ikona na pulpicie nie powstała: " + p.stderr.strip()[:300])
+    return p.stdout.strip()
+
+
+# Do grudnia 2026 aplikacja nazywała się Stremio Picker. Ścieżki w poleceniach: $n = nowa ikona, $s = stara.
+PULPIT = ("$ErrorActionPreference='Stop';$p=[Environment]::GetFolderPath('Desktop');"
+          "$n=Join-Path $p 'Kinomat.lnk';$s=Join-Path $p 'Stremio Picker.lnk';")
+
+
+def zrob_ikone(folder):
+    """Ikona na pulpicie, raz dla danego położenia aplikacji i Pythona: usuniętej nie przywraca.
+    -> "nowa", "nazwa" (stara ikona dostała nową nazwę) albo "" (bez zmian)"""
+    cel = Path(sys.executable).with_name("pythonw.exe")
+    znak, stary = folder / "ikona.txt", f"{cel}\n{APKA}"
+    opis = stary + "\nKinomat"
+    bylo = znak.read_text("utf-8") if znak.exists() else ""
+    if not cel.exists() or bylo == opis:
+        return ""
+    if bylo == stary:       # to samo miejsce, zmienia się tylko nazwa
+        jest = powershell(PULPIT + "if(Test-Path -LiteralPath $s){Move-Item -LiteralPath $s -Destination $n -Force;'tak'}")
+        znak.write_text(opis, "utf-8")
+        return "nazwa" if jest == "tak" else ""
+    ico = folder / "ikona.ico"
+    ico.write_bytes(IKONA)
+    powershell(PULPIT + "$k=(New-Object -ComObject WScript.Shell).CreateShortcut($n);"
+               "$k.TargetPath=$env:SP_CEL;$k.Arguments='\"'+$env:SP_APKA+'\"';$k.WorkingDirectory=$env:SP_TU;"
+               "$k.IconLocation=$env:SP_ICO+',0';$k.Save();if(Test-Path -LiteralPath $s){Remove-Item -LiteralPath $s}",
+               SP_CEL=str(cel), SP_APKA=str(APKA), SP_TU=str(TU), SP_ICO=str(ico))
     znak.write_text(opis, "utf-8")
-    return True
+    return "nowa"
 
 
 IKONA = base64.b64decode(

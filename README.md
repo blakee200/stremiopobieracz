@@ -62,6 +62,8 @@ Aplikacja zaczyna od ostatniego odcinka, który już masz na dysku albo w Jellyf
 
 Daty premier pochodzą z katalogu Stremio (Cinemeta) i są sprawdzane co kilka godzin. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
 
+Na Windowsie dostaniesz też powiadomienie, nawet przy zamkniętej karcie. Przychodzi, gdy odcinek ma już źródła i można go pobrać, a jego kliknięcie otwiera ekran „Seriale”. Kilka odcinków naraz ma jedno wspólne powiadomienie. Wyłączysz je razem z pozostałymi w Ustawieniach, w „Aplikacja i aktualizacje”.
+
 ## Jellyfin
 
 W Ustawieniach, w „Jellyfin”, wpisz adres serwera i klucz API (w Jellyfin: Kokpit → Klucze API → plus). Klucz jest zapisywany w postaci zaszyfrowanej. Potem aplikacja:

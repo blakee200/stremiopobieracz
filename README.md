@@ -34,6 +34,20 @@ Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, apli
 
 Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, aplikacja nie wybiera sama, bo mogłaby pobrać zły odcinek.
 
+## Anime
+
+Na ekranie „Szukaj” wybierz „Anime” i wpisz tytuł po angielsku, po japońsku (`葬送のフリーレン`) albo w romaji (`Sousou no Frieren`). Wyniki pochodzą z bazy [AniList](https://anilist.co), bez konta i klucza. Wszystkie sezony serialu są pod jednym kafelkiem, a po wpisaniu tytułu konkretnego sezonu otwiera się od razu ten sezon.
+
+Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego mają jednak tylko dodatki, które znają numery Kitsu, np. Torrentio, a odcinki nie mają tytułów.
+
+Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
+
+**Twoje listy:** w Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList lub MyAnimeList. Anime, które oglądasz albo planujesz, dołączą do watchlisty. Profil musi być publiczny. AniList nie potrzebuje klucza, a MyAnimeList wymaga darmowego [Client ID](https://myanimelist.net/apiconfig). Aplikacja tylko odczytuje listy i niczego w nich nie zmienia.
+
+**Obejrzane odcinki:** w Ustawieniach, w „Obejrzane anime”, zaloguj się do AniList lub MyAnimeList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. Niczego nie zapisuje w Jellyfinie ani w Stremio.
+
+Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
+
 ## Watchlista z Letterboxd
 
 W Ustawieniach, w „Watchlista”, wklej link dodatku [Stremboxd](https://stremboxd.com/configure) z włączonym katalogiem „Watchlist”. Jeśli masz go już w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link może dawać dostęp do konta Letterboxd, więc jest zapisywany w postaci zaszyfrowanej i nie wysyłaj go nikomu.

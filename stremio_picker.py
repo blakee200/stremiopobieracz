@@ -6,6 +6,7 @@ Tylko biblioteka standardowa Pythona (3.9+). Dziala lokalnie na 127.0.0.1.
 import base64
 import ctypes
 import hashlib
+import html
 import http.client
 import json
 import os
@@ -27,11 +28,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import aktualizacja
+import anime
 import biblioteka
 import czcionka
 import jellyfin
 import napisy
 import obserwowane
+import postep
 import powiadomienia
 import skrot
 import tmdb
@@ -129,14 +132,17 @@ def keychain_set(name, data):
 KEYCHAIN = os.environ.get("PICKER_KEYCHAIN", "stremiopobieracz")
 ENCRYPT = os.name == "nt"
 SECRETS = {"addons": "", "napisy": "-napisy", "github": "-github", "watchlista": "-watchlista", "jellyfin": "-jellyfin",
-           "tmdb": "-tmdb"}
+           "tmdb": "-tmdb", "anime": "-anime",
+           "postep": "-postep"}
 CHAIN = {**SECRETS, "kolejka": "-kolejka"}   # nazwa w ustawieniach -> koncowka nazwy w Peku kluczy
 LOST = {"addons": "Nie udało się odszyfrować zapisanych dodatków. Dodaj je ponownie.",
         "napisy": "Nie udało się odszyfrować kluczy do baz napisów. Wpisz je ponownie.",
         "github": "Nie udało się odszyfrować tokenu GitHub. Wpisz go ponownie.",
         "watchlista": "Nie udało się odszyfrować linku do watchlisty. Wklej go ponownie.",
         "jellyfin": "Nie udało się odszyfrować klucza do Jellyfina. Połącz go ponownie.",
-        "tmdb": "Nie udało się odszyfrować klucza TMDB. Wklej go ponownie."}
+        "tmdb": "Nie udało się odszyfrować klucza TMDB. Wklej go ponownie.",
+        "anime": "Nie udało się odszyfrować danych list anime. Połącz je ponownie.",
+        "postep": "Nie udało się odszyfrować logowania do zapisu obejrzanych anime. Zaloguj się ponownie."}
 
 
 def read_config(path):
@@ -180,6 +186,8 @@ def load_config():
     cfg.setdefault("github", {})        # token do aktualizacji z prywatnego repo
     cfg.setdefault("jellyfin", {})      # adres serwera i klucz API
     cfg.setdefault("tmdb", {})          # klucz do polskich opisow
+    cfg.setdefault("anime", {})         # nazwy na AniList i MyAnimeList oraz Client ID
+    cfg.setdefault("postep", {})        # logowania do AniList, MyAnimeList i Stremio
     cfg.setdefault("watchlista", {})    # link do dodatku z watchlista Letterboxd
     cfg.setdefault("auto_update", True)
     cfg.setdefault("autostart", True)   # tylko Windows
@@ -219,6 +227,7 @@ def save_config(cfg):
 
 # ---------- biblioteka ----------
 biblioteka.otworz(CONFIG.with_name("biblioteka.json"))
+anime.otworz(CONFIG.with_name("anime.json"))
 biblioteka.klucz_tmdb = lambda: load_config()["tmdb"].get("klucz", "")
 
 
@@ -247,7 +256,7 @@ def library_item(key):
 
 def library_fix(body):
     vid = str(body.get("id") or "")
-    if vid and not re.fullmatch(r"tt\d+", vid):
+    if vid and not biblioteka.NUMER.fullmatch(vid):
         raise AppError("Nieprawidłowy identyfikator.")
     key = biblioteka.popraw(str(body.get("key")), vid)
     if not key:
@@ -479,7 +488,26 @@ def search(kind, text):
              "poster": m.get("poster", "")} for m in (data.get("metas") or []) if m.get("id")]
 
 
+def search_anime(text):
+    """Tytul po angielsku, japonsku albo w romaji. Kazdy wynik sam mowi, czy to film, czy serial."""
+    try:
+        return anime.szukaj(text, biblioteka.z_cinemeta)
+    except anime.BladAnime as e:
+        raise AppError(str(e))
+
+
+def anime_episodes(sid):
+    try:
+        d = anime.opis(sid)
+    except anime.BladAnime as e:
+        raise AppError(str(e))
+    return [{"id": f"{sid}:{ep}", "season": s, "episode": ep, "runtime": minutes(d["runtime"]), "released": day, "at": day, "name": name}
+            for s, ep, name, day in (d or {}).get("episodes", [])]
+
+
 def episodes(sid):
+    if anime.KITSU.fullmatch(sid):
+        return anime_episodes(sid)
     meta = get_json(f"{CINEMETA}/meta/series/{q(sid)}.json").get("meta") or {}
     m = re.search(r"\d+", str(meta.get("runtime") or ""))
     runtime = int(m.group(0)) if m else 0
@@ -572,18 +600,68 @@ def on_disk(folder, info):
     return path.parent.is_dir() and any(path.with_name(path.name + ext).exists() for ext in VIDEO_EXT)
 
 
+ANIME_LOCK = threading.Lock()
+ANIME = {"films": [], "time": 0.0, "error": ""}
+
+
+def anime_list(cfg, refresh):
+    """Listy z AniList i MyAnimeList. Gdy baza milczy, zostaje poprzednia."""
+    if not cfg["anime"]:
+        return [], ""
+    with ANIME_LOCK:
+        if refresh or time.time() - ANIME["time"] > WATCH_FRESH:
+            try:
+                ANIME.update(films=anime.listy(cfg["anime"], biblioteka.z_cinemeta), error="")
+            except Exception as e:
+                ANIME["error"] = explain(e)
+            ANIME["time"] = time.time()
+        return ANIME["films"], ANIME["error"]
+
+
+def save_anime(body):
+    """Puste nazwy = odlacz. Zapisujemy dopiero, gdy listy daly sie wczytac."""
+    old = load_config()["anime"]
+    new = {k: str(body.get(k) or "").strip() for k in ("anilist", "mal", "klucz")}
+    if new["mal"] and not new["klucz"]:
+        new["klucz"] = old.get("klucz", "")
+        if not new["klucz"]:
+            raise AppError("Wklej też Client ID z MyAnimeList.")
+    if re.search(r"[^\x21-\x7e]", new["klucz"]):
+        raise AppError("Client ID z MyAnimeList nie może mieć spacji ani polskich znaków.")
+    new = {k: v for k, v in new.items() if v and (k != "klucz" or new["mal"])}
+    try:
+        films = anime.listy(new, biblioteka.z_cinemeta) if new else []
+    except anime.BladAnime as e:
+        raise AppError(str(e))
+    with LOCK:
+        cfg = load_config()
+        cfg["anime"] = new
+        save_config(cfg)
+    with ANIME_LOCK:
+        ANIME.update(films=films, time=time.time(), error="")
+    return {"count": len(films)}
+
+
 def watchlist(refresh=False):
     cfg = load_config()
     link, folder = cfg["watchlista"], cfg["movie_dir"]
-    if not link.get("url"):
-        return {"linked": False, "films": [], "error": ""}
+    linked = bool(link.get("url"))
+    if not linked and not cfg["anime"]:
+        return {"linked": False, "letterboxd": False, "films": [], "error": ""}
+    films, error = [], ""
     with WATCH_LOCK:
-        if refresh or time.time() - WATCH["time"] > WATCH_FRESH:
+        if linked and (refresh or time.time() - WATCH["time"] > WATCH_FRESH):
             try:
                 WATCH.update(films=fetch_watchlist(link), time=time.time(), error="")
             except Exception as e:      # zostaje poprzednia lista
                 WATCH["error"] = explain(e)
-        films, error = WATCH["films"], WATCH["error"]
+        if linked:
+            films, error = WATCH["films"], WATCH["error"]
+    more, anime_error = anime_list(cfg, refresh)
+    ids = {f["id"]: f for f in more}
+    films = [{**f, "anime": True} if f["id"] in ids else f for f in films]
+    films += [f for f in more if f["id"] not in {x["id"] for x in films}]
+    error = " ".join(x for x in (error, anime_error) if x)
     owned = in_library([{"key": f["id"], "kind": "movie", "id": f["id"], "title": f["name"], "year": f["year"]}
                         for f in films if f["kind"] == "movie"], cfg)["have"]
     busy_ids = {j["info"].get("id") for j in list(JOBS.values()) if j["status"] in ACTIVE}
@@ -594,7 +672,174 @@ def watchlist(refresh=False):
             disk = on_disk(folder, {"kind": "movie", "id": f["id"], "title": f["name"], "year": f["year"]})
             where = "jellyfin" if f["id"] in owned else "disk" if disk else ""
         out.append({**f, "state": "busy" if f["id"] in busy_ids else "have" if where else "", "where": where})
-    return {"linked": True, "films": out, "error": error}
+    return {"linked": True, "letterboxd": linked, "films": out, "error": error}
+
+
+# ---------- obejrzane anime (postep.py) ----------
+postep.otworz(CONFIG.with_name("postep.json"))
+SYNC_EVERY = int(os.environ.get("PICKER_POSTEP_CO", "900"))
+SYNC_LOCK = threading.Lock()
+SYNC = {"busy": False, "last": 0.0, "error": "", "wrote": []}      # wrote = ostatnio zapisane, najnowsze pierwsze
+MAL_TRY = {}        # rozpoczete logowanie do MyAnimeList
+
+
+def sync_account(changes, remove=()):
+    with LOCK:
+        cfg = load_config()
+        cfg["postep"] = {k: v for k, v in {**cfg["postep"], **changes}.items() if k not in remove}
+        save_config(cfg)
+        return cfg["postep"]
+
+
+def jellyfin_user(data):
+    """Konto wybrane w bibliotece albo jedyne na serwerze. Przy kilku nie zgadujemy."""
+    ids = [u["id"] for u in jellyfin.konta(data)]
+    if data.get("konto") in ids:
+        return data["konto"]
+    if len(ids) != 1:
+        raise jellyfin.BladJellyfin("W Jellyfin jest kilka kont. Wybierz swoje na ekranie Biblioteka.")
+    return ids[0]
+
+
+def sync_plan():
+    """-> (co zapisac: [(serwis, pozycja)], bledy). Klopot z jednym zrodlem nie zatrzymuje drugiego."""
+    cfg = load_config()
+    acc, seen, errors, todo = cfg["postep"], [], [], []
+    if cfg["jellyfin"].get("url"):
+        try:
+            seen += jellyfin.widziane(cfg["jellyfin"], jellyfin_user(cfg["jellyfin"]))
+        except jellyfin.BladJellyfin as e:
+            errors.append(str(e))
+    if acc.get("stremio_klucz"):
+        try:
+            seen += postep.ze_stremio(acc["stremio_klucz"], episodes)
+        except anime.BladAnime as e:
+            errors.append(str(e))
+    marks = postep.na_postep(seen, episodes) if seen else {}
+    if acc.get("anilist_token"):
+        try:
+            todo += [("anilist", x) for x in postep.plan("anilist", acc["anilist_nazwa"], marks, postep.stan_anilist(acc["anilist_token"]))]
+        except anime.BladAnime as e:
+            errors.append(str(e))
+    if acc.get("mal_token"):
+        try:
+            if time.time() > acc["mal_do"]:
+                acc = sync_account(postep.token_mal(acc["mal_client"], grant_type="refresh_token", refresh_token=acc["mal_odnow"]))
+            todo += [("mal", x) for x in postep.plan("mal", acc["mal_nazwa"], marks, postep.stan_mal(acc["mal_token"]))]
+        except anime.BladAnime as e:
+            errors.append(str(e))
+    return todo, errors
+
+
+def sync_ready(cfg):
+    acc = cfg["postep"]
+    return bool((acc.get("anilist_token") or acc.get("mal_token")) and (cfg["jellyfin"].get("url") or acc.get("stremio_klucz")))
+
+
+def sync_run():
+    """Zapisuje nowe odcinki. Dziala tylko po wlaczeniu przez uzytkownika."""
+    if not SYNC_LOCK.acquire(blocking=False):
+        return
+    SYNC["busy"] = True
+    try:
+        todo, errors = sync_plan()
+        for service, x in todo:
+            acc = load_config()["postep"]
+            if not acc.get("wlaczone") or not acc.get(service + "_token"):
+                break
+            try:
+                write = postep.zapisz_anilist if service == "anilist" else postep.zapisz_mal
+                write(acc[service + "_token"], postep.WPISY[x["id"]][1], x["to"], x["status"])
+                postep.zapamietaj(x["key"], x["to"])
+            except anime.BladAnime as e:
+                errors.append(str(e))
+                break
+            SYNC["wrote"] = [{"service": service, **x}, *SYNC["wrote"]][:30]
+            time.sleep(postep.PRZERWA)
+        SYNC["error"] = " ".join(dict.fromkeys(errors))
+    except Exception as e:
+        SYNC["error"] = explain(e)
+    finally:
+        SYNC.update(busy=False, last=time.time())
+        SYNC_LOCK.release()
+
+
+def watch_progress():
+    while not UPDATE["restart"]:
+        try:
+            cfg = load_config()
+            if cfg["postep"].get("wlaczone") and sync_ready(cfg) and not 0 <= time.time() - SYNC["last"] < SYNC_EVERY:
+                sync_run()
+        except Exception as e:
+            print("Obejrzane anime:", explain(e))
+        time.sleep(min(30, SYNC_EVERY))
+
+
+def sync_state():
+    cfg = load_config()
+    acc = cfg["postep"]
+    return {"anilist": acc.get("anilist_nazwa", ""), "mal": acc.get("mal_nazwa", ""), "stremio": acc.get("stremio_nazwa", ""),
+            "jellyfin": bool(cfg["jellyfin"].get("url")), "client": acc.get("mal_client") or cfg["anime"].get("klucz", ""),
+            "on": bool(acc.get("wlaczone")), "ready": sync_ready(cfg), "back": f"http://127.0.0.1:{PORT}/mal",
+            "busy": SYNC["busy"], "last": SYNC["last"], "error": SYNC["error"],
+            "wrote": [{k: x[k] for k in ("service", "title", "from", "to")} for x in SYNC["wrote"]]}
+
+
+def sync_action(body):
+    do = str(body.get("do") or "")
+    try:
+        if do == "anilist":
+            token = re.sub(r"\s+", "", str(body.get("token") or ""))
+            if not re.fullmatch(r"[\w-]+\.[\w-]+\.[\w-]+", token, re.ASCII):
+                raise AppError("To nie wygląda na kod z AniList. Skopiuj cały długi tekst ze strony po zalogowaniu.")
+            sync_account({"anilist_token": token, "anilist_nazwa": postep.konto_anilist(token)["name"]})
+        elif do == "mal":
+            client = str(body.get("client") or "").strip()
+            if not re.fullmatch(r"[0-9a-zA-Z]{16,64}", client):
+                raise AppError("Wklej Client ID z MyAnimeList.")
+            url, proba = postep.adres_mal(client, f"http://127.0.0.1:{PORT}/mal")
+            MAL_TRY.clear()
+            MAL_TRY.update(proba)
+            return {"url": url}
+        elif do == "stremio":
+            email, password = str(body.get("email") or "").strip(), str(body.get("password") or "")
+            if not email or not password:
+                raise AppError("Wpisz e-mail i hasło do Stremio.")
+            sync_account({"stremio_klucz": postep.zaloguj_stremio(email, password), "stremio_nazwa": email})
+        elif do == "out" and body.get("service") in ("anilist", "mal", "stremio"):
+            s = body["service"]
+            sync_account({}, [k for k in load_config()["postep"] if k.startswith(s + "_") and k != "mal_client"])
+        elif do == "preview":
+            todo, errors = sync_plan()
+            return {"items": [{"service": s, **{k: x[k] for k in ("title", "from", "to")}} for s, x in todo], "error": " ".join(errors)}
+        elif do in ("on", "off"):
+            if do == "on" and not sync_ready(load_config()):
+                raise AppError("Najpierw zaloguj się do AniList albo MyAnimeList i podłącz Jellyfin albo Stremio.")
+            sync_account({"wlaczone": do == "on"})
+            if do == "on":
+                threading.Thread(target=sync_run, daemon=True).start()
+        else:
+            raise AppError("Nieznana operacja")
+    except (anime.BladAnime, jellyfin.BladJellyfin) as e:
+        raise AppError(str(e))
+    return sync_state()
+
+
+def mal_back(a):
+    """MyAnimeList odsyla tu przegladarke po zalogowaniu. Losowy state pilnuje, ze to logowanie zaczete w tej aplikacji."""
+    proba = dict(MAL_TRY)
+    if not proba or time.time() - proba["czas"] > 900 or not secrets.compare_digest(a.get("state", "").encode(), proba["state"].encode()):
+        return "To logowanie wygasło. Wróć do aplikacji i zacznij jeszcze raz."
+    MAL_TRY.clear()
+    if not a.get("code"):
+        return "Nie zalogowano do MyAnimeList. Możesz zamknąć tę kartę."
+    try:
+        d = postep.token_mal(proba["client"], grant_type="authorization_code", code=a["code"], code_verifier=proba["kod"],
+                             redirect_uri=proba["powrot"])
+        sync_account({**d, "mal_nazwa": str(postep.mal("/users/@me", d["mal_token"]).get("name") or "?")})
+    except (anime.BladAnime, AppError) as e:
+        return str(e)
+    return "MyAnimeList połączony. Możesz zamknąć tę kartę i wrócić do aplikacji."
 
 
 # ---------- obserwowane seriale (obserwowane.py) ----------
@@ -626,7 +871,7 @@ def followed(refresh=False):
 def follow(body):
     """on = obserwuj, skip = pomin te odcinki, inaczej przestan obserwowac"""
     vid = str(body.get("id") or "")
-    if not re.fullmatch(r"tt\d+", vid):
+    if not biblioteka.NUMER.fullmatch(vid):
         raise AppError("Nieprawidłowy identyfikator.")
     if body.get("skip"):
         obserwowane.zalatw(vid, [(int(s), int(e)) for s, e in body["skip"]])
@@ -1820,7 +2065,7 @@ def pick_folder(initial):
 
 # ---------- HTTP ----------
 PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
-           ("GET", "/api/obserwowane")}     # o to strona pyta sama
+           ("GET", "/api/obserwowane"), ("GET", "/api/postep")}     # o to strona pyta sama
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1849,6 +2094,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, skrot.IKONA, "image/x-icon")
         if self.command == "GET" and u.path in czcionka.PLIKI:
             return self.send(200, czcionka.PLIKI[u.path], "font/woff2")
+        if self.command == "GET" and u.path == "/mal":
+            return self.send(200, f'<!doctype html><html lang="pl"><meta charset="utf-8"><title>MyAnimeList</title>'
+                             f'<body style="background:#0f0e15;color:#f4f2fa;font:18px system-ui;padding:40px">{html.escape(mal_back(a))}', "text/html")
         if self.headers.get("X-Picker") != "1":
             return self.send(403, {"error": "Brak nagłówka aplikacji"})
         if (self.command, u.path) not in PASSIVE:
@@ -1874,18 +2122,25 @@ class Handler(BaseHTTPRequestHandler):
                     "sub_mode": cfg["sub_mode"], "sub_src": cfg["sub_src"], "tv_dir": cfg["tv_dir"], "tv_auto": cfg["tv_auto"],
                     "parallel": cfg["parallel"], "info": info, "notify": cfg["notify"] if powiadomienia.DOSTEPNE else None, "background": skrot.W_TLE,
                     "sub_have": [k for k in SUB_FIELDS if cfg["napisy"].get(k)], "sub_ready": subs_ready(cfg),
-                    "jellyfin": cfg["jellyfin"].get("url", ""), "tmdb": bool(cfg["tmdb"].get("klucz"))}
+                    "jellyfin": cfg["jellyfin"].get("url", ""), "tmdb": bool(cfg["tmdb"].get("klucz")),
+                    "anime": {**{k: cfg["anime"].get(k, "") for k in ("anilist", "mal")}, "key": bool(cfg["anime"].get("klucz"))}}
         if key == ("POST", "/api/quit"):
             quit_app()
             return {}
         if key == ("GET", "/api/search"):
-            return search(kind, a["q"])
+            return search_anime(a["q"]) if a.get("kind") == "anime" else search(kind, a["q"])
         if key == ("GET", "/api/episodes"):
             return episodes(a["id"])
         if key == ("GET", "/api/streams"):
             return find_streams(kind, a["id"])
         if key == ("GET", "/api/watchlist"):
             return watchlist(a.get("refresh") == "1")
+        if key == ("GET", "/api/postep"):
+            return sync_state()
+        if key == ("POST", "/api/postep"):
+            return sync_action(body)
+        if key == ("POST", "/api/anime"):
+            return save_anime(body)
         if key == ("POST", "/api/watchlist"):
             save_watchlist(str(body.get("url") or ""))
             return {}
@@ -2067,7 +2322,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <div class="gap"></div><div id="sp"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
 <button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
 <main>
-<section class="view" id="vs" aria-label="Szukaj"><form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option></select>
+<section class="view" id="vs" aria-label="Szukaj"><form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option><option value="anime">Anime</option></select>
 <input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł filmu lub serialu" required autofocus><button class="main">Szukaj</button></form>
 <p class="dim" id="rs" role="status">Wpisz tytuł, żeby znaleźć film albo serial.</p><div class="grid fill" id="results"></div></section>
 
@@ -2084,7 +2339,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <div class="act" id="go"></div></div></section>
 
 <section class="view" id="lbx" hidden aria-label="Watchlista"><div class="row" id="wtb"><h1>Watchlista</h1><span class="chips" id="wtabs"></span><span class="gap"></span><button type="button" id="wr">Odśwież</button></div>
-<p id="wm2" class="dim s" role="status"></p><p id="wno" hidden><button class="main" type="button" id="wgoto">Połącz watchlistę Letterboxd</button></p>
+<p id="wm2" class="dim s" role="status">Wczytuję listę…</p><p id="wno" hidden><button class="main" type="button" id="wgoto">Połącz watchlistę</button></p>
 <div class="fill" id="ww"><table><thead><tr><th style="width:32%">Film</th><th>Jakość</th><th class="m2">Rozmiar</th><th class="m2">Seedy</th><th class="hide">Dźwięk</th><th class="m2">Źródło</th><th></th></tr></thead><tbody id="wt"></tbody></table><p style="padding-top:12px"><button type="button" id="more" hidden></button></p></div>
 <div class="act" id="wgo" hidden></div></section>
 
@@ -2106,7 +2361,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <div class="cols fill"><div><h2>Trwa</h2><div id="jobs"></div></div><div><h2>Zakończone</h2><div id="jobsf"></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
-<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
+<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane anime<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
 <div class="pan"><div class="stack" id="p_dodatki"><h2>Dodatki</h2><div class="stack" id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
@@ -2116,10 +2371,20 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill,#lg{flex:non
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" id="tb">Wybierz dysk</button></div>
 <label class="ln"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><div><button class="main">Zapisz</button></div><p class="dim s">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></form>
 <div class="stack" id="p_watchlista"><h2>Watchlista</h2><form class="row" id="wf"><input class="grow" id="wu" type="password" autocomplete="off" aria-label="Link do watchlisty" placeholder="Link ze Stremboxd: https://…/manifest.json" required><button class="main">Połącz</button><button type="button" id="wx" hidden>Odłącz</button></form>
-<p class="dim s">Pokazuje filmy z Twojej watchlisty Letterboxd. Na <a href="https://stremboxd.com/configure" target="_blank" rel="noreferrer">stremboxd.com</a> podaj swoją nazwę użytkownika i włącz „Watchlist”. Jeśli masz już ten dodatek w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link jest zapisywany w postaci zaszyfrowanej.</p></div>
+<p class="dim s">Pokazuje filmy z Twojej watchlisty Letterboxd. Na <a href="https://stremboxd.com/configure" target="_blank" rel="noreferrer">stremboxd.com</a> podaj swoją nazwę użytkownika i włącz „Watchlist”. Jeśli masz już ten dodatek w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link jest zapisywany w postaci zaszyfrowanej.</p>
+<form class="stack" id="alf" style="margin-top:16px"><h2>Listy anime</h2><p class="dim s">Dodaje do watchlisty anime, które oglądasz albo planujesz obejrzeć. Aplikacja tylko odczytuje listy, a profil musi być publiczny.</p>
+<label class="fld">Nazwa użytkownika AniList<input id="aal" autocomplete="off"></label><label class="fld">Nazwa użytkownika MyAnimeList<input id="aml" autocomplete="off"></label>
+<label class="fld">Client ID z MyAnimeList<input id="acl" type="password" autocomplete="off"></label><div class="row"><button class="main">Zapisz</button></div>
+<p class="dim s">AniList nie potrzebuje klucza. MyAnimeList wymaga darmowego Client ID: na <a href="https://myanimelist.net/apiconfig" target="_blank" rel="noreferrer">myanimelist.net/apiconfig</a> wybierz „Create ID”, a potem skopiuj „Client ID”. Jest zapisywany w postaci zaszyfrowanej. Puste nazwy odłączają listy.</p></form></div>
 <form class="stack" id="jf"><h2>Jellyfin</h2><p class="dim s">Pokazuje, co masz już w bibliotece, zapisuje pliki od razu w jej folderach i odświeża ją po każdym pobraniu.</p>
 <label class="fld">Adres serwera<input id="ju" placeholder="http://127.0.0.1:8096" required></label><label class="fld">Klucz API<input id="jk" type="password" autocomplete="off"></label><div class="row"><button class="main">Połącz</button><button type="button" id="jx" hidden>Odłącz</button></div>
 <p class="dim s">Klucz utworzysz w Jellyfin: Kokpit → <a id="jl" target="_blank" rel="noreferrer">Klucze API</a> → plus. Jest zapisywany w postaci zaszyfrowanej. Adres bez zmian działa, gdy Jellyfin jest na tym komputerze.</p></form>
+<div class="stack" id="sy"><h2>Obejrzane anime</h2><p class="dim s">Odcinki, które obejrzysz w Jellyfinie albo Stremio, same zapiszą się na AniList i MyAnimeList. Aplikacja sprawdza to co kwadrans i nigdy nie cofa postępu.</p>
+<h2>1. Gdzie zapisywać</h2><form class="stack" id="syaf"><label class="fld">Client ID z AniList<input id="syac" inputmode="numeric" autocomplete="off"></label><p class="dim s">Na <a href="https://anilist.co/settings/developer" target="_blank" rel="noreferrer">anilist.co/settings/developer</a> kliknij „Create New Client”, wpisz dowolną nazwę, a w „Redirect URL”: <b>https://anilist.co/api/v2/oauth/pin</b>. Skopiuj tu „ID”, kliknij „Otwórz logowanie” i wklej kod, który pokaże AniList.</p>
+<div class="row"><button type="button" id="syao">Otwórz logowanie</button><input class="grow" id="syat" type="password" autocomplete="off" aria-label="Kod z AniList" placeholder="Kod z AniList"><button class="main">Połącz AniList</button></div></form><div class="row" id="syau" hidden></div>
+<form class="stack" id="symf"><label class="fld">Client ID z MyAnimeList<input id="symc" autocomplete="off"></label><p class="dim s">Na <a href="https://myanimelist.net/apiconfig" target="_blank" rel="noreferrer">myanimelist.net/apiconfig</a> kliknij „Create ID”, w „App Type” wybierz „other”, a w „App Redirect URL” wpisz: <b id="syb"></b>.</p><div><button class="main">Zaloguj do MyAnimeList</button></div></form><div class="row" id="symu" hidden></div>
+<h2>2. Skąd brać obejrzane</h2><p class="s" id="syj"></p><form class="row" id="sysf"><input class="grow" id="syse" type="email" autocomplete="off" aria-label="E-mail do Stremio" placeholder="E-mail do Stremio"><input class="grow" id="sysp" type="password" autocomplete="off" aria-label="Hasło do Stremio" placeholder="Hasło do Stremio"><button class="main">Połącz Stremio</button></form><div class="row" id="sysu" hidden></div><p class="dim s">Hasło służy tylko do zalogowania i nie jest zapisywane. Logowania są przechowywane w postaci zaszyfrowanej.</p>
+<h2>3. Zapisywanie</h2><p class="s" id="sym" role="status"></p><div class="row"><button type="button" id="syp">Pokaż, co zostanie zapisane</button><button class="main" type="button" id="syon" hidden>Włącz zapisywanie</button><button type="button" id="syoff" hidden>Wyłącz zapisywanie</button></div><div class="s" id="syl"></div></div>
 <form class="stack" id="of"><h2>Polskie opisy</h2><p class="dim s">Pokazuje w bibliotece opisy filmów i seriali po polsku. Gdy polskiego opisu nie ma, zostaje angielski.</p>
 <label class="fld">Klucz TMDB<input id="ok" type="password" autocomplete="off" required></label><div class="row"><button class="main">Zapisz</button><button type="button" id="ox" hidden>Usuń klucz</button></div>
 <p class="dim s">Klucz jest darmowy. Załóż konto na <a href="https://www.themoviedb.org/signup" target="_blank" rel="noreferrer">themoviedb.org</a>, otwórz <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">Ustawienia → API</a>, poproś o klucz do użytku osobistego i wklej go tutaj. Jest zapisywany w postaci zaszyfrowanej.</p>
@@ -2150,7 +2415,7 @@ $('msg').onclick=()=>msg();
 const guard=f=>async(...a)=>{try{await f(...a)}catch(e){msg(e.message,1)}};
 async function state(){st=await api('state');if(st.warn)msg(st.warn,1);else if(st.info)msg(st.info);for(const i of['bg','asl','quit'])$(i).hidden=!st.background;$('nol').hidden=st.notify===null;$('no').checked=!!st.notify;$('ac').textContent=st.addons.join(', ')||'brak';$('wp').value=st.parallel;prefs();
  $('nst').textContent=st.sub_ready?'język: '+st.sub_lang+', źródła: '+st.sub_src.length:'nieustawione';$('nl').value=st.sub_lang;sources();$('tst').textContent=st.tv_dir?st.tv_dir+(st.tv_auto?', automatycznie':''):'nieustawiony';$('td').value=st.tv_dir;$('ta').checked=st.tv_auto;$('jst').textContent=st.jellyfin?'połączony':'niepołączony';$('ju').value=st.jellyfin||'http://127.0.0.1:8096';$('jk').placeholder='Klucz API'+(st.jellyfin?': zapisany':'');$('jx').hidden=!st.jellyfin;jlink();
- $('ost').textContent=st.tmdb?'włączone':'nieustawione';$('ok').placeholder='Klucz API albo token odczytu'+(st.tmdb?': zapisany':'');$('ox').hidden=!st.tmdb;
+ $('aal').value=st.anime.anilist;$('aml').value=st.anime.mal;$('acl').placeholder=st.anime.key?'Zapisany. Wklej nowy, aby go zmienić.':'';$('ost').textContent=st.tmdb?'włączone':'nieustawione';$('ok').placeholder='Klucz API albo token odczytu'+(st.tmdb?': zapisany':'');$('ox').hidden=!st.tmdb;
  $('addons').replaceChildren(...st.addons.map((n,i)=>el('div',{className:'row'},el('span',{className:'grow',textContent:n}),
  el('button',{textContent:'Usuń',onclick:guard(async()=>{await api('addon/remove',{index:i});await state()})}))))}
 const SRC=[['animesub','AnimeSub.info','anime, polskie'],['napiprojekt','NapiProjekt','filmy i seriale, polskie'],
@@ -2183,6 +2448,24 @@ async function jset(b,t){const r=await api('jellyfin',b);$('jk').value='';await 
 $('jf').onsubmit=guard(async e=>{e.preventDefault();msg('Łączę z Jellyfinem…');await jset({url:$('ju').value,key:$('jk').value},'Jellyfin połączony.')});
 $('jx').onclick=guard(()=>jset({url:''},'Jellyfin odłączony.'));
 async function tmdbSet(key,t){await api('tmdb',{key});$('ok').value='';await state();msg(t)}
+// ---------- obejrzane anime ----------
+let sy={},syT=0;const SYN={anilist:'AniList',mal:'MyAnimeList',stremio:'Stremio'};
+const syRow=x=>el('div',{textContent:`${x.title}: ${x.from?'z odcinka '+x.from+' na '+x.to:'do odcinka '+x.to} (${SYN[x.service]})`});
+function syShow(r){sy=r;$('syst').textContent=r.on?r.error?'coś nie działa':'włączone':'wyłączone';$('syb').textContent=r.back;if(!$('symc').value)$('symc').value=r.client;
+ for(const[s,f,u]of[['anilist','syaf','syau'],['mal','symf','symu'],['stremio','sysf','sysu']]){$(f).hidden=!!r[s];$(u).hidden=!r[s];$(u).replaceChildren(el('span',{className:'grow',textContent:`✓ ${SYN[s]}: ${r[s]}`}),el('button',{type:'button',textContent:'Wyloguj',onclick:guard(async()=>syShow(await api('postep',{do:'out',service:s})))}))}
+ $('syj').textContent=r.jellyfin?'✓ Jellyfin jest podłączony.':'Jellyfin podłączysz w Ustawieniach, w „Jellyfin”.';$('syp').disabled=!r.ready||r.busy;$('syp').hidden=r.on;$('syon').hidden=r.on||!syShow.seen;$('syoff').hidden=!r.on;
+ $('sym').className=r.error?'err s':'s';$('sym').textContent=r.error||(r.on?r.busy?'Sprawdzam i zapisuję…':r.last?'Ostatnio sprawdzono o '+new Date(r.last*1000).toLocaleTimeString('pl',{hour:'2-digit',minute:'2-digit'})+'.':'Włączone.':r.ready?'Najpierw zobacz, co zostanie zapisane, a potem włącz.':'Połącz co najmniej jedno miejsce z każdego kroku.');
+ if(r.on)$('syl').replaceChildren(...(r.wrote.length?[el('b',{textContent:'Ostatnio zapisane'}),...r.wrote.map(syRow)]:[]));
+ clearTimeout(syT);if(location.hash==='#ustawienia/obejrzane')syT=setTimeout(()=>syLoad().catch(()=>{}),r.busy?2000:10000)}
+async function syLoad(){syShow(await api('postep'))}
+$('syao').onclick=()=>{const c=$('syac').value.trim();if(!/^\d+$/.test(c))return msg('Wpisz Client ID z AniList, czyli samą liczbę.',1);open('https://anilist.co/api/v2/oauth/authorize?client_id='+c+'&response_type=token','_blank','noopener')};
+$('syaf').onsubmit=guard(async e=>{e.preventDefault();syShow(await api('postep',{do:'anilist',token:$('syat').value}));$('syat').value='';msg('AniList połączony.')});
+$('symf').onsubmit=guard(async e=>{e.preventDefault();const w=open('about:blank');try{const r=await api('postep',{do:'mal',client:$('symc').value});if(w)w.location=r.url;else location.href=r.url}catch(x){w?.close();throw x}});
+$('sysf').onsubmit=guard(async e=>{e.preventDefault();msg('Loguję do Stremio…');syShow(await api('postep',{do:'stremio',email:$('syse').value,password:$('sysp').value}));$('sysp').value='';msg('Stremio połączone.')});
+$('syp').onclick=guard(async()=>{$('syp').disabled=true;$('syl').textContent='Sprawdzam, co masz obejrzane…';let r;try{r=await api('postep',{do:'preview'})}catch(e){$('syl').textContent='';throw e}finally{$('syp').disabled=false}
+ $('syl').replaceChildren(...(r.error?[el('p',{className:'err',textContent:r.error})]:[]),el('b',{textContent:r.items.length?'Po włączeniu zapiszę:':'Wszystko jest już zapisane. Po włączeniu dopiszę kolejne odcinki.'}),...r.items.map(syRow));syShow.seen=true;$('syon').hidden=false});
+$('syon').onclick=guard(async()=>{syShow(await api('postep',{do:'on'}));msg('Zapisywanie włączone.')});
+$('syoff').onclick=guard(async()=>{syShow.seen=false;$('syl').replaceChildren();syShow(await api('postep',{do:'off'}));msg('Zapisywanie wyłączone.')});guard(syLoad)();
 $('of').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam klucz…');await tmdbSet($('ok').value,'Klucz zapisany. Polskie opisy pobierają się w tle.')});
 $('ox').onclick=guard(()=>tmdbSet('','Klucz usunięty. Opisy będą po angielsku.'));
 // dopisuje „w Jellyfin” przy tym, co jest w bibliotece
@@ -2190,19 +2473,20 @@ async function owned(k,l){if(!st.jellyfin||!l.length)return new Set;try{return n
 const mark=t=>el('span',{className:'own',textContent:t||'✓ w Jellyfin'});
 const pic=m=>{const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:m.poster,alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d};
 const yr=m=>m.name+(m.year?` (${m.year})`:'');
+const sph=()=>$('q').placeholder=$('kind').value==='anime'?'Tytuł po angielsku lub japońsku, np. Frieren albo 葬送のフリーレン':'Tytuł filmu lub serialu';$('kind').onchange=sph;sph();
 $('sf').onsubmit=guard(async e=>{e.preventDefault();const n=++req,k=$('kind').value;$('results').replaceChildren();$('rs').textContent='Szukam…';let r;
  try{r=await api(`search?kind=${k}&q=`+encodeURIComponent($('q').value.trim()))}catch(x){if(n===req)$('rs').textContent='';throw x}
- if(n!==req)return;$('rs').textContent=r.length?'':'Brak wyników. Spróbuj tytułu angielskiego.';
- const tiles=r.map(m=>el('button',{className:'tile',type:'button',onclick:guard(()=>pick(k,m))},pic(m),el('b',{textContent:m.name}),el('span',{className:'dim',textContent:m.year})));$('results').replaceChildren(...tiles);
+ if(n!==req)return;$('rs').textContent=r.length?'':'Brak wyników. Spróbuj tytułu angielskiego'+(k==='anime'?' albo japońskiego.':'.');for(const m of r)m.kind??=k;
+ const tiles=r.map(m=>el('button',{className:'tile',type:'button',onclick:guard(()=>pick(m.kind,m))},pic(m),el('b',{textContent:m.name}),...(m.native&&m.native!==m.name?[el('span',{className:'dim',lang:'ja',textContent:m.native})]:[]),el('span',{className:'dim',textContent:[m.year,k==='anime'&&(m.kind==='movie'?'film':'serial')].filter(Boolean).join(', ')})));$('results').replaceChildren(...tiles);
  const have=(i,t)=>{tiles[i].firstChild.append(el('span',{className:'bdg',textContent:'✓'}));tiles[i].append(mark(t))};
- const o=await owned(k,r);r.forEach((m,i)=>{if(o.has(m.id))have(i);else if(k==='movie'&&J.some(j=>j.tid===m.id&&!fin.includes(j.status)))tiles[i].append(el('span',{className:'dim',textContent:'pobiera się'}));else if(onShelf(k,m.id))have(i,'✓ pobrane')})});
+ const o=new Set((await Promise.all(['movie','series'].map(t=>owned(t,r.filter(m=>m.kind===t))))).flatMap(s=>[...s]));r.forEach((m,i)=>{if(o.has(m.id))have(i);else if(m.kind==='movie'&&J.some(j=>j.tid===m.id&&!fin.includes(j.status)))tiles[i].append(el('span',{className:'dim',textContent:'pobiera się'}));else if(onShelf(m.kind,m.id))have(i,'✓ pobrane')})});
 // serial ma wlasny ekran, a film otwiera panel ze zrodlami nad tym, co widac
 let serial=false,from='',back=null,epId='',sNo=null;
 async function pick(k,m){if(k!=='series'){back=cur?.kind==='series'&&!cur.ep?cur:back;cur={kind:k,...m};return openDr()}
  const n=++req;cur={kind:k,...m};back=null;eps=[];reset();if(location.hash.length>1){from=location.hash;location.hash=''}else if(!serial)from='';serial=true;view();$('tn').textContent=yr(m);followBtn();
  owned(k,[m]).then(o=>{if(o.has(m.id)&&cur.id===m.id&&!$('tn').querySelector('.own'))$('tn').append(' ',mark())});
  $('es').textContent='Wczytuję odcinki…';let r;try{r=await api('episodes?id='+encodeURIComponent(m.id))}catch(e){if(n===req)$('es').textContent='';throw e}if(n!==req)return;eps=r;
- $('es').textContent=eps.length?'':'Brak listy odcinków dla tego serialu.';if(!eps.length)return;sNo=eps[0].season;fillEps()}
+ $('es').textContent=eps.length?'':'Brak listy odcinków dla tego serialu.';if(!eps.length)return;sNo=eps.some(e=>e.season===m.season)?m.season:eps[0].season;fillEps()}
 function fillEps(){$('season').replaceChildren(...[...new Set(eps.map(e=>e.season))].map(s=>{const b=el('button',{className:'chip',type:'button',textContent:s?'Sezon '+s:'Specjalne',onclick:()=>{if(s===sNo)return;sNo=s;fillEps()}});b.setAttribute('aria-pressed',s===sNo);return b}));
  reset();$('sn').hidden=false;target($('go'),'series_dir',goSeason,have);table();have()}
 $('back').onclick=()=>{req++;serial=false;if(from)location.hash=from;else view()};
@@ -2335,15 +2619,15 @@ const CAM=/\b(hd|hq)?cam(rip)?\b|telesync|telecine|\bhd-?t[sc]\b|\bts-?rip\b/i,C
 let wl={films:[]},wmax=10,wsrc={},wsel=new Set,wrun=0,wbusy=new Set,wtab='all';
 const wfit=s=>{const t=s.text+' '+s.filename;return s.ok&&!CAM.test(t)&&!CAM2.test(t)&&!(s.pack&&BOX.test(t))&&(!$('wl').checked||s.polish)&&(!$('wq').value||(QP[s.quality]||0)<=QP[$('wq').value])&&(s.ready||s.seeds_n===null||s.seeds_n>=+$('wm').value)};
 function wpick(f){let b=null,top=-1;for(const s of wsrc[f.id]||[])if(wfit(s)){const r=rate(s,(f.runtime||115)/60,$('ws').value);if(r>top){top=r;b=s}}return b}
-const wopen=()=>wl.films.filter(f=>f.state!=='have'),wview=()=>wtab==='all'?wl.films:wtab==='open'?wopen():wl.films.filter(f=>f.state==='have');
-async function wload(refresh){const r=await api('watchlist'+(refresh?'?refresh=1':''));wl=r;const l=wopen(),n=l.length,h=r.films.length-n;$('wno').hidden=r.linked;for(const i of['ww','wr','wtabs'])$(i).hidden=!r.linked;$('wn').textContent=r.linked&&n?n:'';$('wx').hidden=!r.linked;$('wu').placeholder=r.linked?'Link zapisany. Wklej nowy, aby go zmienić.':'Link ze Stremboxd: https://…/manifest.json';
- $('wst').textContent=r.linked?r.error?'nie odświeżono':'połączona, filmów: '+r.films.length:'nieustawiona';$('wm2').className=r.error?'err s':'dim s';
- $('wm2').textContent=!r.linked?'Połącz watchlistę z Letterboxd, a do każdego filmu dobiorę źródło. Nic nie pobierze się samo.':r.error?'Nie udało się odświeżyć watchlisty: '+r.error:!r.films.length?'Watchlista jest pusta albo prywatna.':(n?'':'Masz już wszystko z watchlisty. ')+'Nic nie pobiera się samo.';
+const wopen=()=>wl.films.filter(f=>f.state!=='have'),wview=()=>wtab==='anime'?wopen().filter(f=>f.anime):wtab==='all'?wl.films:wtab==='open'?wopen():wl.films.filter(f=>f.state==='have');
+async function wload(refresh){const r=await api('watchlist'+(refresh?'?refresh=1':''));wl=r;const l=wopen(),n=l.length,h=r.films.length-n;$('wno').hidden=r.linked;for(const i of['ww','wr','wtabs'])$(i).hidden=!r.linked;$('wn').textContent=r.linked&&n?n:'';$('wx').hidden=!r.letterboxd;$('wu').placeholder=r.letterboxd?'Link zapisany. Wklej nowy, aby go zmienić.':'Link ze Stremboxd: https://…/manifest.json';
+ $('wst').textContent=r.linked?r.error?'nie odświeżono':'połączona, pozycji: '+r.films.length:'nieustawiona';$('wm2').className=r.error?'err s':'dim s';
+ $('wm2').textContent=!r.linked?'Połącz watchlistę z Letterboxd, AniList albo MyAnimeList, a do każdego filmu dobiorę źródło. Nic nie pobierze się samo.':r.error?'Nie udało się odświeżyć watchlisty: '+r.error:!r.films.length?'Watchlista jest pusta albo prywatna.':(n?'':'Masz już wszystko z watchlisty. ')+'Nic nie pobiera się samo.';
  wsel=new Set([...wsel].filter(i=>l.some(f=>f.id===i&&!f.state)));if(r.linked&&!$('wgo').go)target($('wgo'),'movie_dir',wgo,()=>{});wtable();wfind()}
 function wtable(){const l=wopen(),all=wview(),v=all.slice(0,wmax),picks=[...wsel].map(i=>wpick(l.find(f=>f.id===i))).filter(Boolean),focus=document.activeElement?.id;$('ww').hidden=!wl.linked;
- $('wtabs').replaceChildren(...[['all','Wszystkie',wl.films.length],['open','Do pobrania',l.length],['have','Masz już',wl.films.length-l.length]].map(([k,t,n])=>{const b=el('button',{type:'button',id:'t_'+k,className:'chip',textContent:t+' '+n,onclick:()=>{wtab=k;wmax=10;wtable();wfind()}});b.setAttribute('aria-pressed',wtab===k);return b}));
+ $('wtabs').replaceChildren(...[['all','Wszystkie',wl.films.length],['open','Do pobrania',l.length],['have','Masz już',wl.films.length-l.length],...(wl.films.some(f=>f.anime)&&!wl.films.every(f=>f.anime)?[['anime','Anime',l.filter(f=>f.anime).length]]:[])].map(([k,t,n])=>{const b=el('button',{type:'button',id:'t_'+k,className:'chip',textContent:t+' '+n,onclick:()=>{wtab=k;wmax=10;wtable();wfind()}});b.setAttribute('aria-pressed',wtab===k);return b}));
  $('wt').replaceChildren(...v.map(f=>{const s=f.kind==='movie'&&!f.state?wpick(f):null,got=wsrc[f.id],c=el('input',{type:'checkbox',id:'w_'+f.id,checked:wsel.has(f.id),disabled:!s,onchange:()=>{c.checked?wsel.add(f.id):wsel.delete(f.id);wtable()}}),
- why=f.state==='have'?'':f.state==='busy'?'w kolejce pobierania':f.kind==='series'?'serial, wybierz odcinki':s?s.addon+(s.ready||!s.note?'':' · '+s.note):wbusy.has(f.id)?'szukam…':!got?st.addons.length?'':'dodaj najpierw dodatek ze źródłami':!got.length?'brak źródeł':got.some(s=>CAM.test(s.text+' '+s.filename)||CAM2.test(s.text+' '+s.filename))&&!got.some(wfit)?'tylko nagrania z kina albo nic nie spełnia warunków':'nic nie spełnia warunków';
+ why=f.state==='have'?'':f.state==='busy'?'w kolejce pobierania':f.kind==='series'?(f.watching?'oglądasz':'serial')+', wybierz odcinki':s?s.addon+(s.ready||!s.note?'':' · '+s.note):wbusy.has(f.id)?'szukam…':!got?st.addons.length?'':'dodaj najpierw dodatek ze źródłami':!got.length?'brak źródeł':got.some(s=>CAM.test(s.text+' '+s.filename)||CAM2.test(s.text+' '+s.filename))&&!got.some(wfit)?'tylko nagrania z kina albo nic nie spełnia warunków':'nic nie spełnia warunków';
  return el('tr',{className:wsel.has(f.id)?'on':''},el('td',{},el('label',{},c,...(/^https?:/.test(f.poster)?[el('img',{src:f.poster,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[]),el('span',{textContent:yr(f)}))),
  ...[s?s.quality||'nieznana':'',s?(s.bytes?sz(s.bytes):'?'):'',s?seedTxt(s):''].map((x,i)=>el('td',{className:'n'+(i>1?' m2':''),textContent:x})),el('td',{className:'hide',textContent:s?s.audio||'nie podano':''}),f.state==='have'?el('td',{className:'m2'},mark(f.where==='jellyfin'?'':'✓ pobrane')):el('td',{className:'m2'+(s?'':' dim'),textContent:why}),
  el('td',{},...(f.state==='have'?fileBtns(f.kind,f.id).slice(0,1):[]),' ',...(s?[el('button',{className:'main',textContent:'Pobierz',onclick:guard(()=>wget([f]))}),' ']:[]),el('button',{textContent:f.kind==='series'?'Odcinki':s?'Zmień':'Źródła',onclick:guard(()=>pick(f.kind,f))})))}));
@@ -2360,6 +2644,7 @@ async function wgo(folder,sub){const fs=wset||[...wsel].map(i=>wopen().find(f=>f
  l.forEach(([f,s])=>{if(r.added.includes(s.id))wsel.delete(f.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await wload()}
 const wreset=()=>{wrun++;wsrc={};wbusy=new Set};
 $('wf').onsubmit=guard(async e=>{e.preventDefault();msg('Wczytuję watchlistę…');await api('watchlist',{url:$('wu').value});$('wu').value='';wreset();wsel=new Set;wmax=10;await wload();location.hash='#watchlista';msg('Watchlista połączona.')});
+$('alf').onsubmit=guard(async e=>{e.preventDefault();msg('Wczytuję listy anime…');const r=await api('anime',{anilist:$('aal').value,mal:$('aml').value,klucz:$('acl').value});$('acl').value='';await state();wreset();wsel=new Set;wmax=10;wtab='all';await wload();const on=st.anime.anilist||st.anime.mal;if(on)location.hash='#watchlista';msg(on?'Listy anime połączone, pozycji: '+r.count+'.':'Listy anime odłączone.')});
 $('wgoto').onclick=()=>location.hash='#ustawienia/watchlista';
 $('wx').onclick=guard(async()=>{await api('watchlist',{url:''});wreset();wsel=new Set;await wload();msg('Watchlista odłączona.')});
 $('wr').onclick=guard(async()=>{$('wm2').className='dim s';$('wm2').textContent='Odświeżam…';wreset();await wload(true)});
@@ -2503,20 +2788,20 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
     el('td',{className:'hide',textContent:langs(f.audio,'brak')}),el('td',{className:'m2',textContent:langs(f.subs,'brak')}),el('td',{},...btns(f)))))))};show(all.includes(sea)?sea:all[0]);parts.push(body)}
  else for(const f of m.files)parts.push(el('div',{className:'row'},...btns(f,true)),dl([['Plik',f.path+gone(f)],['Jakość',f.quality||'nieznana'],['Rozmiar',sz(f.size)],['Dźwięk',langs(f.audio,'brak')],['Napisy',langs(f.subs,'brak')]]));
  if(m.other?.length)parts.push(el('p',{className:'row'},el('span',{className:'dim s',textContent:'Niepobrane sezony: '+m.other.join(', ')}),el('button',{type:'button',textContent:'Wybierz odcinki',onclick:guard(()=>libGet(m,m.other[0],[]))})));
- const D=$('fix'),q=el('input',{className:'grow',value:m.guess,required:true}),res=el('div',{className:'row'});q.setAttribute('aria-label','Tytuł do dopasowania');
+ const D=$('fix'),q=el('input',{className:'grow',value:m.guess,required:true}),res=el('div',{className:'row'}),base=el('select',{},el('option',{value:m.kind,textContent:ser?'Serial':'Film'}),el('option',{value:'anime',textContent:'Anime'}));base.setAttribute('aria-label','Gdzie szukać');q.setAttribute('aria-label','Tytuł do dopasowania');
  const set=id=>guard(async()=>{const r=await api('biblioteka/popraw',{key,id});D.close();history.replaceState(null,'','#biblioteka/'+encodeURIComponent(r.key));await libItem(r.key);msg(id?'Tytuł poprawiony.':'Dopasowanie usunięte.')});
- const fix=()=>{res.replaceChildren();D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Wskaż właściwy tytuł'}),el('form',{className:'row',onsubmit:guard(async e=>{e.preventDefault();res.replaceChildren('Szukam…');const r=await api(`search?kind=${m.kind}&q=`+encodeURIComponent(q.value.trim())).catch(e=>{res.replaceChildren();throw e});
-  res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',style:'height:auto;min-height:40px;white-space:normal',textContent:yr(x),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},q,el('button',{className:'main',textContent:'Szukaj'})),res,
+ const fix=()=>{res.replaceChildren();D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Wskaż właściwy tytuł'}),el('form',{className:'row',onsubmit:guard(async e=>{e.preventDefault();res.replaceChildren('Szukam…');const r=(await api(`search?kind=${base.value}&q=`+encodeURIComponent(q.value.trim())).catch(e=>{res.replaceChildren();throw e})).filter(x=>(x.kind||m.kind)===m.kind);
+  res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',style:'height:auto;min-height:40px;white-space:normal',textContent:yr(x),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},base,q,el('button',{className:'main',textContent:'Szukaj'})),res,
   el('div',{className:'row'},...(m.id?[el('button',{type:'button',textContent:'Usuń dopasowanie',onclick:set('')})]:[]),el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}))));D.showModal();q.focus()};
  box.replaceChildren(el('div',{className:'row'},el('button',{type:'button',textContent:'Wróć',onclick:()=>location.hash='#biblioteka'}),el('h1',{style:'overflow-wrap:anywhere;flex:0 1 auto',textContent:m.name}),el('span',{className:'dim s',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(', ')}),
   el('span',{className:'gap'}),...(ser&&m.id?[obBtn(m)]:[]),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)))}
 $('fix').onclose=()=>document.body.append($('msg'));
-const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',opisy:'of',aplikacja:'uf'};
+const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',aplikacja:'uf'};
 function view(){let[v,s]=location.hash.slice(1).split('/');if(!['watchlista','seriale','biblioteka','obejrzane','pobieranie','ustawienia'].includes(v))v='';const key=v==='biblioteka'?libKey():'';document.body.dataset.v=v;
  for(const[i,x]of[['vs',!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(v==='obejrzane'?'biblioteka':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';if(v==='seriale')oload().catch(e=>msg(e.message,1));
- if(v==='ustawienia'){if(!PANS[s])s='dodatki';for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
+ if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
  clearTimeout(libT);if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=false;if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
@@ -2596,6 +2881,7 @@ def main():
     LIFE.update(boot=False, used=time.monotonic())
     biblioteka.odswiez(library_dirs)
     threading.Thread(target=watch_updates, daemon=True).start()
+    threading.Thread(target=watch_progress, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:

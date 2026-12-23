@@ -197,6 +197,21 @@ def obejrzane(dane, konto, pliki):
     return wynik
 
 
+def widziane(dane, konto):
+    """Wszystko, co to konto obejrzało. -> [(rodzaj, numer IMDb albo "anilist:…", sezon, odcinek)]"""
+    def numer(x):
+        n = {k.lower(): str(v) for k, v in (x.get("ProviderIds") or {}).items() if v}
+        return n.get("imdb") or (f"anilist:{n['anilist']}" if n.get("anilist", "").isdigit() else "")
+
+    seriale = {x["Id"]: numer(x) for x in zapytaj(dane, userId=konto, IncludeItemTypes="Series", Fields="ProviderIds")}
+    wynik = [("movie", numer(x), None, None) for x in zapytaj(dane, userId=konto, IncludeItemTypes="Movie", Fields="ProviderIds", IsPlayed="true")]
+    for x in zapytaj(dane, userId=konto, IncludeItemTypes="Episode", IsPlayed="true"):
+        nr, sezon = x.get("IndexNumber"), x.get("ParentIndexNumber")
+        if nr is not None and sezon is not None:
+            wynik += [("series", seriale.get(x.get("SeriesId"), ""), sezon, n) for n in range(nr, max(nr, x.get("IndexNumberEnd") or nr) + 1)]
+    return [w for w in wynik if w[1]]
+
+
 def wewnatrz(sciezka, folder):
     a, b = (os.path.normcase(os.path.normpath(x)) for x in (sciezka, folder))
     return a == b or a.startswith(b.rstrip(os.sep) + os.sep)

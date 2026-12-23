@@ -20,6 +20,7 @@ Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i ot
 - **[Anime](docs/instrukcja.md#anime) i [watchlista](docs/instrukcja.md#watchlista-z-letterboxd):** listy z AniList i Letterboxd.
 - **[Jellyfin](docs/instrukcja.md#jellyfin):** pokazuje, co już masz, i odświeża bibliotekę po pobraniu.
 - **[Dostęp zdalny](docs/instrukcja.md#dostęp-zdalny-z-laptopa):** filmy z domu na laptopie, przez Tailscale.
+- **[Wydajność](docs/instrukcja.md#wydajność):** pokazuje, ile trwa każdy etap przy napisach, jak płynna jest strona i jak szybko odpowiadają dodatki.
 
 | Przeglądanie | Rekomendacje |
 |---|---|

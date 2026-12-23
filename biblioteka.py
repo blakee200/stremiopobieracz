@@ -17,6 +17,7 @@ from pathlib import Path
 import anime
 import napisy
 import tmdb
+import wydajnosc
 
 CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
 DZIEN = 86400
@@ -261,7 +262,7 @@ def folder_serialu(folder, vid):
 # ---------- plakaty i opisy ----------
 def pobierz(adres):
     r = urllib.request.Request(CINEMETA + adres, headers={"User-Agent": "Mozilla/5.0 (StremioPicker/1.0)", "Accept": "application/json"})
-    with urllib.request.urlopen(r, timeout=20) as o:
+    with wydajnosc.siec("Cinemeta"), urllib.request.urlopen(r, timeout=20) as o:
         return json.loads(o.read(30_000_000).decode("utf-8"))
 
 

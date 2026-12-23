@@ -6,6 +6,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import wydajnosc
+
 API = os.environ.get("PICKER_TMDB", "https://api.themoviedb.org")
 
 
@@ -23,7 +25,7 @@ def pobierz(klucz, sciezka, **parametry):
     if not krotki:
         r.add_unredirected_header("Authorization", f"Bearer {klucz}")
     try:
-        with urllib.request.urlopen(r, timeout=15) as o:
+        with wydajnosc.siec("TMDB"), urllib.request.urlopen(r, timeout=15) as o:
             dane = json.loads(o.read(5_000_000).decode("utf-8"))
     except urllib.error.HTTPError as e:     # komunikaty bez adresu, bo jest w nim klucz
         if e.code in (401, 403):

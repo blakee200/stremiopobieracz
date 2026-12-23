@@ -17,6 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import wydajnosc
+
 ANILIST = os.environ.get("PICKER_ANILIST", "https://graphql.anilist.co")
 ANIZIP = os.environ.get("PICKER_ANIZIP", "https://api.ani.zip")
 LISTA = os.environ.get("PICKER_ANIME_LISTA", "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json")
@@ -68,7 +70,7 @@ def pytaj(zapytanie, token="", **zmienne):
     if token:
         r.add_unredirected_header("Authorization", "Bearer " + token)
     try:
-        with urllib.request.urlopen(r, timeout=20) as o:
+        with wydajnosc.siec("AniList"), urllib.request.urlopen(r, timeout=20) as o:
             dane = json.loads(o.read(10_000_000).decode("utf-8")).get("data")
     except urllib.error.HTTPError as e:
         if e.code == 404:       # tak AniList mówi, że nie ma takiego wpisu
@@ -116,7 +118,7 @@ def mapa():
             return MAPA
         STAN["proba"] = teraz
         try:
-            with urllib.request.urlopen(urllib.request.Request(LISTA, headers={"User-Agent": "StremioPicker"}), timeout=40) as o:
+            with wydajnosc.siec("Lista anime (GitHub)"), urllib.request.urlopen(urllib.request.Request(LISTA, headers={"User-Agent": "StremioPicker"}), timeout=40) as o:
                 nowa = skroc(json.loads(o.read(60_000_000).decode("utf-8")))
             if not nowa:
                 raise ValueError("pusta lista")
@@ -235,7 +237,7 @@ def szczegoly(vid):
     """Tytuły, opisy i kadry odcinków, których nie ma AniList: {odcinek: {...}}. To dodatek, więc bez niego zwraca {}."""
     r = urllib.request.Request(f"{ANIZIP}/mappings?kitsu_id={int(vid[6:])}", headers={"Accept": "application/json", "User-Agent": "StremioPicker"})
     try:
-        with urllib.request.urlopen(r, timeout=8) as o:
+        with wydajnosc.siec("ani.zip"), urllib.request.urlopen(r, timeout=8) as o:
             lista = json.loads(o.read(10_000_000).decode("utf-8")).get("episodes") or {}
         out = {}
         for n, x in lista.items():

@@ -16,6 +16,7 @@ from pathlib import Path
 
 import biblioteka
 import napisy
+import wydajnosc
 
 LOCK = threading.RLock()
 DANE = {"pliki": {}, "w_toku": False}       # ścieżka -> wynik; w_toku: sprawdzanie przerwane zamknięciem aplikacji
@@ -341,6 +342,7 @@ def szukaj(p, t):
             os.utime(cel, czas)
         else:
             cel.unlink(missing_ok=True)
+    wydajnosc.wynik(wynik)
     raise Blad("nie ma pewnych napisów w Twoich źródłach" if wynik == "niepewne" else "nie znalazłem napisów w Twoich źródłach")
 
 
@@ -426,7 +428,8 @@ def sprawdz_jeden(s, nastepny):
             threading.Thread(target=napisy.z_wyprzedzeniem, args=(Path(nastepny), jezyk(), lambda: STOP[0], True), daemon=True).start()
         napisy.WOLNY_DYSK.clear()
         try:
-            dokladnie(p, e)
+            with wydajnosc.plik("kontrola", p.stem):
+                dokladnie(p, e)
         except (napisy.BladApi, OSError, ValueError) as x:
             e["blad"] = str(x)
         finally:
@@ -450,7 +453,8 @@ def napraw_jeden(s):
                 raise Blad("ten plik jest jeszcze w pobieraniu")
             if not p.is_file():
                 raise Blad("nie widzę tego pliku, może dysk jest odłączony")
-            out, uwaga = napraw(p, e)
+            with wydajnosc.plik("naprawa", p.stem):
+                out, uwaga = napraw(p, e)
             nowy = zawartosc(out)
             if nowy["ocena"] == "":         # napisy właśnie przeszły sprawdzenie, nie trzeba drugiego
                 nowy.update(ocena="dobre", skad=["film", kandydaci(nowy)[0][1]["nr"]] if kandydaci(nowy)[0][0] == "film" else ["obok", kandydaci(nowy)[0][1]["plik"]])

@@ -317,7 +317,7 @@ def nazwa(sciezka):
         o = biblioteka.DANE["opisy"].get(vid) or {}
         s, e = biblioteka.miejsce(w)
         tytul = next((n for a, b, n, _ in o.get("episodes", []) if (a, b) == (s, e)), "") if w["kind"] == "series" else ""
-        return {"path": sciezka, "key": f"{w['kind']}|{vid}" if vid else biblioteka.klucz(w["kind"], w["title"], w["year"]), "kind": w["kind"],
+        return {"path": sciezka, "id": vid, "key": f"{w['kind']}|{vid}" if vid else biblioteka.klucz(w["kind"], w["title"], w["year"]), "kind": w["kind"],
                 "name": o.get("name") or w["title"], "poster": o.get("poster", ""), "season": s, "episode": e, "title": tytul}
 
 

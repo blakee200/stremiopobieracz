@@ -2596,6 +2596,8 @@ class Handler(BaseHTTPRequestHandler):
             return show_file(body)
         if key == ("POST", "/api/odtwarzacz/otworz"):
             return player_open(body)
+        if key == ("GET", "/api/odtwarzacz/odcinki"):       # tylko pobrane; tytuly i zdjecia strona bierze z /api/episodes
+            return [{"season": s, "episode": e, "path": f, **odtwarzacz.pozycja(f)} for s, e, f in odtwarzacz.odcinki(player_file(a.get("path")))]
         if key == ("GET", "/api/odtwarzacz/segmenty"):
             return odtwarzacz.segmenty(player_file(a.get("path")))
         if key == ("POST", "/api/odtwarzacz/pozycja"):

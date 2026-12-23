@@ -105,7 +105,8 @@ Pliki na odłączonym dysku zostają w bibliotece.
 - **Openingi i endingi:** są pomijane same, a „Cofnij” przywraca pominięty fragment. Aplikacja bierze je z rozdziałów zapisanych w pliku, a gdy ich nie ma, porównuje dźwięk z innymi odcinkami sezonu, więc potrzebne są co najmniej dwa pobrane odcinki. Wyniki pojawiają się po kilku-kilkunastu sekundach i są zapamiętywane. Jeśli po endingu jest jeszcze scena albo zapowiedź, zostanie odtworzona. Na pasku te fragmenty są fioletowe.
 - **Następny odcinek** włącza się sam po krótkim odliczaniu, jeśli jest pobrany.
 - **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
-- **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, M wycisza, N włącza następny odcinek, S pomija opening lub ending, Esc wraca.
+- **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
+- **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Esc wraca.
 - **Ustawienia** w odtwarzaczu: o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka, wysokość i przesunięcie napisów w czasie, prędkość oraz wyłączniki trzech automatów powyżej.
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje. Obejrzane tutaj odcinki są oznaczone w Bibliotece, ale nie trafiają do Jellyfina, Stremio ani na AniList.

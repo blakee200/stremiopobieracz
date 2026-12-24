@@ -42,8 +42,8 @@ const pb=t=>el('span',{className:'pb',textContent:t}),hint=()=>$('tvf').replaceC
 // ---- wejscie, wyjscie i wielkosc. Calosc jest projektowana na 1600x900 i skalowana do ekranu ----
 const ZOOMS={0.85:'mniejsza',1:'zwykła',1.2:'większa'},zoom=()=>{const z=TV()?Math.max(.8,Math.min(innerWidth/1600,innerHeight/900,3))*(+localStorage.tvZoom||1):1;document.documentElement.style.zoom=z===1?'':z};
 addEventListener('resize',zoom);let from='',shown_='',timer=0;
-const wide=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{})};
-function set(v){if(v===TV())return;B.classList.toggle('tv',v);zoom();if(v)wide();else{B.classList.remove('pad');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}}
+const wide=()=>{if(ODT.FS&&!ODT.fsEl())ODT.fsOn(document.documentElement).catch(()=>{})};
+function set(v){if(v===TV())return;B.classList.toggle('tv',v);zoom();if(v)wide();else{B.classList.remove('pad');if(ODT.fsEl())ODT.fsOff().catch(()=>{})}}
 function route(){const v=B.dataset.v;$('tvm').hidden=v!=='tv';clearInterval(timer);if(pk.open)pk.close();if(v==='tv'){set(true);from=location.hash;let n=0;timer=setInterval(()=>{clock();if(++n%10===0&&!key_()&&!document.hidden)home().catch(()=>{})},2000);clock();const k=key_();if(shown_!==k){shown_=k;$('tvi').replaceChildren();$('tvb_').replaceChildren();$('tvr').replaceChildren();back_('')}
   (k?item(k):home()).catch(e=>msg(e.message,1))}else if(v!=='ogladaj'){set(false);shown_=''}}
 const key_=()=>decodeURIComponent(location.hash.slice(4)),leave=()=>location.hash='#biblioteka';

@@ -2,15 +2,15 @@
 
 CSS = r"""
 body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
-#od{position:fixed;inset:0;z-index:10;background:#000;overflow:hidden;container-type:size;user-select:none}#od.idle{cursor:none}
+#od{position:fixed;inset:0;z-index:10;background:#000;overflow:hidden;container-type:size;-webkit-user-select:none;user-select:none;touch-action:manipulation}#od.idle{cursor:none}
 #odv{position:absolute;inset:0;width:100%;height:100%}
 #od .odh{position:absolute;left:0;right:0;transition:opacity .2s;padding:16px 22px;display:grid;gap:10px}#od.idle .odh{opacity:0;pointer-events:none}
 #odt{top:0;background:linear-gradient(#000c,#0000);padding-bottom:50px!important;display:flex!important;align-items:center;gap:14px!important}#odt b{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#odb{bottom:0;background:linear-gradient(#0000,#000d);padding-top:60px!important;pointer-events:none}#odb>*{pointer-events:auto}#odt button{background:#ffffff1f}#odt button:hover{background:#ffffff38}#odb .row{gap:4px}
+#odb{bottom:0;background:linear-gradient(#0000,#000d);padding-top:60px!important;pointer-events:none}#od:not(.idle) #odb>*{pointer-events:auto}#odt button{background:#ffffff1f}#odt button:hover{background:#ffffff38}#odb .row{gap:4px}
 #odb button{position:relative;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:none;color:#fff;display:grid;place-items:center;filter:drop-shadow(0 0 2px #0008)}#odb button:hover,#odb button[aria-expanded=true]{background:#ffffff26}#odb button:disabled{opacity:.4;background:none}#odb svg{width:28px;height:28px}#ody svg{width:36px!important;height:36px!important}
-#odb button::after{content:attr(aria-label);position:absolute;bottom:calc(100% + 32px);left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:6px;background:#000d;font-size:13px;font-weight:500;line-height:1.3;white-space:nowrap;pointer-events:none;display:none}#ody::after,#odo::after{left:0!important;transform:none!important}#ode::after,#odt4::after,#odw::after{left:auto!important;right:0;transform:none!important}#odb button:hover::after,#odb button:focus-visible::after,body.pad #odb button:focus::after{display:block}#odb button[aria-expanded=true]::after,#odb button:disabled::after{display:none}
+#odb button::after{content:attr(aria-label);position:absolute;bottom:calc(100% + 32px);left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:6px;background:#000d;font-size:13px;font-weight:500;line-height:1.3;white-space:nowrap;pointer-events:none;display:none}#ody::after,#odo::after{left:0!important;transform:none!important}#ode::after,#odt4::after,#odw::after{left:auto!important;right:0;transform:none!important}#odb button:focus-visible::after,body.pad #odb button:focus::after{display:block}#odb button[aria-expanded=true]::after,#odb button:disabled::after{display:none}
 #odkb.on::before{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:3px;border-radius:2px;background:var(--acc2)}#odqb b{padding:3px 5px;border:2px solid;border-radius:5px;font-size:12px;font-weight:800;line-height:1}#odqb{width:auto!important;min-width:46px;padding:0 6px!important;border-radius:23px!important}
-.odvo{display:flex;align-items:center}.odvo #odv2{width:0;opacity:0;transition:width .15s,opacity .15s}.odvo:hover #odv2,.odvo:focus-within #odv2{width:84px;opacity:1;margin-right:8px}#odd{margin-left:8px}#odz{margin-left:8px}
+.odvo{display:flex;align-items:center}.odvo #odv2{width:0;opacity:0;transition:width .15s,opacity .15s}.odvo:focus-within #odv2{width:84px;opacity:1;margin-right:8px}#odd{margin-left:8px}#odz{margin-left:8px}
 #odmn{position:absolute;z-index:1;right:22px;bottom:118px;min-width:250px;max-width:min(460px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border-radius:14px;padding:8px 0;box-shadow:0 16px 40px #000a}#odmn h2{padding:8px 18px 10px;font-size:15px}#odmn button{width:100%;height:auto;min-height:42px;padding:9px 20px 9px 48px;border:0;border-radius:0;background:none;text-align:left;white-space:normal;font-size:15px;font-weight:500;position:relative}#odmn button:hover,#odmn button:focus-visible{background:#ffffff1f}#odmn button:disabled{opacity:.45}#odmn [aria-checked=true]::before{content:"";position:absolute;left:21px;top:13px;width:6px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 #odv2{width:96px;padding:0;height:24px;accent-color:#fff;background:none;border:0}
 #odpas{position:relative;height:22px;cursor:pointer;touch-action:none}#odpas i{position:absolute;top:8px;height:6px;border-radius:3px;left:0;background:#ffffff38}#odpas .all{right:0}#odpas .buf{background:#ffffff4d}#odpas .pos{background:#fff}#odpas .seg{background:#8f63ff;top:6px;height:10px;border-radius:3px}#odpas .dot{width:14px;height:14px;top:4px;margin-left:-7px;border-radius:50%;background:#fff}
@@ -26,6 +26,9 @@ body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
 #tvp{position:fixed;z-index:9;right:18px;bottom:70px;width:min(400px,calc(100vw - 36px));display:flex;gap:8px;align-items:center;padding:10px 10px 10px 16px;background:var(--up);border:1px solid var(--acc);border-radius:14px;box-shadow:0 12px 34px #000a;font-size:14px}#tvp button{background:#ffffff1f}#tvp #tvo{flex:1;height:auto;padding:0;background:none;text-align:left;white-space:normal;font-weight:400}#tvo b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body[data-v=ogladaj] #tvp{display:none}
 #lo>div{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(284px,344px);gap:10px;overflow-x:auto;padding:3px 3px 6px;scrollbar-width:thin}#lo h2{font-size:15px;margin-bottom:6px}
 .lo{position:relative;display:flex;background:var(--card);border-radius:12px}.lo .go{flex:1;height:auto;display:flex;gap:12px;align-items:center;text-align:left;background:none;padding:8px 48px 8px 8px;white-space:normal;font-weight:400;font-size:14px}.lo:hover{background:var(--up)}.lo .pst{width:44px;flex:none;border-radius:6px;padding:2px;font-size:0}.lo .go>span{flex:1;display:grid;gap:3px}.lo b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lo progress{height:4px}.lo .x{position:absolute;right:0;top:0;height:44px;width:44px;padding:0;background:none;color:var(--dim);font-size:26px;line-height:1}.lo .x:hover{background:#443d5e;color:inherit}.lo .x.tak,.lo .x.tak:hover{width:auto;padding:0 14px;background:#b3364a;color:#fff;font-size:15px;font-weight:600}
+/* dymki i suwak tylko dla myszy: na iPadzie pierwsze dotknięcie pokazałoby dymek zamiast nacisnąć przycisk */
+@media(hover:hover){#odb button:not(:disabled):not([aria-expanded=true]):hover::after{display:block}.odvo:hover #odv2{width:84px;opacity:1;margin-right:8px}}
+@media(hover:none){#odb:not(.tv) #odv2{display:none}#odb.tv #odv2{width:84px;opacity:1;margin-right:8px}#odpas::before{content:"";position:absolute;inset:-12px 0 -6px}}
 @media(max-width:760px){.oi{grid-template-columns:120px minmax(0,1fr)}#odb{padding-left:12px!important;padding-right:12px!important}#odb .row{gap:0}#odb button{width:38px;height:42px}#odqb{min-width:38px}#odb svg{width:25px;height:25px}#odz{display:none}#odmn,#odp,#odtv{bottom:158px!important;max-height:calc(100% - 230px)!important}#tvp{bottom:112px}}
 """
 
@@ -80,6 +83,17 @@ const now=()=>tv?Math.min(tv.pos+(tv.state==='gra'?(Date.now()-tvAt)/1000:0),tv.
 const note=(t,...b)=>$('odm').replaceChildren(...(t===true?[el('div',{className:'spin'})]:t?[el('div',{className:'spin',hidden:b.length>0}),el('div',{textContent:t}),...b]:[]));
 const flash=t=>{$('odf').textContent=t;$('odf').hidden=false;clearTimeout(flashT);flashT=setTimeout(()=>$('odf').hidden=true,900)};
 const fail=t=>{flow=false;want=false;v.pause();ui();note(t,el('button',{type:'button',className:'main',textContent:'Spróbuj ponownie',onclick:()=>{const p=cur,t=now();cur='';open_(p,t||undefined)}}),el('button',{type:'button',className:'dom',textContent:'Otwórz w odtwarzaczu na komputerze',onclick:()=>api('biblioteka/pokaz',{path:cur,folder:false}).catch(e=>flash(e.message))}))};
+// ---- pelny ekran ----
+// Brave na iPadzie podstawia HTMLElement.requestFullscreen, ktore nie zwraca obietnicy i powieksza samo wideo, wiec bierzemy tylko prawdziwe z Element
+const E_=Element.prototype,FS=E_.requestFullscreen||E_.webkitRequestFullscreen,fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+const fsOn=async e=>{await FS.call(e)},fsOff=async()=>{await(document.exitFullscreen||document.webkitExitFullscreen).call(document)};
+// bez prawdziwego zostaje systemowy odtwarzacz iPada; nie widzi on napisow strony, wiec dostaje je jako wlasna sciezke
+let nat=false,track=null,own=-1;
+const cue=q=>{if(!track)return;const c=new VTTCue(Math.max(0,q.s+delay),Math.max(0,q.e+delay),q.t.replace(/&/g,'&amp;').replace(/</g,'&lt;'));if(q.top)c.line=0;track.addCue(c)};
+const cuesOff=()=>{if(track)for(const c of[...track.cues||[]])track.removeCue(c)};
+v.addEventListener('webkitbeginfullscreen',()=>{nat=true;track=track||v.addTextTrack('subtitles','Napisy','pl');track.mode='showing';cuesOff();cues.forEach(cue)});
+v.addEventListener('webkitendfullscreen',()=>{nat=false;if(track){cuesOff();track.mode='disabled'}ui();wake()});
+v.onseeking=()=>{const t=v.currentTime;if(nat&&F&&target===null&&Math.abs(t-own)>.5&&!span(t))seek(t)};
 // ---- strumien ----
 const type=m=>`video/mp4; codecs="${[m==='copy'?F.codec:'avc1.640029',aud>=0&&'mp4a.40.2'].filter(Boolean).join(',')}"`;
 const idle=()=>new Promise(r=>!sb||!sb.updating?r():sb.addEventListener('updateend',r,{once:true}));
@@ -87,7 +101,7 @@ async function start(t){tvOff();const g=++gen;clearTimeout(seekT);ctrl?.abort();
  try{const ty=type(mode);
   if(!ms||ms.readyState==='closed'||mime!==ty||v.error){ms=new MediaSource;const m=ms,u=URL.createObjectURL(m);await new Promise(r=>{m.addEventListener('sourceopen',r,{once:true});v.src=u});URL.revokeObjectURL(u);if(g!==gen)return;sb=m.addSourceBuffer(ty);mime=ty}
   else{await idle();if(g!==gen)return;if(ms.readyState==='open')sb.abort();sb.remove(0,Infinity);await idle();if(g!==gen)return}
-  sb.timestampOffset=-F.offset;ms.duration=F.dur;v.currentTime=t;target=null;v.playbackRate=v.defaultPlaybackRate=+S.rate;if(want)play();
+  sb.timestampOffset=-F.offset;ms.duration=F.dur;own=v.currentTime=t;target=null;v.playbackRate=v.defaultPlaybackRate=+S.rate;if(want)play();
   const r=await fetch('/api/odtwarzacz/film?'+new URLSearchParams({path:cur,t,a:aud,v:mode,q}),{headers:{'X-Picker':'1'},signal:ctrl.signal});
   if(!r.ok)throw Error((await r.json()).error);const rd=r.body.getReader();
   for(;;){while(g===gen&&(span(v.currentTime)?.[1]??0)-v.currentTime>AHEAD)await sleep(300);if(g!==gen)return;
@@ -110,14 +124,14 @@ function recode(){if(!cur)return;if(mode==='h264')return fail('Nie udało się o
 v.onerror=()=>{if(cur&&v.getAttribute('src'))recode()};
 const play=()=>{want=true;v.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;note();ui();if(PAD())flash('Naciśnij raz dowolny klawisz albo kliknij, a film ruszy')}})};
 function seek(t,by){if(!F)return;t=Math.min(Math.max(0,t),Math.max(0,F.dur-.5));if(tv){tv.pos=t;tvAt=Date.now();clearTimeout(seekT);seekT=setTimeout(()=>tvDo('seek',t),350);return ui()}if(!by)for(const k of['op','ed'])if(segs[k]&&t>=segs[k][0]&&t<segs[k][1])free[k]=true;
- stay=false;card();clearTimeout(seekT);const s=span(t),e=span(v.currentTime)?.[1];if(s||flow&&target===null&&e&&t>=e&&t<e+8){target=null;v.currentTime=t}else{target=t;note(true);seekT=setTimeout(()=>{tries=0;start(t)},180)}
+ stay=false;card();clearTimeout(seekT);const s=span(t),e=span(v.currentTime)?.[1];if(s||flow&&target===null&&e&&t>=e&&t<e+8){target=null;own=v.currentTime=t}else{target=t;note(true);seekT=setTimeout(()=>{tries=0;start(t)},180)}
  if(subI&&(t<subA||!subE&&t>subZ+30))subs(t);ui();draw()}
 // ---- napisy ----
 let subI='',cues=[],subA=0,subZ=0,subE=false,subC=null,shown='';
-async function subs(t){subC?.abort();cues=[];shown='';draw();if(!subI)return;const c=subC=new AbortController,had=new Set;subA=subZ=Math.max(0,t-20);subE=false;
+async function subs(t){subC?.abort();cues=[];cuesOff();shown='';draw();if(!subI)return;const c=subC=new AbortController,had=new Set;subA=subZ=Math.max(0,t-20);subE=false;
  try{const r=await fetch('/api/odtwarzacz/napisy?'+new URLSearchParams({path:cur,s:subI,t:subI[0]==='x'?0:subA}),{headers:{'X-Picker':'1'},signal:c.signal});if(!r.ok)throw Error((await r.json()).error);if(subI[0]==='x')subA=0;
   const rd=r.body.pipeThrough(new TextDecoderStream).getReader();let rest='';for(;;){const{done,value}=await rd.read();if(c!==subC)return;if(done)break;const l=(rest+value).split('\n');rest=l.pop();
-   for(const x of l){const q=JSON.parse(x),k=q.s+q.t;if(!had.has(k)){had.add(k);cues.push(q);subZ=Math.max(subZ,q.s)}}}subE=true}
+   for(const x of l){const q=JSON.parse(x),k=q.s+q.t;if(!had.has(k)){had.add(k);cues.push(q);if(nat)cue(q);subZ=Math.max(subZ,q.s)}}}subE=true}
  catch(e){if(c===subC&&e.name!=='AbortError')flash(e.message)}}
 function draw(){const t=now()-delay,on=cur&&subI&&!tv?cues.filter(q=>t>=q.s&&t<q.e):[],demo=!on.length&&!$('odp').hidden,k=demo?'demo':JSON.stringify(on.map(q=>q.t));if(k===shown)return;shown=k;
  const row=l=>[...new Set(l.map(q=>q.t))].slice(-4).map(x=>el('span',{textContent:x}));$('ods1').replaceChildren(...row(on.filter(q=>!q.top)),...(demo?[el('span',{textContent:'Tak będą wyglądać napisy'})]:[]));$('ods2').replaceChildren(...row(on.filter(q=>q.top)));look()}
@@ -179,27 +193,34 @@ function showList(){if($('odi').hidden||!F)return;const cat=CAT[F.id]||[],file=e
 $('odj').onclick=()=>openList($('odi').hidden);$('odix').onclick=()=>openList(false);$('odis').onchange=e=>{iSea=+e.target.value;e.target.blur();showList()};
 const quit=()=>{const k=F?.key,h=ODT.home?.();if(h){inside=false;location.hash=h}else if(inside){inside=false;history.back()}else location.hash='#biblioteka'+(k?'/'+encodeURIComponent(k):'')};
 function playerRoute(p){if(p===cur)return;if(cur){const s=ODT.left=stop();if(!p)s.then(()=>{if(!inLib())return;if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else recent().catch(()=>{})})}
- if(p)open_(p);else{box.hidden=true;inside=false;if(document.fullscreenElement===box)document.exitFullscreen().catch(()=>{})}}
+ if(p)open_(p);else{box.hidden=true;inside=false;if(fsEl()===box)fsOff().catch(()=>{})}}
 const watch=p=>{inside=true;location.hash='#ogladaj/'+encodeURIComponent(p)};
 // ---- pasek i przyciski ----
 // ile jeszcze potrwa ogladanie: bez fragmentow, ktore zostana pominiete, i z uwzglednieniem predkosci
 const left=t=>{let s=F.dur-t;for(const k of['op','ed']){const g=segs[k];if(g&&S[k]&&!free[k]&&t<g[1]-2&&(k==='op'||tail()))s-=g[1]-Math.max(t,g[0])}return Math.max(0,s)/(tv?1:S.rate)};
 const clock=()=>{$('odz').textContent=F?'koniec o '+new Date(Date.now()+left(now())*1000).toLocaleTimeString('pl',{hour:'2-digit',minute:'2-digit'}):''};setInterval(()=>{if(cur)clock()},5000);
-function ui(){clock();const on=tv?tv.state!=='pauza':want&&!v.ended;const t=F?now():0,d=F?.dur||0,p=d?t/d*100:0,s=F&&!tv&&span(t);$('ody').innerHTML=on?PAUSE:PLAY;$('ody').setAttribute('aria-label',on?'Pauza (spacja)':'Odtwarzaj (spacja)');$('odd').textContent=d?hms(t)+' / '+hms(d):'';const L=$('odpas');L.querySelector('.pos').style.width=p+'%';L.querySelector('.dot').style.left=p+'%';
+const icon=(id,h)=>{const b=$(id);if(b.ico!==h){b.ico=h;b.innerHTML=h}};
+function ui(){clock();const on=tv?tv.state!=='pauza':want&&!v.ended;const t=F?now():0,d=F?.dur||0,p=d?t/d*100:0,s=F&&!tv&&span(t);icon('ody',on?PAUSE:PLAY);$('ody').setAttribute('aria-label',on?'Pauza (spacja)':'Odtwarzaj (spacja)');$('odd').textContent=d?hms(t)+' / '+hms(d):'';const L=$('odpas');L.querySelector('.pos').style.width=p+'%';L.querySelector('.dot').style.left=p+'%';
  const b=L.querySelector('.buf');b.style.left=p+'%';b.style.width=s?(s[1]-t)/d*100+'%':0;L.setAttribute('aria-valuemax',Math.round(d));L.setAttribute('aria-valuenow',Math.round(t));L.setAttribute('aria-valuetext',hms(t));
- v.volume=S.vol;v.muted=S.mute;const l=tv?(tv.vol??0)/100:S.mute?0:S.vol;$('odu').innerHTML=l>.5?VOL:l?LOW:MUTE;$('odu').setAttribute('aria-label',l?'Wycisz (M)':'Włącz dźwięk (M)');if(document.activeElement!==$('odv2'))$('odv2').value=l;$('odu').disabled=$('odv2').disabled=!!tv&&tv.vol==null}
+ v.volume=S.vol;v.muted=S.mute;const l=tv?(tv.vol??0)/100:S.mute?0:S.vol;icon('odu',l>.5?VOL:l?LOW:MUTE);$('odu').setAttribute('aria-label',l?'Wycisz (M)':'Włącz dźwięk (M)');if(document.activeElement!==$('odv2'))$('odv2').value=l;$('odu').disabled=$('odv2').disabled=!!tv&&tv.vol==null}
 const open1=()=>['odi','odtv','odp','odmn'].map($).find(e=>!e.hidden),PAD=()=>document.body.classList.contains('pad');
-function wake(){box.classList.remove('idle');look();clearTimeout(idleT);idleT=setTimeout(()=>{if(want&&!v.paused&&!open1()&&(PAD()||!box.querySelector('select:focus,button:focus-visible'))){if(PAD()&&box.contains(document.activeElement))document.activeElement.blur();box.classList.add('idle');look()}},2800)}
+let touch=false,hid=false;
+function wake(){box.classList.remove('idle');look();clearTimeout(idleT);idleT=setTimeout(()=>{if(want&&!v.paused&&!open1()&&(PAD()||!box.querySelector('select:focus,button:focus-visible'))){if(PAD()&&box.contains(document.activeElement))document.activeElement.blur();box.classList.add('idle');look()}},touch?4500:2800)}
 const toggle=()=>{if(!F)return;if(tv){if(!['gra','pauza'].includes(tv.state))return;const go=tv.state==='pauza';tv.pos=now();tvAt=Date.now();tv.state=go?'gra':'pauza';tvDo(go?'play':'pause');return tvUi()}if(v.ended){seek(0);play()}else if(want){want=false;v.pause();save()}else play();ui();wake()};
 const vol=d=>{if(tv)return tvSet((tv.vol??0)+Math.sign(d)*2);S.vol=Math.min(1,Math.max(0,Math.round((S.vol+d)*20)/20));S.mute=false;keep();ui();flash('Głośność '+Math.round(S.vol*100)+'%')},mute=()=>{if(tv){if(tv.vol)tvVol=tv.vol;return tvSet(tv.vol?0:tvVol||10)}S.mute=!S.mute;keep();ui()};
-const full=()=>document.fullscreenElement?document.exitFullscreen():box.requestFullscreen().catch(()=>{});
+const full=()=>{if(fsEl())return fsOff().catch(()=>{});if(FS)return fsOn(box).catch(()=>flash('Przeglądarka nie pozwoliła na pełny ekran'));
+ if(tv||!v.webkitEnterFullscreen)return flash('Ta przeglądarka nie ma pełnego ekranu');try{v.webkitEnterFullscreen()}catch{flash('Pełny ekran zadziała, gdy film się wczyta')}};
 const by=n=>{if(!F)return;const a=Math.abs(n);flash((n>0?'+':'−')+(a<60?dec(a)+' s':dec(+(a/60).toFixed(1))+' min'));seek(now()+n)},arrow=(d,x=1)=>{const n=+S.step;if(!n)return flash('Przewijanie strzałkami jest ustawione na 0 s');by(d*n*x)};
 v.ontimeupdate=()=>{if(!F)return;ui();step(v.currentTime);if(Date.now()-saved>5000&&!v.paused)save()};setInterval(()=>{if(cur&&F)draw()},80);
 v.onplaying=()=>{moved=true;note();ui();wake()};v.onwaiting=()=>{if(cur)note(true)};v.onseeked=()=>{if(target===null&&v.readyState>2)note();draw()};v.oncanplay=()=>{if(target===null)note()};
 v.onplay=()=>{want=true;ui()};v.onpause=()=>{const g=gen;setTimeout(()=>{if(g===gen&&cur&&v.paused&&!v.ended&&target===null){want=false;ui();wake()}},50)};
 v.onended=()=>{save();ui();wake();cardK==='next'||end(5)};
-v.onclick=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else toggle()};v.ondblclick=full;$('ody').onclick=toggle;$('odo').onclick=go;$('odu').onclick=mute;$('odw').onclick=full;$('odq').onclick=quit;
-document.addEventListener('fullscreenchange',()=>{const f=!!document.fullscreenElement;$('odw').innerHTML=f?SMALL:FULL;$('odw').setAttribute('aria-label',(f?'Zamknij pełny ekran':'Pełny ekran')+' (F)')});$('odw').innerHTML=FULL;box.onpointermove=wake;box.addEventListener('focusin',wake);box.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail)b.blur()});
+v.onclick=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else if(touch&&want&&!v.paused){clearTimeout(idleT);box.classList.add('idle');look()}else toggle()};v.ondblclick=()=>{if(!touch)full()};$('ody').onclick=toggle;$('odo').onclick=go;$('odu').onclick=mute;$('odw').onclick=full;$('odq').onclick=quit;
+for(const n of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(n,()=>{const f=!!fsEl();$('odw').innerHTML=f?SMALL:FULL;$('odw').setAttribute('aria-label',(f?'Zamknij pełny ekran':'Pełny ekran')+' (F)')});$('odw').innerHTML=FULL;box.onpointermove=wake;
+// dotyk: pierwsze dotkniecie tylko pokazuje schowane przyciski, a kolejne w obraz je chowa. Mysz dziala jak dotad
+box.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';hid=touch&&box.classList.contains('idle')&&!!e.target.closest('#odv,#odb,#odt');if(hid)e.stopPropagation();wake()},true);
+box.addEventListener('click',e=>{if(hid&&e.detail){e.stopPropagation();e.preventDefault()}hid=false},true);
+box.addEventListener('focusin',wake);box.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail)b.blur()});
 $('odv2').oninput=e=>{if(tv)return tvSet(e.target.value*100);S.vol=+e.target.value;S.mute=false;keep();ui()};$('odv2').onchange=e=>e.target.blur();
 // menu napisow, dzwieku i jakosci: wybor trzymaja ukryte listy, a menu tylko je pokazuje
 const MENU={odkb:'odk',odab:'oda',odqb:'odqs'};let opener=null;
@@ -244,7 +265,7 @@ pill();addEventListener('hashchange',()=>setTimeout(pill,300));
 $('ode').onclick=()=>{menu();tvPanel(false);openList(false);panel($('odp').hidden)};$('odr').onclick=()=>{Object.assign(S,LOOK);delay=0;keep();panel();shown='';draw()};
 const esc=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else quit()},list_=()=>{if(F?.kind==='series')openList($('odi').hidden)},skip=()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)};
 document.addEventListener('keydown',e=>{if(!cur||$('pk').open||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key,t=e.target;
- if(k==='Escape'){e.preventDefault();if(!document.fullscreenElement||open1())esc();return}
+ if(k==='Escape'){e.preventDefault();if(!fsEl()||open1())esc();return}
  if(t.closest?.('#odp,#odtv,#odmn')||t.tagName==='SELECT'||(k===' '||k==='Enter')&&t.tagName==='BUTTON'&&t.matches(':focus-visible'))return;
  const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:list_,s:skip}[k];
  if(!f)return;e.preventDefault();if(e.repeat&&!k.startsWith('Arrow'))return;f();wake()},true);
@@ -255,6 +276,6 @@ async function recent(l){l=l||await api('odtwarzacz/ostatnie');$('lo').hidden=!l
   const ask=on=>{clearTimeout(t);del.classList.toggle('tak',on);del.textContent=on?'Usunąć?':'×';del.setAttribute('aria-label',(on?'Potwierdź usunięcie z listy: ':'Usuń z listy: ')+x.name);if(on)t=setTimeout(ask,4000,false)};p.setAttribute('aria-label','Obejrzano');ask(false);
   return el('div',{className:'lo',m:x,onmouseleave:()=>ask(false)},el('button',{type:'button',className:'go',title:label(x),onclick:()=>watch(x.path)},pic(x),el('span',{},el('b',{textContent:x.name}),el('span',{className:'dim s',textContent:[x.kind==='series'&&`sezon ${x.season}, odcinek ${x.episode}`,x.pos>5?`zostało ${Math.max(1,Math.round((x.dur-x.pos)/60))} min`:x.kind==='series'&&'następny do obejrzenia'].filter(Boolean).join(', ')}),p)),del)})))}
 // to, czego uzywa tryb telewizorowy (tryb_tv.py)
-const ODT={toggle,vol,by,arrow,esc,skip,wake,full,list:list_,panel:open1};
+const ODT={FS,fsEl,fsOn,fsOff,toggle,vol,by,arrow,esc,skip,wake,full,list:list_,panel:open1};
 return{hms,watch,recent,playerRoute,ODT}})();
 """

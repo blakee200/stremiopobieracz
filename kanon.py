@@ -9,13 +9,17 @@ Wiersz: numer|f albo s|tytuł|rok|reżyseria albo studio|gatunki|minuty|ocena (I
 Region: E Europa, U Stany, A Azja, - reszta świata. Lista to skrót:miejsce (ss) albo skrót:rok nagrody.
 Listy z 4chana to same tytuły: filmy z list /tv/ przepisanych na iCheckMovies (z dwóch dłuższych tylko początek), anime z grafik /a/
 zachowanych na edison23.net. Tytuły, których nie było w bazie, są w _4CHAN_FILMY i _4CHAN_ANIME, a miejsca na listach w _4CHAN.
+Filmy z „Great Movies” Rogera Eberta są w ebert.py.
 """
+
+import ebert
 
 LISTY = {
     "ss": ("Ankieta krytyków Sight and Sound 2022", "https://www.bfi.org.uk/news/revealed-results-2022-sight-sound-greatest-films-all-time-poll"),
     "palma": ("Złota Palma w Cannes", "https://en.wikipedia.org/wiki/Palme_d%27Or"),
     "lew": ("Złoty Lew w Wenecji", "https://en.wikipedia.org/wiki/Golden_Lion"),
     "oscar": ("Oscar za najlepszy film", "https://en.wikipedia.org/wiki/Academy_Award_for_Best_Picture"),
+    "ebert": ("„Great Movies” Rogera Eberta", "https://www.rogerebert.com/great-movies"),
     "tv": ("Ulubione filmy /tv/", "https://icheckmovies.com/lists/slashtvslashs+favorite+films/haipayazoo/"),
     "tvtop": ("Top 100 filmów /tv/", "https://icheckmovies.com/lists/top+100+films+a+list+by+4chans+slashtvslash/jvct/"),
     "tvess": ("Niezbędnik /tv/", "https://icheckmovies.com/lists/slashtvslashs+essential+chart/nbatt23/"),
@@ -2051,10 +2055,10 @@ def _tytul(wiersz):
 
 
 BAZA = {dzial: {t["id"]: t for t in map(_tytul, wiersze.splitlines())} for dzial, wiersze in (("film", _FILMY), ("serial", _SERIALE), ("anime", _ANIME))}
-for _dzial, _wiersze in (("film", _4CHAN_FILMY), ("anime", _4CHAN_ANIME)):
+for _dzial, _wiersze in (("film", _4CHAN_FILMY), ("anime", _4CHAN_ANIME), ("film", ebert.FILMY)):
     for _t in map(_tytul, _wiersze.splitlines()):
         BAZA[_dzial].setdefault(_t["id"], _t)
-for _skrot, _numery in _4CHAN.items():
+for _skrot, _numery in {**_4CHAN, "ebert": " ".join(ebert.RECENZJE)}.items():
     for _vid in _numery.split():
         next(d[_vid] for d in BAZA.values() if _vid in d)["lists"][_skrot] = 0
 
@@ -2063,4 +2067,4 @@ def opis(skrot, liczba):
     nazwa, link = LISTY[skrot]
     if skrot in CZAN:
         return {"name": nazwa + " (4chan)", "url": link}
-    return {"name": nazwa + (f", miejsce {liczba}" if skrot == "ss" else "" if skrot == "oscar" else f", {liczba}"), "url": link}
+    return {"name": nazwa + (f", miejsce {liczba}" if skrot == "ss" else "" if skrot in ("oscar", "ebert") else f", {liczba}"), "url": link}

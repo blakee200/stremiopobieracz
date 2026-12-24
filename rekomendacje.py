@@ -16,6 +16,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 import biblioteka
+import ebert
 import kanon
 
 DZIEN = 86400
@@ -296,6 +297,10 @@ def z_4chana(vid):
     return bool(set((z_bazy(vid) or {"lists": {}})["lists"]) & kanon.CZAN)
 
 
+def z_eberta(vid):
+    return vid in ebert.RECENZJE
+
+
 def skad(vid):
     """Na jakich listach jest ten tytuł -> [{"name", "url"}], najpierw krytycy"""
     with LOCK:
@@ -403,14 +408,14 @@ def ocen(filmy, obejrzane):
             gust = sum(g) / len(g) if g else 0
             czan, uznanie = z_4chana(f["id"]), set((z_bazy(f["id"]) or {"lists": {}})["lists"]) - kanon.CZAN
             klasyka = "Klasyka" in f["tags"]
-            krytycy = 1 if "ss" in uznanie else 0.6 if {"palma", "lew"} & uznanie else 0.3 if uznanie else 0
+            krytycy = 1 if "ss" in uznanie else 0.6 if {"palma", "lew", "ebert"} & uznanie else 0.3 if uznanie else 0
             punkty = lb * 2 if lb else liczba(f["rating"]) - 0.4 if f["rating"] else 6.5
             punkty += krytycy + 0.3 * czan + 0.7 * klasyka + 0.9 * (f["id"] in moje) + 1.2 * gust + 0.8 * bool(f.get("wanted"))
             punkty += any(x["id"] != f["id"] for r in f["director"] for x in znani.get(osoba(r), ()))
             # codziennie trochę inna kolejność, ale w ciągu dnia stała
             punkty += zlib.crc32(f"{time.strftime('%Y-%m-%d')}{f['key']}".encode()) % 1000 / 1000 * 0.8
             show = bool(WIDOWISKA & set(f["genres"])) and "Anime" not in f["genres"] and f["id"] not in kanon.BAZA["anime"]
-            wynik.append({**f, "year": str(f["year"])[:4], "lb": lb, "gust": round(gust, 3), "score": round(punkty, 3), "critics": krytycy, "chan": czan, "show": show,
+            wynik.append({**f, "year": str(f["year"])[:4], "lb": lb, "gust": round(gust, 3), "score": round(punkty, 3), "critics": krytycy, "chan": czan, "ebert": z_eberta(f["id"]), "show": show,
                           "skipped": teraz - DANE["pominiete"].get(f["key"], 0) < 7 * DZIEN})
         return przeplec(wynik)
 
@@ -439,6 +444,7 @@ def powody(film, obejrzane):
         if film["local"] and miesiace >= 1:
             wynik.append("Czeka w bibliotece od " + ("ponad miesiąca." if miesiace == 1 else f"ponad {miesiace} miesięcy." if miesiace < 12 else "ponad roku."))
         return {"lb": lb, "reasons": wynik, "likes": ulubione, "lists": skad(film["id"]),
+                "essay": ebert.ADRES + ebert.RECENZJE[film["id"]] if z_eberta(film["id"]) else "", "warning": ebert.UWAGI.get(film["id"], ""),
                 "reviews": (f.get("opinie") or []) if film["kind"] == "movie" else []}
 
 

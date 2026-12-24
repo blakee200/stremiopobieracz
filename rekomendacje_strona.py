@@ -21,9 +21,9 @@ HTML = r"""<section class="view" id="rek" hidden aria-label="Rekomendacje"><div 
 JS = r"""
 // ---------- rekomendacje i quizy ----------
 const REK=(()=>{
-const SEC={film:['Filmy','film','filmy','filmów'],serial:['Seriale','serial','seriale','seriali'],anime:['Anime','tytuł','tytuły','tytułów']},SRC_={odkrycia:'Odkrycia',biblioteka:'Z biblioteki',watchlista:'Z watchlisty',czan:'Z 4chana'};
+const SEC={film:['Filmy','film','filmy','filmów'],serial:['Seriale','serial','seriale','seriali'],anime:['Anime','tytuł','tytuły','tytułów']},SRC_={odkrycia:'Odkrycia',biblioteka:'Z biblioteki',watchlista:'Z watchlisty',ebert:'Great Movies Eberta',czan:'Z 4chana'};
 const data={},at={},box=$('rk'),saved=(k,o,d)=>o[localStorage[k]]?localStorage[k]:d;let sec=saved('rekSec',SEC,'film'),src=saved('rekSrc',SRC_,'odkrycia'),tab='',shown='',n=0,lt=0;
-const from=()=>sec==='serial'&&src==='czan'?'odkrycia':src;     // seriali z 4chana baza nie ma
+const fit=k=>k==='ebert'?sec==='film':k!=='czan'||sec!=='serial',from=()=>fit(src)?src:'odkrycia';     // seriali z 4chana baza nie ma, a Ebert pisał o filmach
 const call=(s,ids)=>api(`rekomendacje?section=${sec}&source=${s}`+(ids?'&ids='+ids.map(encodeURIComponent).join(','):'')),say=(t,e)=>{$('rm').textContent=t||'';$('rm').className=e?'err s':'dim s'};
 const count=x=>many(x,...SEC[sec].slice(1)),min=m=>m>=60?Math.floor(m/60)+' godz.'+(m%60?' '+m%60+' min':''):m+' min';
 // ile sezonow i odcinkow: zawsze przy serialu, na karcie i na kafelku
@@ -45,13 +45,15 @@ async function card(f,more,fits=[]){const me=++n,m=await api(`rekomendacje/film?
  const who=sec==='anime'?'':'reż. ';
  box.replaceChildren(...bg,pic(m),el('div',{className:'stack'},el('div',{},el('h2',{textContent:m.name}),...(size(m)?[el('b',{textContent:size(m)+(m.minutes?', po '+min(m.minutes):'')})]:[]),el('p',{className:'dim',textContent:[m.year,m.genres.slice(0,3).map(gatPl).join(', '),m.director.length&&who+m.director.slice(0,2).join(', '),m.cast.length&&'grają: '+m.cast.join(', ')].filter(Boolean).join('  ·  ')})),
   ...(m.description?[el('p',{textContent:m.description})]:[]),...(why.length?[el('b',{textContent:'Dlaczego warto'}),el('ul',{},...why.map(c=>el('li',{},el('span',{},...c))))]:[]),
+  ...(m.warning?[el('p',{},el('b',{textContent:'Uwaga: '}),m.warning)]:[]),
   ...(m.reviews.length?[el('b',{textContent:'Popularne opinie z Letterboxd'}),...m.reviews.map(r=>el('blockquote',{lang:'en'},r.text,el('footer',{textContent:r.author+(r.stars?' '+r.stars:'')})))]:[]),
   el('div',{className:'row'},action(m),...more,...(m.local&&m.kind==='movie'?[btn('Szczegóły',()=>location.hash='#biblioteka/'+encodeURIComponent(m.key),'bare')]:[]),
+  ...(m.essay?[el('a',{href:m.essay,target:'_blank',rel:'noreferrer',textContent:'Recenzja Rogera Eberta (po angielsku)'})]:[]),
   ...(m.kind==='movie'&&/^tt\d+$/.test(m.id)?[el('a',{href:'https://letterboxd.com/imdb/'+m.id+'/',target:'_blank',rel:'noreferrer',textContent:'Zobacz na Letterboxd'})]:[]))));box.hidden=false}
 const row=(t,l,open)=>$('ra').replaceChildren(...(l.length?[el('h2',{textContent:t}),el('div',{className:'grid'},...l.map(f=>el('button',{type:'button',className:'tile',onclick:guard(async()=>{await open(f);box.scrollIntoView({block:'nearest'})})},pic(f),el('b',{textContent:f.name}),...(size(f)?[el('span',{className:'dim',textContent:size(f)})]:[]),el('span',{className:'dim',textContent:[f.year,f.lb?'★\u00a0'+dec(f.lb)+' Letterboxd':f.rating&&'★\u00a0'+dec(f.rating)+' '+f.by].filter(Boolean).join(', ')}))))]:[]));
 // ---- propozycja: tytul na ekranie nie zmienia sie sam ----
 async function offer(f){const at_=from(),r=data[sec+at_],l=r.items.filter(x=>!x.skipped),again=()=>offer();
- if(!r.items.length)return at_==='czan'?note('Wszystko z tych list jest już obejrzane albo w bibliotece.'):at_==='watchlista'?r.linked?note('Na watchliście nie ma tu nic, czego jeszcze nie masz.'):note('Połącz watchlistę, a zaproponuję coś z niej.',link('Połącz','#ustawienia/watchlista')):note(r.watched?'Wszystko z tego działu biblioteki jest już obejrzane.':'W tym dziale biblioteki nie ma jeszcze nic.');
+ if(!r.items.length)return at_==='czan'||at_==='ebert'?note('Wszystko z tych list jest już obejrzane albo w bibliotece.'):at_==='watchlista'?r.linked?note('Na watchliście nie ma tu nic, czego jeszcze nie masz.'):note('Połącz watchlistę, a zaproponuję coś z niej.',link('Połącz','#ustawienia/watchlista')):note(r.watched?'Wszystko z tego działu biblioteki jest już obejrzane.':'W tym dziale biblioteki nie ma jeszcze nic.');
  f=f||l.find(x=>x.key===shown)||l[0];if(!f)return note('To już wszystkie propozycje na ten tydzień.',btn('Pokaż je od nowa',async()=>{await api('rekomendacje/pomin',{});await load(at_,true);await offer()},'main'));
  if(shown!==f.key)await card(f,l.length>1?[btn('Zaproponuj coś innego',async()=>{await api('rekomendacje/pomin',{key:f.key});f.skipped=true;await offer()})]:[]);
  if(shown===f.key)row('Następne w kolejce',l.filter(x=>x.key!==f.key).slice(0,8),x=>offer(x))}
@@ -73,11 +75,11 @@ const QUIZ={film:{p:[MOOD,['Ile masz czasu?',['Krótko','do 1 godz. 40 min',f=>f
    ['Ile tego ma być?',['Film','na jeden wieczór',f=>f.kind==='movie'],['Krótka seria','do 13 odcinków',f=>LEN(f)>0&&LEN(f)<=13],['Średnia seria','od 14 do 50 odcinków',f=>LEN(f)>13&&LEN(f)<=50],['Długa seria','ponad 50 odcinków',f=>LEN(f)>50]],
    ['W jakim świecie?',['Szkoła','',or(tag('School'))],['Magia i inne światy','fantasy i isekai',or(has('Fantasy','Supernatural','Mahou Shoujo'),tag('Isekai'))],['Przyszłość','science fiction, kosmos, roboty',or(has('Sci-Fi','Mecha'),tag('Space','Cyberpunk','Post-Apocalyptic'))],['Dawne czasy','historyczne i wojskowe',tag('Historical','Military')]]],
   r:[['Jak ciężkie może być?',['Lekkie','bez tragedii, krwi i horroru',not(or(has('Horror'),tag('Tragedy','Gore')))],['Może zaboleć','z tragedią w tle',tag('Tragedy')],['Mroczne i brutalne','horror albo dużo krwi',or(has('Horror'),tag('Gore'))]],['Dla kogo pisane?',['Shounen','przygoda, przyjaźń, walka',tag('Shounen')],['Seinen','dla dorosłych widzów',tag('Seinen')],['Shoujo i josei','relacje i uczucia',tag('Shoujo','Josei')]],YEARS,['Czego dziś nie chcesz?',['Szkoły','',not(tag('School'))],['Romansu','',not(has('Romance'))],['Robotów','bez mecha',not(has('Mecha'))],['Fanserwisu','bez ecchi',not(has('Ecchi'))]]]}};
-const SCOPE={wszystko:['Wszystko',()=>true],odkrycia:['Tylko odkrycia',f=>!f.local&&!f.wanted],biblioteka:['Tylko biblioteka',f=>f.local],watchlista:['Tylko watchlista',f=>f.wanted],czan:['Tylko z 4chana',f=>f.chan]};
+const SCOPE={wszystko:['Wszystko',()=>true],odkrycia:['Tylko odkrycia',f=>!f.local&&!f.wanted],biblioteka:['Tylko biblioteka',f=>f.local],watchlista:['Tylko watchlista',f=>f.wanted],ebert:['Tylko Great Movies Eberta',f=>f.ebert],czan:['Tylko z 4chana',f=>f.chan]};
 let Q=[],mode='',all=[],hist=[],scope='wszystko';     // hist: [numer pytania, odpowiedz albo null]
 const left=()=>hist.reduce((l,[,a])=>a&&a[2]?l.filter(a[2]):l,all);
-async function quiz(){clear();const me=n,r=await load('wszystko');if(me!==n)return;hist=[];mode='';const cnt=k=>r.items.filter(SCOPE[k][1]).length;if(!cnt(scope))scope='wszystko';if(!r.items.length)return note('Nie ma tu jeszcze nic do wyboru.');
- const chips=el('span',{className:'chips'},...Object.entries(SCOPE).filter(([k])=>k!=='czan'||sec!=='serial').map(([k,[t]])=>{const b=btn(`${t} (${cnt(k)})`,()=>{scope=k;for(const x of chips.children)x.setAttribute('aria-pressed',x===b)},'chip');b.disabled=!cnt(k);b.setAttribute('aria-pressed',k===scope);return b}));
+async function quiz(){clear();const me=n,r=await load('wszystko');if(me!==n)return;hist=[];mode='';const cnt=k=>r.items.filter(SCOPE[k][1]).length;if(!fit(scope)||!cnt(scope))scope='wszystko';if(!r.items.length)return note('Nie ma tu jeszcze nic do wyboru.');
+ const chips=el('span',{className:'chips'},...Object.entries(SCOPE).filter(([k])=>fit(k)).map(([k,[t]])=>{const b=btn(`${t} (${cnt(k)})`,()=>{scope=k;for(const x of chips.children)x.setAttribute('aria-pressed',x===b)},'chip');b.disabled=!cnt(k);b.setAttribute('aria-pressed',k===scope);return b}));
  const start=(m,t,d)=>{const q=QUIZ[sec],l=m==='r'?[...q.p,...q.r,SURE]:[...q.p,SURE];return el('button',{type:'button',onclick:guard(()=>{mode=m;Q=l;all=r.items.filter(SCOPE[scope][1]);return ask(0)})},t,el('small',{textContent:`${many(l.length,'pytanie','pytania','pytań')}, ${d}`}))};
  $('rq').replaceChildren(el('h2',{textContent:'Kilka pytań i zostaje jeden tytuł'}),el('p',{className:'dim',textContent:'Z czego wybierać?'}),chips,el('div',{className:'o'},start('p','Prosty quiz','na szybki wybór'),start('r','Rozbudowany quiz','gdy masz chwilę na dokładny wybór')));$('rq').hidden=false}
 function ask(i){const l=left();while(i<Q.length&&!Q[i].slice(1).some(a=>!a[2]||(c=>c&&c<l.length)(l.filter(a[2]).length)))i++;if(i>=Q.length||l.length<2)return result();
@@ -104,7 +106,7 @@ async function lists(r){const old=$('rl').querySelector('textarea'),me=n;r=r||aw
 // ---- wejscie na ekran ----
 const chip=(o,on,set)=>Object.entries(o).map(([k,t])=>{const b=btn(Array.isArray(t)?t[0]:t,async()=>{if(on===k)return;set(k);await enter()},'chip');b.setAttribute('aria-pressed',k===on);return b});
 const enter=async k=>{const t=k===undefined?tab:['quiz','listy'].includes(k)?k:'',moved=k===undefined||t!==tab;tab=t;$('rs_').hidden=t==='listy';$('rz').hidden=t!=='';
- $('rd').replaceChildren(...chip(SEC,sec,x=>{localStorage.rekSec=sec=x}));$('rz').replaceChildren(...chip(sec==='serial'?Object.fromEntries(Object.entries(SRC_).filter(([k])=>k!=='czan')):SRC_,from(),x=>{localStorage.rekSrc=src=x}));for(const b of $('rek').querySelectorAll('[data-r]'))b.setAttribute('aria-selected',b.dataset.r===t);
+ $('rd').replaceChildren(...chip(SEC,sec,x=>{localStorage.rekSec=sec=x}));$('rz').replaceChildren(...chip(Object.fromEntries(Object.entries(SRC_).filter(([k])=>fit(k))),from(),x=>{localStorage.rekSrc=src=x}));for(const b of $('rek').querySelectorAll('[data-r]'))b.setAttribute('aria-selected',b.dataset.r===t);
  if(moved)clear();try{if(t==='listy'){say('');return await lists()}if(t){if(moved)await quiz();return}const key=sec+from();await load(from());if(tab===t&&sec+from()===key)await offer()}catch(e){say('');throw e}};
 for(const b of $('rek').querySelectorAll('[data-r]'))b.onclick=()=>{const h='#rekomendacje'+(b.dataset.r?'/'+b.dataset.r:'');if(location.hash===h)guard(enter)();else location.hash=h};
 return{enter:guard(k=>enter(k||''))}})();

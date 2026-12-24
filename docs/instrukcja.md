@@ -224,13 +224,15 @@ Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki po
 
 W „Rekomendacjach” są trzy zakładki. Dwie pierwsze mają działy Filmy, Seriale i Anime.
 
-- **Propozycja:** jeden tytuł z powodami, dla których warto go obejrzeć. „Zaproponuj coś innego” odkłada go na tydzień. Tytuły pochodzą z odkryć, z biblioteki, z watchlisty albo z list z 4chana.
+- **Propozycja:** jeden tytuł z powodami, dla których warto go obejrzeć. „Zaproponuj coś innego” odkłada go na tydzień. Tytuły pochodzą z odkryć, z biblioteki, z watchlisty, z „Great Movies” Rogera Eberta albo z list z 4chana.
 - **Quiz:** prosty (4 pytania) albo rozbudowany (8-9 pytań). Przy odpowiedziach, które zawężają wybór, widać, ile tytułów zostanie.
 - **Listy:** tu wkleisz własną listę tytułów, każdy w osobnym wierszu, albo treść pliku CSV z eksportu Letterboxd. Sam link nie wystarczy, bo Letterboxd nie pozwala aplikacjom pobierać swoich stron.
 
 „Pobierz” otwiera wybór źródła, a przy serialu listę odcinków, gdzie zaznaczysz cały sezon. Gdy plik jest już na dysku, zamiast tego jest „Oglądaj” albo „Wybierz odcinek”.
 
-Odkrycia to baza 1079 filmów (w tym 130 polskich), 412 seriali i 497 anime oraz Twoje listy. Są w niej klasyka, nagrodzone filmy i hity, ale w kolejce propozycji filmy akcji i fantasy są rozdzielane innymi. Obejrzane tytuły odpadają.
+Odkrycia to baza 1260 filmów (w tym 130 polskich), 412 seriali i 497 anime oraz Twoje listy. Są w niej klasyka, nagrodzone filmy i hity, ale w kolejce propozycji filmy akcji i fantasy są rozdzielane innymi. Obejrzane tytuły odpadają.
+
+„Great Movies Eberta” to wszystkie filmy z [listy Rogera Eberta](https://www.rogerebert.com/great-movies), według jej [spisu z 2013 roku](https://sive.rs/ebert2). Przy filmie jest link do recenzji na rogerebert.com. Samych recenzji aplikacja nie kopiuje, bo zabrania tego regulamin strony. „Dekalog” jest w dziale Seriale, a „Grobowiec świetlików” w dziale Anime.
 
 „Z 4chana” to 187 filmów z list działu /tv/ i 234 anime z grafik polecających działu /a/. Przy tytule widać, z której listy pochodzi. Seriali z 4chana nie ma, ale taką listę możesz wkleić sam w „Listach”.
 

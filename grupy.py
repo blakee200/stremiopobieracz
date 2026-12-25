@@ -1,4 +1,4 @@
-"""Anime: kto przygotował wydanie. Źródłami anime są tylko pliki podpisane przez grupy fansubowe, np. „[SubsPlease] Tytuł - 05”.
+"""Anime: kto przygotował wydanie. Źródłami anime są pliki podpisane przez grupy fansubowe, np. „[SubsPlease] Tytuł - 05”, lekkie repacki 1080p (partie.lekki) i repacki 1080p od ULUBIONE.
 
 Grupy na Nyaa podpisują pliki nazwą w nawiasie. Tak samo robią jednak grupy repackowe, które tylko zmniejszają
 cudze wydania, dlatego są wymienione z nazwy. Grupa spoza obu list przechodzi, ale dostaje mniej punktów niż znana.
@@ -6,6 +6,7 @@ cudze wydania, dlatego są wymienione z nazwy. Grupa spoza obu list przechodzi, 
 import re
 
 INNA, GRUPA, ZNANA = 0, 1, 2
+ULUBIONE = {"judas"}       # repacki, które mają pierwszeństwo przed wszystkimi (wybór Bartosza)
 
 # Przepakowane albo ponownie skompresowane cudze wydania.
 REPACK = """Judas; ASW; AkihitoSubsWeeklies; EMBER; Anime Time; DKB; Cleo; AnimeRG; Sokudo; Trix; Valenciano; Breeze; A-L; DHD;
@@ -46,19 +47,25 @@ def surowe(podpis):
     return bool(re.search(r"(?i)\braws?\b|raws$", podpis))
 
 
-def ocen(nazwy):
-    """Nazwy torrenta i pliku -> ZNANA, GRUPA albo INNA"""
-    poczatki, podpisy = [], []
+def podpisy(nazwy):
+    """Nazwy torrenta i pliku -> (podpisy z początku nazwy, wszystkie w nawiasach i na końcu)"""
+    poczatki, wszystkie = [], []
     for n in nazwy:
-        n = n.replace("\\", "/").rsplit("/", 1)[-1].strip()
+        n = re.sub(r"(?i)\.(?:mkv|mp4|m4v|avi|webm|ts)$", "", n.replace("\\", "/").rsplit("/", 1)[-1].strip())
         m, k = POCZATEK.match(n), KONIEC.search(n)
         if m and not NIE_GRUPA.search(m[1]):
             poczatki.append(m[1].strip())
-        podpisy += NAWIAS.findall(n) + ([k[1]] if k else [])
-    for p in podpisy:
+        wszystkie += NAWIAS.findall(n) + ([k[1]] if k else [])
+    return poczatki, wszystkie
+
+
+def ocen(nazwy):
+    """Nazwy torrenta i pliku -> ZNANA, GRUPA albo INNA"""
+    poczatki, wszystkie = podpisy(nazwy)
+    for p in wszystkie:
         if czlony(p) & REPACK:
             return INNA
-    for p in poczatki + podpisy:
+    for p in poczatki + wszystkie:
         if czlony(p) & FANSUB:
             return ZNANA
     for p in poczatki:
@@ -67,7 +74,20 @@ def ocen(nazwy):
     return INNA
 
 
-def z_opisu(stream):
+def nazwy(stream):
     """Nazwa dodatku (pole name) zaczyna się nawiasem, np. „[RD+] Torrentio”, więc jej tu nie ma."""
     opis = str(stream.get("title") or stream.get("description") or "")
-    return ocen([*opis.split("\n"), str((stream.get("behaviorHints") or {}).get("filename") or "")])
+    return [*opis.split("\n"), str((stream.get("behaviorHints") or {}).get("filename") or "")]
+
+
+def z_opisu(stream):
+    return ocen(nazwy(stream))
+
+
+def repack(stream):
+    """Czy to wydanie grupy repackowej z listy, a nie „raw” albo plik bez podpisu."""
+    return any(czlony(p) & REPACK for p in podpisy(nazwy(stream))[1])
+
+
+def ulubiona(stream):
+    return any(czlony(p) & ULUBIONE for p in podpisy(nazwy(stream))[1])

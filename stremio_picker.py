@@ -1669,7 +1669,7 @@ AUTO_TRY = {}       # (serial, sezon, odcinek) -> kiedy znowu sprobowac
 AUTO_WHY = {}       # (serial, sezon, odcinek) -> dlaczego jeszcze sie nie pobiera
 AUTO_TOLD = set()   # odcinki, o ktorych bylo powiadomienie o braku miejsca
 AUTO_SIZE = 5       # najwyzej tyle odcinkow serialu naraz w kolejce, gdy caly sezon wychodzi jednego dnia
-AUTO_BETTER = 3 * 3600      # tak dlugo po premierze czekamy na 1080p, gdy na razie sa tylko gorsze wydania
+AUTO_BETTER = 3 * 3600      # tak dlugo po premierze czekamy na 1080p (anime: lekkie), gdy na razie sa tylko gorsze wydania
 NEW_NOW = threading.Event()
 
 
@@ -1732,10 +1732,14 @@ def auto_episode(show, e, info, folder, prefs, cfg):
             return (f"dodatki nie odpowiedziały ({'; '.join(r['errors'])})", 900) if r["errors"] else ("jeszcze nie ma źródeł", wait)
         good = [s for s in found if partie.pasuje(s, prefs)]
         if not good:
-            return "nie ma wydań grup fansubowych" if all(s["other"] for s in found) else "żadne źródło nie spełnia warunków", wait
+            return "nie ma wydań grup fansubowych ani lekkich repacków" if all(s["other"] for s in found) else "żadne źródło nie spełnia warunków", wait
         wanted = min(partie.JAKOSC["1080p"], partie.JAKOSC.get(prefs["max"], 1))
         if age < AUTO_BETTER and max(partie.JAKOSC.get(s["quality"], 0) for s in good) < wanted:
             return "czekam na lepszą jakość", wait
+        # repacki wychodza kilka godzin po fansubach, wiec bez czekania zawsze pobieralby sie ciezki plik
+        if (age < AUTO_BETTER and prefs["styl"] == "stremio" and good[0]["anime"] and wanted == partie.JAKOSC["1080p"]
+                and not any(s["quality"] == "1080p" and (s["fav"] or partie.lekki(s)) for s in good)):
+            return "czekam na lekkie wydanie 1080p", wait
         s = partie.wybierz([(hours, found)], prefs)[0]
         space = disk_space(folder)
         if space["free"] - space["queue"] < s["bytes"]:
@@ -2136,9 +2140,10 @@ def find_streams(kind, vid):
                 with LOCK:
                     STREAMS[sid] = s
                 team = grupy.z_opisu(s) if only_groups else grupy.INNA
-                # other = anime spoza grup fansubowych: ukryte i nigdy nie wybierane samo
-                out.append({"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team, "anime": only_groups,
-                            "other": only_groups and team == grupy.INNA})
+                x = {"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team, "anime": only_groups,
+                     "repack": only_groups and grupy.repack(s), "fav": only_groups and grupy.ulubiona(s)}
+                # other = anime spoza grup fansubowych: ukryte i nigdy nie wybierane samo, z wyjatkiem lekkich repackow 1080p i ulubionej grupy
+                out.append({**x, "other": only_groups and team == grupy.INNA and not (x["fav"] and x["quality"] == "1080p" or x["repack"] and partie.lekki(x, kind == "movie"))})
     if only_groups:     # strona i partie.py wybieraja wedlug pos, wiec ta kolejnosc obowiazuje wszedzie
         out = partie.lekkie_najpierw(out, kind == "movie")
         for n, s in enumerate(out):
@@ -3481,7 +3486,7 @@ def batch_step(b):
                 need += s["bytes"]
             else:
                 skipped.append({"item": {**x, "stream": None, "alts": []},
-                                "why": ("nie ma wydań grup fansubowych" if all(s["other"] for s in l) else "żadne źródło nie spełnia warunków") if l else f"dodatki nie odpowiedziały ({err})" if err else "brak źródeł"})
+                                "why": ("nie ma wydań grup fansubowych ani lekkich repacków" if all(s["other"] for s in l) else "żadne źródło nie spełnia warunków") if l else f"dodatki nie odpowiedziały ({err})" if err else "brak źródeł"})
         chosen.sort(key=lambda c: c[0]["episode"])
         space = disk_space(b["folder"])
         if chosen and space["free"] - space["queue"] < need:
@@ -4352,7 +4357,7 @@ function rate(s,h,style){if(style==='stremio')return 1e4-s.pos;const gb=s.bytes/
  const seeds=s.ready?1:s.seeds_n===null?.3:Math.min(1,Math.log1p(s.seeds_n)/Math.log1p(100)),size=gb?1/(1+gb/4):.5,w=WAGI[style];
  return w[0]*pic+w[1]*seeds+w[2]*size+(s.team===2?.1:0)}
 // zapasowe zrodla na wypadek awarii: nie wieksza jakosc, a polski dzwiek i napisy zostaja, jesli byly
-const unfit=l=>l.every(s=>s.other)?'nie ma wydań grup fansubowych':'nic nie spełnia warunków';
+const unfit=l=>l.every(s=>s.other)?'nie ma wydań grup fansubowych ani lekkich repacków':'nic nie spełnia warunków';
 const plDub=s=>/Polski/.test(s.audio);
 function spare(s,l,h,style){const rel=release(s);return l.filter(x=>x.id!==s.id&&x.ok&&!x.pack&&!x.other&&!(x.torrent&&x.torrent===s.torrent&&x.addon===s.addon)&&(!s.polish||x.polish)&&(!plDub(s)||plDub(x))&&(QP[x.quality]||0)<=(QP[s.quality]||1)&&(x.ready||x.seeds_n!==0))
  .map(x=>[rate(x,h,style)+(rel&&release(x)===rel?1:0),x]).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1].id)}
@@ -4542,7 +4547,7 @@ async function ogo(folder,sub,seen){const os=ogot||ob.items.filter(o=>osel.has(o
  l.forEach(([o,s])=>{if(r.added.includes(s.id))osel.delete(o.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await oload()}
 $('or').onclick=guard(async()=>{orun++;osrc={};obusy=new Set;await oload(true)});
 $('omore').onclick=()=>{omax+=20;otable();ofind()};
-function draw(){const v=shown();$('so').options[0].textContent=list.some(s=>s.anime)?'Najpierw lekkie 1080p':'Jak w Stremio';if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też repacki i inne (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
+function draw(){const v=shown();$('so').options[0].textContent=list.some(s=>s.anime)?'Judas i lekkie 1080p':'Jak w Stremio';if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też cięższe repacki i inne (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych ani lekkich repacków.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
  const rows=v.map(s=>{const name=s.filename||s.text.split('\n').find(l=>/\.\w{3}$/.test(l))||s.text.split('\n')[1]||s.text,b=el('button',{type:'button',className:'str',disabled:!s.ok,onclick:()=>{openId=s.id;show()}},el('b',{textContent:s.quality||'—'}),el('span',{className:'n',textContent:s.size||'—'}),el('span',{className:s.ready&&s.ok?'own':'',textContent:s.ready&&s.ok?'gotowy':s.seeds?s.seeds+' seedów':''}),
  el('span',{textContent:'Dźwięk: '+(s.audio||'nie podano')}),el('span',{textContent:'Napisy: '+(s.subs||'nie podano')}),el('span',{className:'f',textContent:[name,s.note||s.addon].join(', ')}),el('span',{className:'f t',textContent:s.text}));b.dataset.id=s.id;return b});
  const show=()=>{const s=list.find(s=>s.id===openId);for(const b of rows)b.setAttribute('aria-pressed',b.dataset.id===String(openId));$('dgo').hidden=!s;$('dgo').say?.(s?[s]:[]);if(s)$('dgb').textContent='Pobierz'+(s.bytes?` (${sz(s.bytes)})`:'')};

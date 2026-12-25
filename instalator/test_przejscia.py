@@ -52,11 +52,11 @@ def wydaj(nr, wzor):
 
 def zaktualizuj(folder, nr):
     pytaj(STARY + "api/update/check", {})
-    ok("aplikacja widzi nową wersję", pytaj(STARY + "api/update")[1]["latest"] == nr, pytaj(STARY + "api/update")[1])
+    ok("aplikacja widzi nową wersję", pytaj(STARY + "api/update")[1]["latest"] == nr[:7], pytaj(STARY + "api/update")[1])
     pytaj(STARY + "api/update/install", {})
     czekaj("nowa wersja na dysku", lambda: (folder / "wersja.txt").read_text().strip() == nr, 60)
     time.sleep(3)
-    czekaj("aplikacja wraca po aktualizacji", lambda: pytaj(STARY + "api/update")[1].get("version", "") == nr[:len(pytaj(STARY + "api/update")[1].get("version", "x"))], 60)
+    czekaj("aplikacja wraca po aktualizacji", lambda: pytaj(STARY + "api/update")[1].get("version") == nr[:7], 60)
 
 
 def cel(ikona):

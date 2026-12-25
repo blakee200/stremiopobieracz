@@ -28,7 +28,7 @@ LOCK = threading.RLock()
 STAN = {"plik": None, "czas": 0.0, "proba": 0.0, "przerwa": 0.0}
 MAPA = {}       # numer AniList -> [imdb, kitsu, sezon, przesunięcie odcinków, rodzaj]
 ZNANE = {"czas": 0.0, "imdb": set()}        # numery IMDb z tej listy
-POLA = """id format episodes duration averageScore description(asHtml: false) genres synonyms bannerImage
+POLA = """id format episodes duration averageScore popularity description(asHtml: false) genres synonyms bannerImage
  title { romaji english native } coverImage { extraLarge } startDate { year month day }
  nextAiringEpisode { episode airingAt }
  relations { edges { relationType node { id format title { romaji english native } } } }"""
@@ -620,6 +620,12 @@ def znajdz(tekst):
     return [m for m in (d.get("Page") or {}).get("media") or [] if m.get("format") != "MUSIC"]
 
 
+def wpisy(numery):
+    """Najwyżej 50 wpisów po numerach AniList"""
+    d = pytaj("query($i: [Int]) { Page(perPage: 50) { media(id_in: $i, type: ANIME, isAdult: false) { " + POLA + " } } }", i=numery)
+    return [m for m in (d.get("Page") or {}).get("media") or [] if m.get("format") != "MUSIC"]
+
+
 def polacz(m, katalog):
     """Wpis AniList -> {"kind", "id", "opis", "season", "offset"} albo None, gdy żaden dodatek nie zna tego anime.
 
@@ -649,11 +655,6 @@ def polacz(m, katalog):
         if o:
             return {"kind": "series", "id": w[0], "opis": o, "season": w[1], "offset": w[2]}
     return {"kind": "movie" if film(m) else "series", "id": f"kitsu:{kitsu}", "opis": na_opis(m), "season": 1, "offset": 0} if kitsu else None
-
-
-def szukaj(tekst, katalog):
-    """Wyniki dla strony: jeden kafelek na serial, nawet gdy AniList ma osobny wpis na każdy sezon."""
-    return kafelki(znajdz(tekst), katalog, uprosc(tekst))
 
 
 def kafelki(wpisy, katalog, szukane=""):

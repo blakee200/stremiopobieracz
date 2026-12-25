@@ -75,6 +75,7 @@ import tmdb
 import tryb_tv
 import wydajnosc
 import wydajnosc_strona
+import wyszukiwarka
 import zdalny
 import zgodnosc
 import zrzuty
@@ -834,16 +835,17 @@ def explain(e):
     return re.sub(r"https?://\S+", "[adres ukryty]", str(e)) or type(e).__name__
 
 
-def search(kind, text):
-    data = get_json(f"{CINEMETA}/catalog/{kind}/top/search={q(text)}.json")
-    return [{"id": m["id"], "name": m.get("name", "?"), "year": m.get("releaseInfo") or m.get("year") or "",
-             "poster": m.get("poster", "")} for m in (data.get("metas") or []) if m.get("id")]
-
-
 def search_anime(text):
     """Tytul po angielsku, japonsku albo w romaji. Kazdy wynik sam mowi, czy to film, czy serial."""
     try:
-        return anime.szukaj(text, biblioteka.z_cinemeta)
+        return wyszukiwarka.szukaj_anime(text, biblioteka.z_cinemeta)
+    except anime.BladAnime as e:
+        raise AppError(str(e))
+
+
+def search_all(text):
+    try:
+        return wyszukiwarka.szukaj_wszedzie(text, biblioteka.z_cinemeta)
     except anime.BladAnime as e:
         raise AppError(str(e))
 
@@ -3816,7 +3818,7 @@ class Handler(BaseHTTPRequestHandler):
             (zdalny.wlacz if body.get("on") else zdalny.wylacz)(PORT, save_remote)
             return zdalny.stan(PORT)
         if key == ("GET", "/api/search"):
-            return search_anime(a["q"]) if a.get("kind") == "anime" else search(kind, a["q"])
+            return search_all(a["q"]) if a.get("kind") == "all" else search_anime(a["q"]) if a.get("kind") == "anime" else wyszukiwarka.szukaj(kind, a["q"])
         if key == ("GET", "/api/przegladaj"):
             try:
                 return przegladanie.lista(a.get("kind", "movie"), a.get("g", ""), a.get("y", ""), int(a.get("o") or 0), a.get("k") or "popularne", int(a.get("od") or 0))
@@ -4093,7 +4095,6 @@ nav>button{display:flex;align-items:center;gap:12px;height:44px;flex:none;backgr
 #ub{display:grid;gap:9px;background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px;font-size:14px}#ub b{font-weight:600;overflow-wrap:anywhere}
 #sp{display:grid;gap:10px;padding:0 13px 12px;font-size:13px;color:var(--dim)}#sp>div{display:grid;gap:5px}#sp b{font-weight:600;color:var(--fg)}#sp progress{height:4px}.room{flex:1 0 100%;font-size:14px;color:var(--dim)}.room.err{color:var(--bad)}
 main{overflow:hidden}.view{height:100%;display:flex;flex-direction:column;gap:14px;padding:22px 26px 0;overflow:hidden}.view h1{margin-right:8px}.fill{flex:1;overflow:auto;padding-bottom:18px;scrollbar-width:thin}
-#sf{max-width:900px}#q{border-radius:22px;height:44px;padding:0 20px}#sf select,#sf button{border-radius:22px;height:44px}#sf button{width:44px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:20px 16px;align-content:start;padding:4px 4px 18px}
 .tile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.35;white-space:normal}.tile:hover{background:none}.tile:hover .pst{outline:2px solid var(--fg)}.tile:focus-visible{outline:2px solid var(--acc2);outline-offset:4px;border-radius:10px}.tile b{font-weight:600;margin-top:8px;overflow-wrap:anywhere}
 .pst{position:relative;display:grid;place-items:center;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--up);color:var(--dim);font-size:14px;line-height:1.35;text-align:center;padding:10px;overflow-wrap:anywhere}.pst img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -4139,9 +4140,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="gap"></div><div id="sp"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
 <!--TV_MENU--><button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
 <main>
-<section class="view" id="vs" aria-label="Szukaj"><form class="row" id="sf"><select id="kind" aria-label="Typ"><option value="movie">Film</option><option value="series">Serial</option><option value="anime">Anime</option></select>
-<input class="grow" id="q" aria-label="Tytuł" placeholder="Tytuł filmu lub serialu" required autofocus><button class="main" data-ic="find">Szukaj</button></form>
-<!--PRZEGLADANIE--><p class="dim" id="rs" role="status"></p><div class="grid fill" id="results" hidden></div><!--PRZEGLADANIE_DOL--></section>
+<section class="view" id="vs" aria-label="Szukaj"><!--PRZEGLADANIE--></section>
 
 <section class="view" id="title" hidden><div class="row"><button id="back" data-ic="back" type="button">Wróć</button><h1 id="tn"></h1><span class="gap"></span><button type="button" id="tfo"></button><button type="button" data-ic="more" data-mnu="tmn" popovertarget="tmn">Więcej</button><div class="mnu" popover id="tmn"><button type="button" id="tau"></button><button type="button" class="dom" id="os">Otwórz w Stremio</button></div></div>
 <p class="dim" id="es" role="status"></p>
@@ -4334,15 +4333,17 @@ async function owned(k,l){if(!st.jellyfin||!l.length)return new Set;try{return n
 const mark=t=>el('span',{className:'own',textContent:t||'✓ w Jellyfin'});
 const pic=m=>{const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:m.poster,alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d};
 const yr=m=>m.name+(m.year?` (${m.year})`:'');
-const sph=()=>$('q').placeholder=$('kind').value==='anime'?'Tytuł po angielsku lub japońsku, np. Frieren albo 葬送のフリーレン':'Tytuł filmu lub serialu';sph();
-// kafelki z plakatami: wyniki szukania i przegladanie
-async function tiles(box,r,ani,add){const t=r.map(m=>el('button',{className:'tile',type:'button',onclick:guard(()=>pick(m.kind,m))},pic(m),el('b',{textContent:m.name}),...(m.native&&m.native!==m.name?[el('span',{className:'dim',lang:'ja',textContent:m.native})]:[]),el('span',{className:'dim',textContent:[m.year,ani&&(m.kind==='movie'?'film':'serial'),m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(', ')})));if(!add)box.replaceChildren();box.append(...t);
+// filtr list: slowa w dowolnej kolejnosci, bez znakow i kresek nad literami; literowki dopiero, gdy nic nie pasuje dokladnie
+const plain=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f'’`]/g,'').replace(/[łŁ]/g,'l').toLowerCase().replace(/[^\p{L}\p{N}★.]+/gu,' ').trim();
+const typo=(a,b)=>{const m=a.length<4?0:a.length<8?1:2;if(!m||a[0]!==b[0]||b.length<a.length-m)return false;let p=[...Array(b.length+1).keys()],o;
+ for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));if(o&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])c[j]=Math.min(c[j],o[j-2]+1)}o=p;p=c}
+ return Math.min(...p)<=m};
+const sift=(l,q,text)=>{const w=plain(q).split(' ').filter(Boolean);if(!w.length)return l;const d=l.map(x=>{const t=plain(text(x));return[x,t,t.replace(/ /g,'')]}),j=w.join(''),
+ f=d.filter(([,t,s])=>w.every(x=>t.includes(x))||j.length>3&&s.includes(j));return(f.length?f:d.filter(([,t])=>w.every(x=>t.includes(x)||t.split(' ').some(y=>typo(x,y))))).map(x=>x[0])};
+// kafelki z plakatami: wyniki szukania i przegladanie; rodzaj piszemy tylko przy tytulach innych niz base
+async function tiles(box,r,base,add){const t=r.map(m=>el('button',{className:'tile',type:'button',title:m.native&&m.native!==m.name?m.name+'\n'+m.native:m.name,onclick:guard(()=>pick(m.kind,m))},pic(m),el('b',{textContent:m.name}),el('span',{className:'dim',textContent:[m.year.replace(/[–-]$/,''),m.kind!==base&&(m.kind==='movie'?'film':'serial'),m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(' · ')})));if(!add)box.replaceChildren();box.append(...t);
  const have=(i,x)=>{t[i].firstChild.append(el('span',{className:'bdg',textContent:'✓'}));t[i].append(mark(x))};
  const o=new Set((await Promise.all(['movie','series'].map(k=>owned(k,r.filter(m=>m.kind===k))))).flatMap(s=>[...s]));r.forEach((m,i)=>{if(o.has(m.id))have(i);else if(m.kind==='movie'&&J.some(j=>j.tid===m.id&&!fin.includes(j.status)))t[i].append(el('span',{className:'dim',textContent:'pobiera się'}));else if(onShelf(m.kind,m.id))have(i,'✓ pobrane')})}
-$('sf').onsubmit=guard(async e=>{e.preventDefault();const n=++req,k=$('kind').value;pgQ=true;serial=false;if(location.hash.length>1)location.hash='';else pgShow(false);$('results').replaceChildren();$('rs').textContent='Szukam…';let r;
- try{r=await api(`search?kind=${k}&q=`+encodeURIComponent($('q').value.trim()))}catch(x){if(n===req)$('rs').textContent='';throw x}
- if(n!==req)return;$('rs').textContent=r.length?'':'Brak wyników. Spróbuj tytułu angielskiego'+(k==='anime'?' albo japońskiego.':'.');for(const m of r)m.kind??=k;
- tiles($('results'),r,k==='anime');if(k==='movie')SAG.found(r,()=>n===req)});
 //PRZEGLADANIE
 // serial ma wlasny ekran, a film otwiera panel ze zrodlami nad tym, co widac
 let serial=false,from='',back=null,epId='',sNo=null;
@@ -4706,7 +4707,7 @@ function libRows(l,by){const out=new Map,add=(id,name,f,m)=>{const x=out.get(id)
  const last=x=>x.id==='anime'?-1:x.id==='none'?2:x.f?0:1;
  return[...out.values()].sort((a,b)=>last(a)-last(b)||(kindOf(a.l[0])==='series')-(kindOf(b.l[0])==='series')||(by==='dekady'?parseInt(b.id)-parseInt(a.id):b.l.length-a.l.length)||a.name.localeCompare(b.name,'pl'))}
 function libShow(top){const w=$('lq').value.toLowerCase().split(/\s+/).filter(Boolean),s=$('ls').value,by=$('lgr').value,num=x=>parseFloat(x)||0,G=$('lg');
- const f=shelf.filter(m=>w.every(x=>(m.name+' '+m.year+' '+m.genres.join(' ')+' '+m.genres.map(gatPl).join(' ')+(m.anime?' anime':'')).toLowerCase().includes(x)));libTags(f);$('lc').classList.toggle('szuka',!!(w.length||tag.k||tag.g.size||tag.d));KADR.hide();
+ const f=sift(shelf,$('lq').value,m=>m.name+' '+m.year+' '+m.genres.join(' ')+' '+m.genres.map(gatPl).join(' ')+(m.anime?' anime':''));libTags(f);$('lc').classList.toggle('szuka',!!(w.length||tag.k||tag.g.size||tag.d));KADR.hide();
  const l=f.filter(m=>tagFit(m,tag.k,tag.g,tag.d)).sort((a,b)=>s==='name'?a.name.localeCompare(b.name,'pl'):s==='added'||s==='size'?b[s]-a[s]:num(b[s])-num(a[s])||a.name.localeCompare(b.name,'pl'));
  const rows=l.length&&by&&!w.length&&tag.k!=='none'&&!(by==='dekady'?tag.d:tag.g.size),y=top===true?0:$('lc').scrollTop,was=new Map([...G.children].map(x=>[x.dataset.id,x.box?.scrollLeft]));G.className=rows?'rows':'grid';
  // spis odswieza sie sam, wiec przewiniecie rzedow musi to przetrwac
@@ -4737,7 +4738,7 @@ const seen=m=>m.id?hist.items.find(x=>x.kind===m.kind&&x.id===m.id):null,epSeen=
 const nextUp=(m,path)=>{const h=seen(m),ok=m.files.filter(f=>f.there);return ok.find(f=>f.path===path)||ok.find(f=>!f.watch.done&&!epSeen(h,f.season,f.episode))||ok[0]};
 async function histLoad(refresh){clearTimeout(histT);const r=await api('historia'+(refresh?'?refresh=1':'')),h=JSON.stringify(r.items);hist=r;if(h!==histLoad.h){histLoad.h=h;if(inLib()){if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else libShow()}}
  histShow();if(r.busy)histT=setTimeout(()=>histLoad().catch(()=>{}),1500)}
-function histShow(){const w=$('hq').value.toLowerCase().split(/\s+/).filter(Boolean),k=$('hk').value,all=hist.items,l=all.filter(x=>(!k||x.kind===k)&&w.every(q=>x.name.toLowerCase().includes(q))),m=$('hm'),f=all.filter(x=>x.kind==='movie').length;
+function histShow(){const k=$('hk').value,all=hist.items,l=sift(all.filter(x=>!k||x.kind===k),$('hq').value,x=>x.name),m=$('hm'),f=all.filter(x=>x.kind==='movie').length;
  m.className=hist.error?'err s':'dim s';m.replaceChildren([hist.error,!hist.linked.length?'Połącz Jellyfin albo Stremio, a zobaczysz tu wszystko, co obejrzano.':all.length?`${many(f,'film','filmy','filmów')} i ${many(all.length-f,'serial','seriale','seriali')} z ${hist.linked.join(' i ').replace('Jellyfin','Jellyfina')}.`:hist.busy||hist.error?'':'Nie ma tu jeszcze nic obejrzanego.',all.length&&!l.length?'Nic nie pasuje do filtra.':'',hist.busy?'Trwa odświeżanie…':''].filter(Boolean).join(' '));
  for(const[n,h]of[['Jellyfin','jellyfin'],['Stremio','obejrzane']])if(!hist.linked.includes(n))m.append(' ',el('a',{href:'#ustawienia/'+h,textContent:'Połącz '+n}));
  $('hr').disabled=!!hist.busy;$('hr').hidden=!hist.linked.length;
@@ -4824,7 +4825,7 @@ function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','wa
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else if(v==='kolekcje')$('sgh').insertBefore($('pf'),$('sgf'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale'||v==='kolekcje';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
  if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='kolekcje')SAG.enter();else SAG.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return KADR.clear();$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
-for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
+for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h){serial=false;qEnd()}if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
 $('lq').oninput=()=>libShow(true);for(const i of['lgr','ls']){const v=localStorage.getItem('bib_'+i);if(v!==null)$(i).value=v;if($(i).selectedIndex<0)$(i).selectedIndex=0;$(i).onchange=()=>{localStorage.setItem('bib_'+i,$(i).value);libShow(true)}}
@@ -4837,7 +4838,7 @@ setInterval(()=>{if(!document.hidden&&J.some(j=>!fin.includes(j.status)))disks()
 setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()=>{await state();disks();if(!st.addons.length&&location.hash.length<2)location.hash='#ustawienia/dodatki';oload().catch(()=>{});await wload()})();setInterval(()=>{if(document.hidden)return;if(wany())wload().catch(()=>{});oload().catch(()=>{});histLoad().catch(()=>{})},9e5);
 //TRYB_TV
 </script></body></html>"""
-for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
+for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML),
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//NOTATKI", notatki_strona.JS), ("//IKONY", ikony_strona.JS), ("/*IKONY*/", ikony_strona.CSS), ("<!--KADR-->", kadr_strona.HTML), ("/*KADR*/", kadr_strona.CSS), ("//KADR", kadr_strona.JS), ("//SERIAL", serial_strona.JS), ("/*SERIAL*/", serial_strona.CSS), ("/*NOTATKI*/", notatki_strona.CSS), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),

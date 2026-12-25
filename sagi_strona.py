@@ -19,11 +19,11 @@ HTML = r"""<section class="view" id="sag" hidden aria-label="Kolekcje"><div id="
 JS = r"""
 // ---------- kolekcje i sagi ----------
 const SAG=(()=>{let all=[],S=null,sel=new Set,busy=new Set,run=0,T=0,near=false,was='';const on=()=>document.body.dataset.v==='kolekcje',key=()=>{try{return decodeURIComponent(location.hash.slice(10))}catch{return''}};
- const open=(id,back)=>{near=!!back;location.hash='#kolekcje/'+encodeURIComponent(id)},films=n=>many(n,'film','filmy','filmów'),norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l').replace(/Ł/g,'L').toLowerCase();
+ const open=(id,back)=>{near=!!back;location.hash='#kolekcje/'+encodeURIComponent(id)},films=n=>many(n,'film','filmy','filmów');
  // ---------- lista ----------
  const card=s=>{const p=el('progress',{max:s.out||1,value:s.have});p.setAttribute('aria-label','Masz '+s.have+' z '+s.out);return el('button',{type:'button',className:'sgk',onclick:()=>open(s.id)},el('div',{className:'sgp'},...s.posters.map(u=>{const i=el('img',{src:u,alt:'',loading:'lazy'});i.onerror=()=>i.remove();return i})),el('b',{textContent:s.name}),
   el('span',{className:s.have&&s.have===s.out?'own':'dim',textContent:!s.have?films(s.out):s.have===s.out?'✓ masz wszystkie ('+s.out+')':`masz ${s.have} z ${s.out}`}),...(s.have&&s.have<s.out?[p]:[]))};
- function list(){const w=norm($('sgq').value).split(/\s+/).filter(Boolean),l=all.filter(s=>w.every(x=>norm(s.name+' '+s.titles).includes(x))),part=l.filter(s=>s.have&&s.have<s.out).sort((a,b)=>b.have/b.out-a.have/a.out),full=l.filter(s=>s.have&&s.have===s.out),rest=l.filter(s=>!s.have);
+ function list(){const l=sift(all,$('sgq').value,s=>s.name+' '+s.titles),part=l.filter(s=>s.have&&s.have<s.out).sort((a,b)=>b.have/b.out-a.have/a.out),full=l.filter(s=>s.have&&s.have===s.out),rest=l.filter(s=>!s.have);
   $('sgl').replaceChildren(...[['Zaczęte',part],['Masz w całości',full],[part.length||full.length?'Pozostałe':'Wszystkie',rest]].filter(x=>x[1].length).map(([t,x])=>el('section',{},el('h2',{textContent:`${t} (${x.length})`}),el('div',{},...x.map(card)))),...(all.length&&!l.length?[el('p',{className:'dim',textContent:'Nie znam takiej sagi. Spróbuj tytułu jednego z filmów po angielsku.'})]:[]))}
  async function load(){const r=await api('sagi'),h=JSON.stringify(r);if(!on()||key())return;clearTimeout(T);if(h!==was||!$('sgl').children.length){was=h;all=r.items;list()}$('sgm').className=r.error?'err s':'dim s';
   $('sgm').textContent=r.error?'Nie udało się sprawdzić filmów w TMDB: '+r.error:r.busy?'Sprawdzam w TMDB, czy pozostałe filmy z biblioteki też należą do sag…':r.tmdb?'':'Znam najpopularniejsze sagi. Z kluczem TMDB (Ustawienia → Polskie opisy) rozpoznam też pozostałe.';if(r.busy)T=setTimeout(()=>load().catch(()=>{}),2000)}

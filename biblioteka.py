@@ -830,6 +830,11 @@ def pokaz(sciezka, w_folderze=False):
     """Otwiera plik wideo w domyślnym odtwarzaczu albo zaznacza go w folderze."""
     if Path(sciezka).suffix.lower() not in napisy.WIDEO or not os.path.isfile(sciezka):
         return False
+    odslon(sciezka, w_folderze)
+    return True
+
+
+def odslon(sciezka, w_folderze):
     if os.name == "nt":
         if w_folderze:
             subprocess.Popen(f'explorer /select,"{sciezka}"')
@@ -839,4 +844,3 @@ def pokaz(sciezka, w_folderze=False):
         subprocess.Popen(["open", *(["-R"] if w_folderze else []), sciezka])
     else:
         subprocess.Popen(["xdg-open", os.path.dirname(sciezka) if w_folderze else sciezka])
-    return True

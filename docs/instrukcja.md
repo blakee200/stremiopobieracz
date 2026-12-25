@@ -225,11 +225,14 @@ Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki po
 
 ## Rekomendacje
 
-W „Rekomendacjach” są trzy zakładki. Dwie pierwsze mają działy Filmy, Seriale i Anime.
+W „Rekomendacjach” są cztery zakładki. „Propozycja” i „Quiz” mają działy Filmy, Seriale i Anime.
 
 - **Propozycja:** jeden tytuł z powodami, dla których warto go obejrzeć. „Zaproponuj coś innego” odkłada go na tydzień. Tytuły pochodzą z odkryć, z biblioteki, z watchlisty, z „Great Movies” Rogera Eberta albo z list z 4chana.
 - **Quiz:** prosty (4 pytania) albo rozbudowany (8-9 pytań). Przy odpowiedziach, które zawężają wybór, widać, ile tytułów zostanie.
 - **Listy:** tu wkleisz własną listę tytułów, każdy w osobnym wierszu, albo treść pliku CSV z eksportu Letterboxd. Sam link nie wystarczy, bo Letterboxd nie pozwala aplikacjom pobierać swoich stron.
+- **Premiery:** nowe i nadchodzące filmy, seriale, anime i mangi dobrane do Twojego gustu, z powodem przy każdym tytule.
+
+Premiery aplikacja zbiera sama co 12 godzin, gdy jest włączona. Gust poznaje z biblioteki, z polubionych na Letterboxd oraz z list anime i mangi na AniList. Szuka też nowych filmów reżyserów, których lubisz, kolejnych sezonów Twoich seriali i dalszych części znanych Ci historii. Bez klucza TMDB z „Polskich opisów” widać głównie filmy i seriale z ostatnich tygodni, a z kluczem także zapowiedzi na kolejne miesiące, polskie daty i opisy. Krzyżyk na karcie ukrywa tytuł. Mang aplikacja nie pobiera, tylko prowadzi na AniList.
 
 „Pobierz” otwiera wybór źródła, a przy serialu listę odcinków, gdzie zaznaczysz cały sezon. Gdy plik jest już na dysku, zamiast tego jest „Oglądaj” albo „Wybierz odcinek”.
 

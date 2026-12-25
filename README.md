@@ -11,6 +11,7 @@ Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i ot
 - **[Przeglądanie](docs/instrukcja.md#przeglądanie-po-gatunkach-i-latach):** popularne tytuły w rzędach jak w Stremio, z filtrami gatunku, dekady, roku i oceny.
 - **[Rekomendacje](docs/instrukcja.md#rekomendacje):** proponuje, co obejrzeć i dlaczego, a quiz wybiera film, serial albo anime z bazy, biblioteki, watchlisty, „Great Movies” Rogera Eberta i list z 4chana. Zbiera też premiery filmów, seriali, anime i mang pod Twój gust.
 - **[Biblioteka](docs/instrukcja.md#biblioteka):** pobrane tytuły w rzędach według gatunków albo dekad, z filtrami z boku i osobną sekcją anime.
+- **[Kolekcje](docs/instrukcja.md#kolekcje-i-sagi):** rozpoznaje, że film jest częścią sagi, pokazuje wszystkie części po kolei i pobiera brakujące.
 - **[Całe sezony naraz](docs/instrukcja.md#cały-sezon-albo-kilka-odcinków-naraz):** zaznaczasz odcinki, a aplikacja sama dobiera źródła w kolejności ze Stremio albo ważąc jakość, seedy i rozmiar.
 - **[Napisy](docs/instrukcja.md#automatyczne-napisy):** szuka ich w ośmiu bazach, dopasowuje do dźwięku i wbudowuje w plik, a na życzenie sprawdza i naprawia napisy w całej bibliotece.
 - **[Odtwarzacz](docs/instrukcja.md#odtwarzacz):** gra pliki z dysku w przeglądarce, pomija openingi i endingi, włącza następny odcinek i zapisuje obejrzane na AniList, w Jellyfinie i Stremio.

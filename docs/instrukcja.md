@@ -151,6 +151,16 @@ Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o 
 
 Pliki na odłączonym dysku zostają w bibliotece.
 
+### Kolekcje i sagi
+
+Zakładka „Kolekcje” w Bibliotece zna 245 sag, np. „Gwiezdne wojny”, „Harry Potter” i „Jamesa Bonda”. Na górze są te, z których masz już jakiś film, razem z informacją, ile części brakuje.
+
+Po wejściu w sagę widzisz wszystkie filmy w kolejności premier. Przy sagach, w których historia biegnie inaczej, możesz przełączyć listę na kolejność wydarzeń. Brakujące filmy są od razu zaznaczone: kliknij „Znajdź źródła”, a potem „Pobierz zaznaczone”. „Zaznacz bez pobocznych” w menu „⋯” pomija spin-offy, np. „Rogue One”. Zapowiedzi są na liście, ale nie da się ich zaznaczyć przed premierą. Nic nie pobiera się samo.
+
+Jeśli film należy do sagi, zobaczysz to też przy nim, np. „Część 3 z 12: Gwiezdne wojny”: w Bibliotece, w panelu ze źródłami i nad wynikami szukania.
+
+Sagi są rozpoznawane po numerze filmu, a nie po tytule, więc remake o tej samej nazwie do nich nie trafi. Z kluczem TMDB (Ustawienia → „Polskie opisy”) aplikacja rozpoznaje także sagi spoza swojej listy i dokłada nowe części.
+
 ### Sprawdzanie napisów
 
 „Napisy” w menu „⋯” Biblioteki otwierają ekran, który sprawdza wszystkie filmy i odcinki, także te pobrane dawno. Najpierw szybko przegląda, jakie napisy są w plikach i obok nich, a potem porównuje je z dźwiękiem. Przy dużej bibliotece trwa to kilka godzin, ale działa w tle, możesz je zatrzymać, a wyniki są zapamiętywane, więc następnym razem sprawdzane są tylko nowe i zmienione pliki. Samo sprawdzanie niczego nie zmienia.

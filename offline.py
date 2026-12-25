@@ -21,6 +21,7 @@ import odtwarzacz
 LOCK = threading.RLock()
 LISTA = []                  # {"id", "path", "name", "sub", "audio", "burn", "q", "state", "size", "file", "note", "error", "at", "got"}
 STAN = {"plik": None, "folder": None, "zainstaluj": None, "watek": None, "wysylane": 0}
+WYSYLKI = {}                # id -> ile połączeń właśnie pobiera ten plik
 TERAZ = {"id": "", "proces": None, "pct": 0.0, "eta": 0, "stop": False}
 BUDZIK = threading.Event()
 KONCOWKA = ".kinomat"
@@ -388,6 +389,14 @@ def tytul(sciezka):
     return n["name"] + (f" ({n['year']})" if n["year"] else "")
 
 
+def sezon(sciezka):
+    """Podpis, pod którym odcinki jednego sezonu są na liście razem. Pusty dla filmu."""
+    n = odtwarzacz.nazwa(sciezka)
+    if not n or n["kind"] != "series" or n["season"] is None:
+        return ""
+    return f"{n['name']}, " + (f"sezon {n['season']}" if n["season"] else "odcinki specjalne")
+
+
 def dodaj(sciezki, jezyk, sub="auto", audio=-1, burn=True, q=1080):
     """-> ile plików doszło do kolejki; tych samych nie robimy drugi raz"""
     ile = 0
@@ -399,7 +408,7 @@ def dodaj(sciezki, jezyk, sub="auto", audio=-1, burn=True, q=1080):
                 continue
             if stary:
                 LISTA.remove(stary)
-            LISTA.append({"id": secrets.token_urlsafe(18), **chce, "name": tytul(s), "state": "czeka", "size": 0, "file": "", "note": "", "error": "", "at": time.time(), "got": 0})
+            LISTA.append({"id": secrets.token_urlsafe(18), **chce, "name": tytul(s), "group": sezon(s), "state": "czeka", "size": 0, "file": "", "note": "", "error": "", "at": time.time(), "got": 0})
             ile += 1
         zapisz()
     uruchom()
@@ -430,7 +439,10 @@ def przenies(stara, nowa):
 
 def lista():
     with LOCK:
-        return [{**{k: x[k] for k in ("id", "path", "name", "state", "size", "note", "error")}, "got": bool(x["got"]),
+        for x in LISTA:
+            if "group" not in x:        # wpis sprzed podziału na sezony
+                x["group"] = sezon(x["path"])
+        return [{**{k: x[k] for k in ("id", "path", "name", "group", "state", "size", "note", "error")}, "got": x["got"], "sending": bool(WYSYLKI.get(x["id"])),
                  **({"pct": TERAZ["pct"], "eta": TERAZ["eta"]} if TERAZ["id"] == x["id"] else {})} for x in LISTA]
 
 
@@ -460,6 +472,7 @@ def wyslij(x, od, do, pisz):
     """Wysyła część pliku. Doszło do ostatniego bajtu = uznajemy za pobrany."""
     with LOCK:
         STAN["wysylane"] += 1
+        WYSYLKI[x["id"]] = WYSYLKI.get(x["id"], 0) + 1
     nie_usypiaj(True)
     try:
         with open(x["file"], "rb") as f:
@@ -479,3 +492,4 @@ def wyslij(x, od, do, pisz):
         nie_usypiaj(False)
         with LOCK:
             STAN["wysylane"] -= 1
+            WYSYLKI[x["id"]] -= 1

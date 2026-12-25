@@ -173,7 +173,7 @@ def opis(o, sciezka):
         k = biblioteka.KODY.get(k, k)
         k = k if k in biblioteka.JEZYKI else ""
         sub.append({"i": f"x{nr}", "lang": k, "name": biblioteka.JEZYKI.get(k, ""), "title": "osobny plik", "main": False, "ok": True, "forced": False})
-    return {"dur": dlugosc(o), "offset": poczatek(o) + ZAPAS, "codec": kodek(v), "height": wysokosc(v), "hdr": v.get("color_transfer") in HDR,
+    return {"dur": dlugosc(o), "offset": poczatek(o) + ZAPAS, "codec": kodek(v), "height": wysokosc(v),
             "rate": round(liczba((o.get("format") or {}).get("bit_rate")) / 1000), "rates": {h: b + d for h, (_, b, d) in JAKOSCI.items()},
             "audio": dzwiek, "subs": sub}
 

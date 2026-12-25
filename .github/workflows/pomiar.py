@@ -24,10 +24,12 @@ a.biblioteka.przeglad(a.library_dirs()); a.biblioteka.klucz_tmdb = lambda: ""; a
 R = lambda p, **k: a.Handler.route(None, "GET", p, k, {})
 print(N, "plikow", len(a.biblioteka.DANE["pliki"]))
 for p, k in (("/api/state", {}), ("/api/biblioteka", {}), ("/api/rekomendacje", {"section": "film"}), ("/api/sagi", {}), ("/api/premiery", {"section": "film"})): ile(p, lambda: R(p, **k), 7)
+import ctypes; K = ctypes.windll.kernel32; K.GetCurrentProcess.restype = ctypes.c_void_p; K.SetPriorityClass(ctypes.c_void_p(K.GetCurrentProcess()), 0x20)
 r = napisy.uruchom([sys.executable, "-c", "import ctypes;k=ctypes.windll.kernel32;k.GetCurrentProcess.restype=ctypes.c_void_p;print(hex(k.GetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()))),'zażółć')"])
 print(N, "priorytet narzedzi", r.returncode, r.stdout.strip())
 # start, z numerem wersji jak w prawdziwej instalacji
 import shutil
+cfg = a.load_config(); cfg["github"] = {}; a.save_config(cfg)
 Z = D / "app"; Z.mkdir(); [shutil.copy(f, Z) for f in KOD.glob("*.py")]; (Z / "wersja.txt").write_text("5e7c74f631cbbd4419241e5ed274d5388644edb8")
 for proba in range(3):
     t = time.perf_counter(); q = subprocess.Popen([sys.executable, str(Z / "stremio_picker.py")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

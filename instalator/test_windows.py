@@ -13,8 +13,10 @@ import sys
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import winreg
+import zipfile
 from ctypes import wintypes
 from pathlib import Path
 
@@ -164,6 +166,34 @@ def filmy():
                         "-preset", "ultrafast", *k[1:], "-c:a", "aac", "-c:s", "srt", "-metadata:s:s:0", "language=pol", str(d / (nazwa + ".mkv"))], check=True)
 
 
+def mangi(p):
+    """Czytnik na pliku CBZ, dział „Mangi” w Rekomendacjach i dodatek do PDF-ów."""
+    folder = FILMY / "Mangi" / "Próba"
+    folder.mkdir(parents=True, exist_ok=True)
+    obrazek = p.screenshot(type="png")
+    with zipfile.ZipFile(folder / "Próba 01.cbz", "w") as z:
+        for n in range(1, 4):
+            z.writestr(f"{n:03}.png", obrazek)
+    p.evaluate("location.hash='#mangi'")
+    time.sleep(3)
+    ok("Mangi: seria z dysku jest na półce", "Próba" in p.inner_text("body"))
+    zrzut("mangi")
+    p.evaluate("location.hash='#mangi/'+encodeURIComponent('Próba')")
+    plik = czekaj("Mangi: plik w serii", lambda: (pytaj(NOWY + "api/manga/seria?" + urllib.parse.urlencode({"name": "Próba"}))[1].get("items") or [{}])[0].get("file"), 20)
+    p.evaluate("f=>location.hash='#czytaj/'+encodeURIComponent(f)", plik)
+    czekaj("Mangi: czytnik pokazuje stronę", lambda: p.evaluate("[...document.images].some(i=>i.complete&&i.naturalWidth>300&&i.getBoundingClientRect().height>200)"), 20)
+    ok("Mangi: czytnik działa", True)
+    zrzut("czytnik")
+    p.evaluate("location.hash='#rekomendacje'")
+    p.locator("#rek").get_by_text("Mangi", exact=True).first.click(timeout=15000)
+    time.sleep(6)
+    ok("Rekomendacje: dział Mangi coś proponuje", len(p.inner_text("#rk")) > 80, p.inner_text("#rk")[:200].replace("\n", " "))
+    zrzut("rekomendacje-mangi")
+    kod = "import pathlib,manga;manga.STAN['plik']=pathlib.Path(r'%s');print(manga.pdfium().__name__)" % (NOWE / "manga.json")
+    w = subprocess.run([str(APKA / "python" / "python.exe"), "-c", kod], cwd=APKA, capture_output=True, text=True, errors="replace")
+    ok("Mangi: dodatek do PDF-ów działa", "pypdfium2" in w.stdout, w.stderr[-600:])
+
+
 def strona(pw):
     b = pw.chromium.connect_over_cdp("http://127.0.0.1:9333")
     return b, czekaj("strona w oknie", lambda: next((p for c in b.contexts for p in c.pages if p.url.startswith(NOWY)), None))
@@ -220,6 +250,7 @@ def main():
         time.sleep(8)
         zrzut("okno")
         odtwarzacz(p)
+        mangi(p)
         ekran = (u32.GetSystemMetrics(0), u32.GetSystemMetrics(1))
         zwykle = prostokat(h)
         s = p.context.new_cdp_session(p)

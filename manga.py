@@ -364,7 +364,7 @@ def pdfium():
                 raise BladMangi("Na tym komputerze nie otworzę PDF-ów. Zapisz mangę jako CBZ albo EPUB.")
             url = f"https://files.pythonhosted.org/packages/{kolo[0]}/pypdfium2-{PDFIUM}-py3-none-{kolo[1]}.whl"
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Kinomat"}), timeout=60) as o:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Komado"}), timeout=60) as o:
                     dane = o.read(40_000_000)
             except OSError:
                 raise BladMangi("Czytanie PDF-ów wymaga jednorazowego pobrania małego dodatku (ok. 4 MB), a internet nie odpowiada. Spróbuj ponownie za chwilę.") from None
@@ -474,7 +474,7 @@ def _epub(z):
     if not o:
         raise BladMangi("Ten EPUB jest uszkodzony i nie da się go otworzyć.")
     if "META-INF/encryption.xml" in z.namelist() and "META-INF/rights.xml" in z.namelist():
-        raise BladMangi("Ten EPUB jest zabezpieczony przez sklep (DRM), więc Kinomat go nie otworzy.")
+        raise BladMangi("Ten EPUB jest zabezpieczony przez sklep (DRM), więc Komado go nie otworzy.")
     poz = {atr(x, "id"): x for x in re.findall(r"<(?:\w+:)?item\b[^>]*>", o)}
     grzbiet = (re.search(r"<(?:\w+:)?spine\b[^>]*>", o) or [""])[0]
     nazwy, dokumenty, znaki, sa = [], {}, 0, set(z.namelist())

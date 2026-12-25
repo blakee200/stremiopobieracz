@@ -2,7 +2,7 @@
 
 [← Strona główna i uruchamianie](../README.md)
 
-Menu z boku dzieli aplikację na siedem ekranów: Szukaj, Watchlista, Seriale, Biblioteka, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
+Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlista, Szukaj, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
 **Spis treści**
 

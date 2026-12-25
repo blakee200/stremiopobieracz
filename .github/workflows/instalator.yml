@@ -1,4 +1,4 @@
-# Buduje instalator dla Windows, sprawdza go na czystym Windowsie i wystawia do pobrania.
+# Buduje instalator dla Windows, sprawdza go na czystym Windowsie. Gotowy plik jest w „Artifacts” przebiegu.
 # Na razie tylko wersja testowa Komado; main i zwykły Kinomat zostają bez zmian.
 name: Instalator
 on:
@@ -33,18 +33,3 @@ jobs:
         with: {name: zrzuty, path: zrzuty, if-no-files-found: ignore}
       - uses: actions/upload-artifact@v4
         with: {name: instalator, path: instalator/Komado-Test-instalator.exe}
-  wystaw:
-    needs: buduj
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with: {name: instalator}
-      - name: Wydanie próbne
-        env: {GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}'}
-        run: |
-          opis="Komado, czyli Kinomat pod nową nazwą, we własnym oknie i z ikoną przy zegarze. Staje obok obecnego Kinomatu i korzysta z kopii jego ustawień. Tylko Windows 10 i 11."
-          gh release view test >/dev/null 2>&1 || gh release create test --prerelease --latest=false --target "$GITHUB_SHA" --title "Komado (wersja do sprawdzenia)" --notes "$opis"
-          gh release upload test Komado-Test-instalator.exe --clobber
-          gh release edit test --title "Komado (wersja do sprawdzenia)" --notes "$opis"

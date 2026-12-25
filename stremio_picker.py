@@ -6,6 +6,8 @@ Tylko biblioteka standardowa Pythona (3.9+). Slucha tylko na 127.0.0.1; z innych
 import base64
 import contextlib
 import ctypes
+import functools
+import gzip
 import hashlib
 import http.client
 import json
@@ -225,11 +227,26 @@ def split_dirs(movies, series):
     return movies, series, str(s.parent / "Anime")
 
 
+READ = {"mark": None, "text": ""}      # ostatnio odczytane ustawienia; strona i praca w tle pytaja o nie co chwile, a odszyfrowanie trwa
+
+
+def saved_config():
+    """Ustawienia z pliku. Bez zmian w pliku nie odszyfrowujemy ich drugi raz."""
+    st = CONFIG.stat()
+    mark = st.st_mtime_ns, st.st_size, st.st_ino
+    if READ["mark"] != mark:
+        cfg = read_config(CONFIG)
+        if "warn" in cfg:       # odczyt klucza moze sie udac nastepnym razem
+            return cfg
+        READ.update(mark=mark, text=json.dumps(cfg))
+    return json.loads(READ["text"])     # za kazdym razem osobna kopia, bo wywolujacy ja zmienia
+
+
 def load_config():
     with LOCK:
         try:
             migrate_config()
-            cfg = read_config(CONFIG)
+            cfg = saved_config()
         except FileNotFoundError:
             cfg = {}
         except ValueError:
@@ -288,6 +305,7 @@ def save_config(cfg):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     os.replace(tmp, CONFIG)
+    READ["mark"] = None
 
 
 # ---------- biblioteka ----------
@@ -3591,12 +3609,18 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, body, ctype="application/json"):
+    def send(self, code, body, ctype="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else body.encode("utf-8") if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
+        # na tym samym komputerze pakowanie tylko by przeszkadzalo, a przez internet skraca pobieranie kilka razy
+        small = len(data) > 1400 and isinstance(body, (str, dict, list)) and zdalny.z_sieci(self.headers) and "gzip" in self.headers.get("Accept-Encoding", "")
+        if small:
+            data = page_gzip(body) if body is PAGE_REMOTE else gzip.compress(data, 5)
         self.send_response(code)
+        if small:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(data)
@@ -3615,7 +3639,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and u.path == "/favicon.ico":
             return self.send(200, skrot.IKONA, "image/x-icon")
         if self.command == "GET" and u.path in czcionka.PLIKI:
-            return self.send(200, czcionka.PLIKI[u.path], "font/woff2")
+            return self.send(200, czcionka.PLIKI[u.path], "font/woff2", "private, max-age=604800")
         if self.command == "GET" and u.path.startswith("/offline/"):    # zwykly link do pobrania; zamiast naglowka jest losowy adres
             return self.send_offline(u.path.split("/")[2])
         if self.headers.get("X-Picker") != "1":
@@ -4026,7 +4050,7 @@ input[type=checkbox]{width:18px;height:18px;padding:0;margin:0;flex:none;accent-
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grow{flex:1 1 200px}.gap{flex:1}.stack{display:flex;flex-direction:column;gap:12px}
 .dim{color:var(--dim)}.s{font-size:14px}.err{color:var(--bad)}.own{color:var(--ok);font-size:14px}.ln{display:flex;align-items:center;gap:10px;min-height:32px;cursor:pointer}.fld{display:grid;gap:5px;font-size:14px;color:var(--dim)}.fld>*{color:var(--fg)}
 nav{display:flex;flex-direction:column;gap:3px;padding:20px 10px 12px;overflow:auto}
-nav>button{display:flex;align-items:center;gap:12px;height:44px;flex:none;background:none;color:var(--dim)}nav>button:hover{background:none;color:var(--fg)}nav>button[aria-current]{color:var(--fg);font-weight:700}nav svg{flex:none}nav i{margin-left:auto;font-style:normal;font-size:13px;color:var(--fg)}
+nav>button{display:flex;align-items:center;gap:12px;height:44px;flex:none;background:none;color:var(--dim)}nav>button:hover{background:none;color:var(--fg)}nav>button[aria-current]{color:var(--fg);font-weight:700}nav svg{flex:none}nav i{margin-left:auto;font-style:normal;font-size:13px;color:var(--fg)}@media(min-width:761px){nav>.grp{margin-top:22px}}
 .logo{display:flex;align-items:center;gap:11px;font-size:16px;font-weight:700;padding:0 11px 18px}.logo img{width:26px;height:26px}
 #ub{display:grid;gap:9px;background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px;font-size:14px}#ub b{font-weight:600;overflow-wrap:anywhere}
 #sp{display:grid;gap:10px;padding:0 13px 12px;font-size:13px;color:var(--dim)}#sp>div{display:grid;gap:5px}#sp b{font-weight:600;color:var(--fg)}#sp progress{height:4px}.room{flex:1 0 100%;font-size:14px;color:var(--dim)}.room.err{color:var(--bad)}
@@ -4068,12 +4092,12 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
 /*PRZEGLADANIE*//*ODTWARZACZ*//*IKONY*//*NOTATKI*//*KADR*//*SERIAL*//*REKOMENDACJE*//*KALENDARZ*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*PODSUMOWANIE*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
-<button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
-<button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
-<button type="button" data-v="seriale"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="6" width="15" height="11" rx="2"/><path d="M6.5 2.5L10 6l3.5-3.5"/></svg>Seriale<i id="on"></i></button>
 <button type="button" data-v="biblioteka"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v14M7.5 3v14M12 3.5l4.5 13"/></svg>Biblioteka</button>
+<button type="button" data-v="seriale"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="6" width="15" height="11" rx="2"/><path d="M6.5 2.5L10 6l3.5-3.5"/></svg>Seriale<i id="on"></i></button>
+<button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
+<button class="grp" type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <!--REK_MENU-->
-<button type="button" data-v="pobieranie"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5l4.5 4.5 4.5-4.5M3 17h14"/></svg>Pobieranie<i id="jn"></i></button>
+<button class="grp" type="button" data-v="pobieranie"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5l4.5 4.5 4.5-4.5M3 17h14"/></svg>Pobieranie<i id="jn"></i></button>
 <div class="gap"></div><div id="sp"></div><div id="ub" hidden><span>Jest nowa wersja: <b id="un"></b></span><button class="main sm" type="button" id="ug">Zaktualizuj</button></div>
 <!--TV_MENU--><button type="button" data-v="ustawienia"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6h9M15 6h3M2 14h3M9 14h9"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Ustawienia</button></nav>
 <main>
@@ -4618,7 +4642,7 @@ async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie
 let shelf=[],libT=0;
 const inLib=()=>location.hash.startsWith('#biblioteka'),libKey=()=>decodeURIComponent(location.hash.slice(12));
 const many=(n,a,b,c)=>n+' '+(n===1?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c),dec=x=>String(x).replace('.',',');
-const shelfLoad=()=>api('biblioteka').then(r=>{shelf=r.items;libLoad.h='';if(inLib()&&!libKey())libShow();wtable();oshows()}).catch(()=>{});
+const shelfLoad=()=>api('biblioteka').then(r=>{const h=JSON.stringify(r.items);if(h!==libLoad.h){libLoad.h=h;shelf=r.items}if(inLib()&&!libKey())libDraw();wtable();oshows()}).catch(()=>{});
 // tagi (rodzaj, gatunki, dekada) mozna laczyc; bez wybranego gatunku biblioteka dzieli sie na podpisane rzedy
 const tag={k:'',g:new Set,d:0},decade=m=>Math.floor((parseInt(m.year)||0)/10)*10,KN={movie:'filmy',series:'seriale',anime:'anime',none:'bez dopasowania'},kindOf=m=>m.anime?'anime':m.id?m.kind:'none';
 const tagFit=(m,k,g,d)=>(!k||kindOf(m)===k)&&[...g].every(x=>m.genres.includes(x))&&(!d||decade(m)===d),tagClear=()=>{tag.k='';tag.g=new Set;tag.d=0};
@@ -4631,7 +4655,7 @@ function libTags(l){const n=(k,g,d)=>l.filter(m=>tagFit(m,k,g,d)).length,chip=(t
  box.scrollTop=y;if(foc)[...box.querySelectorAll('.tag')].find(b=>b.value===foc)?.focus({preventScroll:true})}
 // na waskim ekranie panel jest zwiniety, dopoki ktos go nie otworzy
 const NARROW=matchMedia('(max-width:760px)');function libPanel(open){$('ltg').hidden=!open;$('ltb').ariaExpanded=open}
-const libSide=()=>libPanel(!NARROW.matches&&localStorage.getItem('bib_filtry')==='1');libSide();NARROW.onchange=libSide;$('ltb').onclick=()=>{const o=$('ltg').hidden;libPanel(o);if(!NARROW.matches)localStorage.setItem('bib_filtry',o?'1':'0');for(const r of $('lg').children)r.box?.onscroll()};
+const libSide=()=>libPanel(!NARROW.matches&&localStorage.getItem('bib_filtry')==='1');libSide();NARROW.onchange=libSide;$('ltb').onclick=()=>{const o=$('ltg').hidden;libPanel(o);if(!NARROW.matches)localStorage.setItem('bib_filtry',o?'1':'0');rowArrows([...$('lg').children])};
 const libTile=m=>el('button',{className:'tile',m,type:'button',onclick:()=>location.hash='#biblioteka/'+encodeURIComponent(m.key)},pic(m),el('b',{textContent:m.name}),
  el('span',{className:'dim',textContent:[m.year,m.kind==='series'?many(m.have,'odcinek','odcinki','odcinków'):m.anime&&'film',m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(', ')}),...(seenTxt(m)?[el('span',{className:'own',textContent:seenTxt(m)})]:[]));
 // w anime „Animacja” i „Anime” pasuja do wszystkiego, wiec nie robia za rzad, chyba ze nie ma nic innego
@@ -4649,9 +4673,12 @@ function libShow(top){const w=$('lq').value.toLowerCase().split(/\s+/).filter(Bo
  const rows=l.length&&by&&!w.length&&tag.k!=='none'&&!(by==='dekady'?tag.d:tag.g.size),y=top===true?0:$('lc').scrollTop,was=new Map([...G.children].map(x=>[x.dataset.id,x.box?.scrollLeft]));G.className=rows?'rows':'grid';
  // spis odswieza sie sam, wiec przewiniecie rzedow musi to przetrwac
  G.replaceChildren(...(rows?libRows(l,by).map(x=>{const r=rowBox(x.name,x.f&&(()=>{x.f();libShow(true)}),x.l.length);r.dataset.id=x.id;r.box.replaceChildren(...x.l.slice(0,30).map(libTile));return r}):l.map(libTile)),...(shelf.length&&!l.length?[el('p',{className:'dim',style:'grid-column:1/-1',textContent:'Nic nie pasuje do tych filtrów i wyszukiwania.'})]:[]));
- if(rows)for(const r of G.children){r.box.scrollLeft=was.get(r.dataset.id)||0;r.box.onscroll()}$('lc').scrollTop=y}
+ if(rows){for(const r of G.children)if(was.get(r.dataset.id))r.box.scrollLeft=was.get(r.dataset.id);rowArrows([...G.children])}$('lc').scrollTop=y;libShow.as=libState()}
+// z czego powstala lista; bez zmian nie budujemy jej drugi raz. Szerokosc 0 = byla ukryta, wiec strzalki rzedow sa nieznane
+const libState=()=>{const w=$('lg').clientWidth;return w?JSON.stringify([w,libLoad.h,histLoad.h,$('lq').value,$('ls').value,$('lgr').value,tag.k,[...tag.g],tag.d]):''};
+function libDraw(){const now=libState();if(!now||now!==libShow.as)libShow();else KADR.hide()}
 async function libLoad(){clearTimeout(libT);const r=await api('biblioteka'),h=JSON.stringify(r.items);$('knb').textContent='Napisy'+(r.no_subs?` (czeka: ${r.no_subs})`:'');if(h!==libLoad.h||!r.items.length){libLoad.h=h;shelf=r.items}
- libShow();const a=shelf.filter(m=>m.anime).length,f=shelf.filter(m=>!m.anime&&m.kind==='movie').length,s=shelf.length-f-a;$('lm').className=r.error?'err s':shelf.length&&!(r.busy&&libLoad.r)?'dim s':'dim s pusto';if(!r.busy)libLoad.r=false;
+ libDraw();const a=shelf.filter(m=>m.anime).length,f=shelf.filter(m=>!m.anime&&m.kind==='movie').length,s=shelf.length-f-a;$('lm').className=r.error?'err s':shelf.length&&!(r.busy&&libLoad.r)?'dim s':'dim s pusto';if(!r.busy)libLoad.r=false;
  $('lm').textContent=[shelf.length?many(f,'film','filmy','filmów')+', '+many(s,'serial','seriale','seriali')+(a?`, ${a} anime`:'')+', razem '+sz(shelf.reduce((a,m)=>a+m.size,0))+'.':r.busy?'':'Nie ma tu jeszcze żadnych filmów. Pobierz coś albo dodaj w „Foldery” folder, w którym je trzymasz.',r.busy?'Trwa odświeżanie: '+(r.step||'zaczynam')+'…':r.error].filter(Boolean).join(' ');
  $('lr').disabled=r.busy;if(r.busy&&inLib())libT=setTimeout(()=>libLoad().catch(()=>{}),1500)}
 async function libFolders(b){const r=await api('biblioteka/foldery',b);$('lfl').replaceChildren(...r.map(f=>el('div',{className:'row'},el('span',{className:'grow',style:'overflow-wrap:anywhere',textContent:f.path+(f.there?'':' (nie widzę go, może dysk jest odłączony)')}),
@@ -4673,7 +4700,7 @@ const seen=m=>m.id?hist.items.find(x=>x.kind===m.kind&&x.id===m.id):null,epSeen=
  seenTxt=m=>{const h=seen(m);if(!h)return'';if(m.kind==='movie')return'✓ obejrzane';const n=m.eps.filter(([s,e])=>epSeen(h,s,e)).length;return n?n===m.eps.length?'✓ obejrzane':`✓ obejrzane ${n} z ${m.eps.length}`:''};
 // co wlaczyc: ostatnio ogladany odcinek (path), potem pierwszy nieobejrzany
 const nextUp=(m,path)=>{const h=seen(m),ok=m.files.filter(f=>f.there);return ok.find(f=>f.path===path)||ok.find(f=>!f.watch.done&&!epSeen(h,f.season,f.episode))||ok[0]};
-async function histLoad(refresh){clearTimeout(histT);const r=await api('historia'+(refresh?'?refresh=1':'')),h=JSON.stringify(r.items);hist=r;if(h!==histLoad.h){histLoad.h=h;if(inLib()){if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else libShow()}}
+async function histLoad(refresh){clearTimeout(histT);const r=await api('historia'+(refresh?'?refresh=1':'')),h=JSON.stringify(r.items);hist=r;if(h!==(histLoad.h||'[]')){histLoad.h=h;if(inLib()){if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else libShow()}}
  histShow();if(r.busy)histT=setTimeout(()=>histLoad().catch(()=>{}),1500)}
 function histShow(){const w=$('hq').value.toLowerCase().split(/\s+/).filter(Boolean),k=$('hk').value,all=hist.items,l=all.filter(x=>(!k||x.kind===k)&&w.every(q=>x.name.toLowerCase().includes(q))),m=$('hm'),f=all.filter(x=>x.kind==='movie').length;
  m.className=hist.error?'err s':'dim s';m.replaceChildren([hist.error,!hist.linked.length?'Połącz Jellyfin albo Stremio, a zobaczysz tu wszystko, co obejrzano.':all.length?`${many(f,'film','filmy','filmów')} i ${many(all.length-f,'serial','seriale','seriali')} z ${hist.linked.join(' i ').replace('Jellyfin','Jellyfina')}.`:hist.busy||hist.error?'':'Nie ma tu jeszcze nic obejrzanego.',all.length&&!l.length?'Nic nie pasuje do filtra.':'',hist.busy?'Trwa odświeżanie…':''].filter(Boolean).join(' '));
@@ -4785,6 +4812,11 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 
 
+@functools.lru_cache(maxsize=1)
+def page_gzip(page):
+    return gzip.compress(page.encode("utf-8"), 9)
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     # na Windows SO_REUSEADDR pozwolilby odpalic dwie kopie na jednym porcie
@@ -4828,9 +4860,13 @@ def main():
     serving = threading.Thread(target=srv.serve_forever, daemon=True)
     serving.start()
     open_page(url)
-    if not updated:
+    try:
+        auto = load_config()["auto_install"]
+    except Exception:       # uszkodzone ustawienia pokaze strona
+        auto = False
+    if not updated and auto:        # tylko wtedy warto czekac z otwarciem na odpowiedz GitHuba
         try:
-            if check_update(timeout=5) and load_config()["auto_install"]:
+            if check_update(timeout=5):
                 print("Instaluję nową wersję:", UPDATE["note"])
                 aktualizacja.zainstaluj(UPDATE["latest"], load_config()["github"].get("token"))
                 srv.shutdown()

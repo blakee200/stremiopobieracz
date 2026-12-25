@@ -18,6 +18,7 @@ import anime
 import napisy
 import tmdb
 import wydajnosc
+import zgodnosc
 
 CINEMETA = os.environ.get("PICKER_CINEMETA", "https://v3-cinemeta.strem.io")
 DZIEN = 86400
@@ -147,6 +148,7 @@ def opis_pliku(p):
     with LOCK:
         stary, znane = DANE["pliki"].get(s), DANE["pobrane"].get(s)
     if stary and stary["size"] == st.st_size and stary["mtime"] == st.st_mtime and bool(znane) == stary["pewne"] \
+            and not (not znane and stary["season"] == 1 and fansub(p) and napisy.rozpoznaj(p)["sezon"] != 1) \
             and not (stary["kind"] == "movie" and not znane and DLUGIE.match(p.stem.replace("_", " "))):
         return stary
     if znane:
@@ -195,6 +197,9 @@ def miejsce(w):
     n = DANE["numery"].get(klucz(w["kind"], w["title"], w["year"])) or {}
     if not n.get("reczne") and n.get("id") == numer(w) and (n.get("sezon", 1), n.get("od", 0)) != (1, 0):
         return n["sezon"], e + n["od"]
+    z_tytulu = zgodnosc.sezon_w_tytule(w["title"], wprost=True)      # „Tytuł 2nd Season - 06”, którego nie zna baza anime
+    if (z_tytulu or 1) > 1 and norm(w["title"]) != norm((DANE["opisy"].get(numer(w)) or {}).get("name") or ""):
+        return z_tytulu, e
     o = DANE["opisy"].get(numer(w)) or {}
     # przy seriach bez osobnych wpisów na sezony katalogi dzielą odcinki różnie i łatwo pomylić się o jeden
     if len(o.get("sezony") or []) > 1:

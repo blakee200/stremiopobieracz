@@ -49,6 +49,7 @@ import formaty
 import miernik
 import obrazki
 import tlumacz
+import zgodnosc
 import znaki
 
 MAC = sys.platform == "darwin"
@@ -250,6 +251,14 @@ def czysc(s):
     return re.sub(r"\s+", " ", s).strip(" -([")
 
 
+def sezon_folderu(p, tytul):
+    """„Tytuł S2”, „Tytuł 2nd Season [1080p]” jako nazwa folderu z plikami „Tytuł - 06”."""
+    n = zgodnosc.czysta(p.parent.name)
+    if not norm(tytul) or not norm(n).startswith(norm(tytul)) or zgodnosc.sezon_w_tytule(tytul):
+        return 1
+    return zgodnosc.sezon_w_tytule(n) or 1
+
+
 def tytul_rok(s):
     s = czysc(s)
     # ostatni rok w nazwie, ale nie na samym początku ("2012 (2009)", "1917")
@@ -273,7 +282,7 @@ def rozpoznaj(p):
     m = ANIME.match(p.stem.replace("_", " "))
     if m:
         sd = SEZON_DIR.match(p.parent.name)
-        t, s = m[1], int(sd[1]) if sd else 1
+        t, s = m[1], int(sd[1]) if sd else sezon_folderu(p, tytul_rok(m[1])[0])
         ms = re.search(r"(?i)\s+S(\d{1,2})$", t)
         if ms:
             t, s = t[:ms.start()], int(ms[1])

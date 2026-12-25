@@ -37,6 +37,7 @@ CIAGLE = ("TV", "TV_SHORT", "ONA")      # sezonem serialu może być tylko to, a
 SERIE = {}
 WERSJA = [0]    # rośnie po każdej zmianie w SERIE
 WPISY = {}      # numer AniList -> wpis poprzedniego sezonu
+katalog_nazwa = lambda vid: ""                  # aplikacja podstawia tu nazwę całego serialu
 katalog_seriali = lambda kind, imdb: None       # biblioteka podstawia tu opisy z Cinemeta
 
 
@@ -547,23 +548,66 @@ def dodatkowe(vid):
         return sorted(((k, w[1], w[2]) for k, w in SERIE.items() if w[0] == vid and not w[3]), key=lambda x: x[1:])
 
 
+def wpis_sezonu(vid, sezon, odcinek):
+    """-> (numer AniList wpisu z tym odcinkiem albo None, ile odcinków sezonu jest przed tym wpisem)"""
+    lista, od = mapa(), 0
+    dalszy = [x for x in dodatkowe(vid) if x[1] == sezon and x[2] < (odcinek or 0)]
+    if dalszy:
+        vid, sezon, od = dalszy[-1][0], 1, dalszy[-1][2]
+    if KITSU.fullmatch(vid):
+        return next((k for k, v in lista.items() if v[1] == int(vid[6:])), None) if sezon in (None, 1) else None, od
+    od, nr = max(((v[3], k) for k, v in lista.items() if v[0] == vid and v[2] == sezon and v[3] < odcinek and v[4] != "MOVIE"),
+                 default=(0, None), key=lambda x: (x[0], -x[1]))
+    return nr, od
+
+
+def do_zrodel(vid, sezon, odcinek):
+    """Po czym poznać wydania tego sezonu: miejsce w całym serialu i tytuły. Bez AniList zostają same numery.
+    vid „kitsu:…” ma numerację jednego sezonu (sezon = 1).  -> argumenty zgodnosc.cel i "id" całego serialu"""
+    korzen, s, e = w_serialu(vid, sezon, odcinek)
+    if KITSU.fullmatch(vid):
+        nr, od = next((k for k, v in mapa().items() if v[1] == int(vid[6:])), None), e - odcinek
+    else:
+        nr, od = wpis_sezonu(vid, sezon, odcinek)
+    out = {"id": korzen, "sezon": s, "odcinek": e, "od": od, "wlasne": [], "obce": [], "nazwane": [], "osobny": False}
+    if not nr:
+        return out
+    if not KITSU.fullmatch(korzen):     # AniList liczy sezony po kolei, a katalog bywa podzielony inaczej
+        miejsca = sorted({(v[2], v[3]) for v in mapa().values() if v[0] == korzen and v[2] > 0 and v[4] in CIAGLE})
+        if (s, od) in miejsca:
+            out["nazwane"].append(miejsca.index((s, od)) + 1)
+    try:
+        m = wpis(nr)
+    except BladAnime:
+        return out
+    if not m:
+        return out
+    nazwy = lambda x: [re.sub(r"\s*\(TV\)$", "", t) for t in (x.get("title") or {}).values() if t]
+    obok = lambda typ: [t for x in (m.get("relations") or {}).get("edges") or [] if x["relationType"] == typ and x["node"].get("format") in CIAGLE
+                        for t in nazwy(x["node"])]
+    slowami = lambda t: " " + " ".join(re.sub(r"[\W_]+", " ", t.casefold()).split()) + " "
+    # tytuł, który zawiera się w tytule sąsiedniego sezonu, niczego nie rozstrzyga
+    rozne = lambda lista, inne: [t for t in dict.fromkeys(lista) if len(uprosc(t)) >= 4 and not any(slowami(t) in slowami(i) for i in inne)]
+    wczesniej, numer = obok("PREQUEL"), numer_w_tytule(m)[0]
+    if KITSU.fullmatch(korzen) and (wczesniej or (numer or 1) > 1):
+        out.update(osobny=True, sezon=numer or s)
+    if od or out["sezon"] > 1 or wczesniej:
+        out["wlasne"] = rozne(nazwy(m), [*wczesniej, katalog_nazwa(korzen)])
+    out["obce"] = rozne(obok("SEQUEL"), nazwy(m))
+    out["nazwane"].append(numer)
+    return out
+
+
 def do_napisow(i):
     """Tytuły dokładnie tego sezonu (albo filmu) z AniList i numer odcinka liczony w tym sezonie. None = nie wiadomo."""
     vid, sezon, odcinek = str(i.get("imdb") or ""), i["sezon"], i["odcinek"]
     if not vid:
         return None
     try:
-        lista, od = mapa(), 0
-        dalszy = [x for x in dodatkowe(vid) if x[1] == sezon and x[2] < (odcinek or 0)] if i["typ"] == "episode" else []
-        if dalszy:
-            vid, sezon, od = dalszy[-1][0], 1, dalszy[-1][2]
-        if KITSU.fullmatch(vid):
-            nr = next((k for k, v in lista.items() if v[1] == int(vid[6:])), None) if sezon in (None, 1) else None
-        elif i["typ"] == "episode":
-            od, nr = max(((v[3], k) for k, v in lista.items() if v[0] == vid and v[2] == sezon and v[3] < odcinek and v[4] != "MOVIE"),
-                         default=(0, None), key=lambda x: (x[0], -x[1]))
+        if i["typ"] == "episode" or KITSU.fullmatch(vid):
+            nr, od = wpis_sezonu(vid, sezon, odcinek)
         else:
-            nr = next((k for k, v in lista.items() if v[0] == vid and v[4] == "MOVIE"), None)
+            nr, od = next((k for k, v in mapa().items() if v[0] == vid and v[4] == "MOVIE"), None), 0
         m = wpis(nr) if nr else None
     except (BladAnime, OSError, ValueError, TypeError):
         return None

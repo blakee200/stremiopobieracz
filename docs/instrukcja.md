@@ -70,6 +70,8 @@ Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, apli
 
 Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, aplikacja nie wybiera sama, bo mogłaby pobrać zły odcinek.
 
+Przy anime aplikacja sprawdza też, czy nazwa źródła zgadza się z sezonem i odcinkiem. Plik „Tytuł - 06” bez numeru sezonu może być odcinkiem pierwszego sezonu, dlatego przy drugim nie wybiera się sam. Na liście źródeł ma dopisek „nie wiadomo, czy to ten sezon”, a plik z innym numerem „inny sezon lub odcinek”. Oba możesz pobrać ręcznie. Jeśli serwer poda plik o nazwie z innego sezonu, niż zapowiadał opis, aplikacja go nie pobierze i weźmie następne źródło.
+
 ## Anime
 
 Na ekranie „Szukaj” wybierz „Anime” i wpisz tytuł po angielsku, po japońsku (`葬送のフリーレン`) albo w romaji (`Sousou no Frieren`). Wyniki pochodzą z bazy [AniList](https://anilist.co), bez konta i klucza. Wszystkie sezony serialu są pod jednym kafelkiem, a po wpisaniu tytułu konkretnego sezonu otwiera się od razu ten sezon.

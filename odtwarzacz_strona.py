@@ -47,7 +47,8 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><canvas id="o
 <div id="odc" hidden></div><div id="odzk" role="status" hidden></div>
 <div id="odtv" role="dialog" aria-label="Prześlij na telewizor" hidden><h2>Prześlij na telewizor</h2><p class="dim s" id="odts" role="status"></p><div id="odtl"></div><button type="button" id="odtr">Szukaj ponownie</button>
 <details><summary class="s">Nie widać telewizora?</summary><form id="odtf" class="stack" style="padding-top:12px"><p class="dim s">Telewizor musi być włączony i w tej samej sieci domowej co ten komputer. Możesz też wpisać jego adres IP z ustawień sieci w telewizorze.</p><div class="row"><input class="grow" id="odta" aria-label="Adres IP telewizora" placeholder="192.168.1.20" required><button class="main">Dodaj</button></div></form></details></div>
-<div id="odi" role="dialog" aria-label="Odcinki" hidden><div class="row"><h2 class="gap" id="odin"></h2><select id="odis" aria-label="Sezon"></select><button type="button" id="odix">Zamknij</button></div><div class="l" id="odil"></div></div>
+<div id="odi" role="dialog" aria-label="Odcinki" hidden><div class="row"><h2 class="gap" id="odin"></h2><select id="odis" aria-label="Sezon"></select><button type="button" id="odir" hidden>Co było ostatnio?</button><button type="button" id="odix">Zamknij</button></div><div class="l" id="odil"></div></div>
+<div id="odre" role="dialog" aria-label="Co było ostatnio" hidden></div>
 <div id="odp" hidden><h2>Dźwięk i jakość</h2>
 <label class="fld">Dźwięk <select id="oda"></select></label>
 <label class="fld">Jakość <select id="odqs"></select></label>
@@ -62,7 +63,7 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><canvas id="o
 <h2>Odtwarzanie</h2>
 <label class="fld">Strzałki przewijają o <output></output><input type="range" data-k="step" min="0" max="5" step="0.1"></label>
 <label class="fld">Prędkość <select data-k="rate"><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
-<label class="ln s"><input type="checkbox" data-k="op"> Pomijaj openingi</label><label class="ln s"><input type="checkbox" data-k="ed"> Pomijaj endingi</label><label class="ln s"><input type="checkbox" data-k="next"> Włączaj następny odcinek</label>
+<label class="ln s"><input type="checkbox" data-k="op"> Pomijaj openingi</label><label class="ln s"><input type="checkbox" data-k="ed"> Pomijaj endingi</label><label class="ln s"><input type="checkbox" data-k="next"> Włączaj następny odcinek</label><label class="ln s"><input type="checkbox" data-k="recap"> Po kilku dniach przerwy proponuj przypomnienie</label>
 <div class="stack dom"><h2>Zrzuty ekranu</h2><p class="s">Folder: <span class="dim" id="odzd" style="overflow-wrap:anywhere"></span></p><button type="button" id="odzb">Zmień folder</button></div>
 <p class="dim s">Spacja: pauza. ← →: przewijanie. ↑ ↓: głośność. F: pełny ekran. T: telewizor. M: wycisz. N: następny odcinek. E: spis odcinków. S: pomiń opening lub ending. Z: zrzut ekranu. G i H: napisy wcześniej lub później o 0,1 s, z Shiftem o 1 s. Esc: wróć.</p></div></div>
 <div id="tvp" hidden><button type="button" id="tvo" title="Otwórz pilota"></button><button type="button" class="sm" id="tvb"></button><button type="button" class="sm" id="tvx">Zakończ</button></div>
@@ -73,7 +74,7 @@ JS = r"""
 const{hms,watch,recent,playerRoute,ODT}=(()=>{
 //SKALOWANIE
 const PC=matchMedia('(hover:hover)').matches,LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'},KEY='odtwarzacz',AHEAD=40;
-const S={step:5,rate:1,op:true,ed:true,next:true,vol:1,mute:false,audio:'',sub:'auto',q:0,upA:PC?'anime':'off',upF:PC?'film':'off',...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
+const S={step:5,rate:1,op:true,ed:true,next:true,recap:true,vol:1,mute:false,audio:'',sub:'auto',q:0,upA:PC?'anime':'off',upF:PC?'film':'off',...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
 const keep=()=>{localStorage[KEY]=JSON.stringify(S)},sleep=t=>new Promise(r=>setTimeout(r,t)),box=$('od'),v=$('odv');
 const hms=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=String(t%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`};
 // ksztalty z Material Icons (Apache 2.0)
@@ -188,14 +189,20 @@ function look(){for(const i of['ods1','ods2']){const d=$(i).style;d.fontSize=5*S
 async function findSegs(p){while(cur===p){try{const r=await api('odtwarzacz/segmenty?path='+encodeURIComponent(p));if(cur!==p)return;segs={op:r.op,ed:r.ed};marks();clock();if(!r.busy)return}catch{return}await sleep(3000)}}
 const marks=()=>$('odg').replaceChildren(...['op','ed'].filter(k=>segs[k]).map(k=>{const[a,b]=segs[k],i=el('i',{className:'seg',title:k==='op'?'Opening':'Ending'});i.style.left=a/F.dur*100+'%';i.style.width=(b-a)/F.dur*100+'%';return i}));
 function card(k='',...c){if(k===cardK)return;cardK=k;clearInterval(cardT);$('odc').hidden=!k;$('odc').replaceChildren(...c)}
+// po przerwie w serialu: propozycja przypomnienia. Czeka 20 s i ustepuje dopiero po wyborze
+function recapAsk(){const r=F.recap;if(!r?.ask||!S.recap||tv)return;card('recap',el('span',{className:'dim s',textContent:`Ostatnio oglądane ${r.days} dni temu`}),el('b',{textContent:'Przypomnieć, co się działo?'}),el('div',{className:'row'},btn('Przypomnij',()=>{card();recap(true)},'main'),btn('Nie trzeba',()=>card())));cardT=setInterval(()=>card(),20000)}
+let recapPlay=false;
+function recap(on){const b=$('odre');if(on===!b.hidden)return;b.hidden=!on;if(!on){b.replaceChildren();if(recapPlay&&cur&&!tv)play();recapPlay=false;return wake()}
+ if(cardK==='recap')card();menu();openList(false);panel(false);tvPanel(false);recapPlay=!tv&&want;if(recapPlay){want=false;v.pause();ui()}NOTKA.fill(b,F.path,false,F.recap,btn('Oglądaj dalej',()=>recap(false),'main'));wake()}
+$('odir').onclick=()=>recap(true);
 const btn=(t,f,c='')=>el('button',{type:'button',className:c,textContent:t,onclick:f});
 const past=k=>{const t=segs[k][1]-(k==='op'?.5:0);free[k]=true;seek(t,true)},tail=()=>F.dur-segs.ed[1]>8;
 function step(t){if(!F||target!==null)return;
  for(const[k,n]of[['op','opening'],['ed','ending']]){const s=segs[k];if(!s||t<s[0]||t>=s[1]-2||k==='ed'&&!tail())continue;
-  if(S[k]&&!free[k]){past(k);card('undo'+k,el('div',{className:'row'},el('span',{textContent:'Pominięto '+n}),btn('Cofnij',()=>{seek(s[0]);free[k]=true})));cardT=setInterval(()=>card(),7000)}
-  else card('skip'+k,btn('Pomiń '+n,()=>past(k),'main'));return}
+  if(S[k]&&!free[k]){past(k);if(cardK!=='recap')card('undo'+k,el('div',{className:'row'},el('span',{textContent:'Pominięto '+n}),btn('Cofnij',()=>{seek(s[0]);free[k]=true})));cardT=setInterval(()=>card(),7000)}
+  else if(cardK!=='recap')card('skip'+k,btn('Pomiń '+n,()=>past(k),'main'));return}
  if(segs.ed&&!tail()&&t>=segs.ed[0]&&F.next&&!stay)return end(8);
- if(!cardK.startsWith('undo')&&!v.ended)card()}
+ if(!cardK.startsWith('undo')&&cardK!=='recap'&&!v.ended)card()}
 function end(sec){const n=F.next;if(!n)return card('last',el('b',{textContent:F.kind==='series'?'To ostatni pobrany odcinek.':'Koniec filmu.'}),el('div',{className:'row'},btn('Wróć do biblioteki',()=>quit(),'main'),btn('Obejrzyj od początku',()=>{seek(0);play()})));
  if(cardK==='next')return;const auto=S.next&&(S.ed||v.ended)&&!stay,b=btn('',go,'main'),lab=()=>b.textContent=auto?`Odtwórz teraz (${sec})`:'Odtwórz';lab();
  card('next',el('span',{className:'dim s',textContent:'Następny odcinek'}),el('b',{textContent:label(n)}),el('div',{className:'row'},b,...(auto?[btn('Zostań tutaj',()=>{stay=true;card();if(v.ended)end(0)})]:[])));
@@ -207,10 +214,10 @@ async function save(leave){if(!F||!moved||tv)return;saved=Date.now();const t=now
  try{await fetch('/api/odtwarzacz/pozycja',{method:'POST',headers:{'X-Picker':'1'},body:JSON.stringify(b),keepalive:!!leave})}catch{}}
 addEventListener('pagehide',()=>{if(cur)save(true)});
 // ---- otwieranie i zamykanie ----
-function stop(){const s=save(true);shotCard();tvOff();gen++;ctrl?.abort();subC?.abort();clearTimeout(seekT);card();cur='';F=null;ms=sb=null;v.pause();v.removeAttribute('src');v.load();return s}
+function stop(){const s=save(true);shotCard();tvOff();gen++;ctrl?.abort();subC?.abort();clearTimeout(seekT);card();recapPlay=false;recap(false);cur='';F=null;ms=sb=null;v.pause();v.removeAttribute('src');v.load();return s}
 async function open_(p,at){cur=p;F=null;segs={};free={};stay=false;moved=false;want=true;tries=0;delay=0;target=null;subI='';cues=[];shown='';$('odp').hidden=$('odtv').hidden=true;menu();$('ode').setAttribute('aria-expanded',false);box.hidden=false;card();marks();$('odn').textContent='';$('odo').hidden=$('odj').hidden=true;$('oda').replaceChildren();$('odqs').replaceChildren();$('odi').hidden=true;$('odj').setAttribute('aria-expanded',false);have=[];showList.k='';ui();wake();note(true);
  try{let r,again=at!==undefined;for(;;){r=await api('odtwarzacz/otworz',{path:p,again});if(cur!==p)return;if(!r.prepare)break;again=false;note('Przygotowuję odtwarzacz. To jednorazowa instalacja i potrwa kilka minut…');await sleep(2500);if(cur!==p)return}
-  F=r;$('odn').textContent=label(F);$('odo').hidden=!F.next;$('odj').hidden=F.kind!=='series';
+  F=r;$('odn').textContent=label(F);$('odo').hidden=!F.next;$('odj').hidden=F.kind!=='series';$('odir').hidden=!F.recap;
   aud=(F.audio.find(a=>S.audio&&a.lang===S.audio)||F.audio.find(a=>a.main)||F.audio[0])?.i??-1;const al=F.audio.find(a=>a.i===aud)?.lang,L=F.subs.filter(s=>s.ok),of=(l,f)=>L.find(s=>s.lang===l&&s.forced===f);
   subI=(S.sub==='off'?null:S.sub!=='auto'?of(S.sub,false)||of(S.sub,true)||of(F.sub_lang,false):al===F.sub_lang?of(al,true):of(F.sub_lang,false)||L.find(s=>s.main&&!s.forced)||L.find(s=>!s.lang&&!s.forced))?.i||'';shiftSet(F.delays[subI]||0);
   const nm=x=>[x.name||(x.title?'':'nieznany język'),x.title,x.info].filter(Boolean).join(', ');
@@ -218,7 +225,7 @@ async function open_(p,at){cur=p;F=null;segs={};free={};stay=false;moved=false;w
   $('odk').replaceChildren(el('option',{value:'',textContent:'wyłączone'}),...F.subs.map(s=>el('option',{value:s.i,textContent:nm(s)+(s.forced?', wymuszone':'')+(s.ok?'':' (obrazkowe, nieobsługiwane)'),disabled:!s.ok,selected:s.i===subI})));
   quality();const t=at??(F.watch.pos>5&&F.watch.pos<F.dur-10?F.watch.pos:0);
   panel();const on=await api('tv/stan').catch(()=>({}));if(cur!==p)return;if(on.active){findSegs(p);tvOn(on);if(on.path!==p)await cast(on.id,t);return}
-  if(at===undefined&&t)flash('Od '+hms(t));start(t);subs(t);findSegs(p)}
+  if(at===undefined&&t)flash('Od '+hms(t));start(t);subs(t);findSegs(p);if(at===undefined)recapAsk()}
  catch(e){if(cur===p)fail(e.message)}}
 // ---- spis odcinkow: tytuly i zdjecia z katalogu, a pliki z dysku ----
 let have=[],CAT={},iSea=null;
@@ -248,7 +255,7 @@ const icon=(id,h)=>{const b=$(id);if(b.ico!==h){b.ico=h;b.innerHTML=h}};
 function ui(){clock();const on=tv?tv.state!=='pauza':want&&!v.ended;const t=F?now():0,d=F?.dur||0,p=d?t/d*100:0,s=F&&!tv&&span(t);icon('ody',on?PAUSE:PLAY);$('ody').setAttribute('aria-label',on?'Pauza (spacja)':'Odtwarzaj (spacja)');$('odd').textContent=d?hms(t)+' / '+hms(d):'';const L=$('odpas');L.querySelector('.pos').style.width=p+'%';L.querySelector('.dot').style.left=p+'%';
  const b=L.querySelector('.buf');b.style.left=p+'%';b.style.width=s?(s[1]-t)/d*100+'%':0;L.setAttribute('aria-valuemax',Math.round(d));L.setAttribute('aria-valuenow',Math.round(t));L.setAttribute('aria-valuetext',hms(t));
  v.volume=S.vol;v.muted=S.mute;const l=tv?(tv.vol??0)/100:S.mute?0:S.vol;icon('odu',l>.5?VOL:l?LOW:MUTE);$('odu').setAttribute('aria-label',l?'Wycisz (M)':'Włącz dźwięk (M)');if(document.activeElement!==$('odv2'))$('odv2').value=l;$('odu').disabled=$('odv2').disabled=!!tv&&tv.vol==null}
-const open1=()=>['odi','odtv','odp','odmn'].map($).find(e=>!e.hidden),PAD=()=>document.body.classList.contains('pad');
+const open1=()=>['odre','odi','odtv','odp','odmn'].map($).find(e=>!e.hidden),PAD=()=>document.body.classList.contains('pad');
 let touch=false,hid=false;
 function wake(){box.classList.remove('idle');look();clearTimeout(idleT);idleT=setTimeout(()=>{if(want&&!v.paused&&!open1()&&(PAD()||!box.querySelector('select:focus,button:focus-visible'))){if(PAD()&&box.contains(document.activeElement))document.activeElement.blur();box.classList.add('idle');look()}},touch?4500:2800)}
 const toggle=()=>{if(!F)return;if(tv){if(!['gra','pauza'].includes(tv.state))return;const go=tv.state==='pauza';tv.pos=now();tvAt=Date.now();tv.state=go?'gra':'pauza';tvDo(go?'play':'pause');return tvUi()}if(v.ended){seek(0);play()}else if(want){want=false;v.pause();save()}else play();ui();wake()};
@@ -260,7 +267,7 @@ v.ontimeupdate=()=>{if(!F)return;ui();step(v.currentTime);if(Date.now()-saved>50
 v.onplaying=()=>{moved=true;note();ui();wake()};v.onwaiting=()=>{if(cur)note(true)};v.onseeked=()=>{if(target===null&&v.readyState>2)note();draw()};v.oncanplay=()=>{if(target===null)note()};
 v.onplay=()=>{want=true;ui()};v.onpause=()=>{const g=gen;setTimeout(()=>{if(g===gen&&cur&&v.paused&&!v.ended&&target===null){want=false;ui();wake()}},50)};
 v.onended=()=>{save();ui();wake();cardK==='next'||end(5)};
-v.onclick=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else if(touch&&want&&!v.paused){clearTimeout(idleT);box.classList.add('idle');look()}else toggle()};v.ondblclick=()=>{if(!touch)full()};$('ody').onclick=toggle;$('odo').onclick=go;$('odu').onclick=mute;$('odw').onclick=full;$('odq').onclick=quit;
+v.onclick=()=>{if(!$('odre').hidden)recap(false);else if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else if(touch&&want&&!v.paused){clearTimeout(idleT);box.classList.add('idle');look()}else toggle()};v.ondblclick=()=>{if(!touch)full()};$('ody').onclick=toggle;$('odo').onclick=go;$('odu').onclick=mute;$('odw').onclick=full;$('odq').onclick=quit;
 for(const n of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(n,()=>{const f=!!fsEl();$('odw').innerHTML=f?SMALL:FULL;$('odw').setAttribute('aria-label',(f?'Zamknij pełny ekran':'Pełny ekran')+' (F)')});$('odw').innerHTML=FULL;box.onpointermove=wake;
 // dotyk: pierwsze dotkniecie tylko pokazuje schowane przyciski, a kolejne w obraz je chowa. Mysz dziala jak dotad
 box.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';hid=touch&&box.classList.contains('idle')&&!!e.target.closest('#odv,#odb,#odt');if(hid)e.stopPropagation();wake()},true);
@@ -326,10 +333,10 @@ let pillT=0;async function pill(){clearTimeout(pillT);let r=null;try{r=await api
  pillT=setTimeout(pill,on?3000:20000)}
 pill();addEventListener('hashchange',()=>setTimeout(pill,300));
 $('ode').onclick=()=>{menu();tvPanel(false);openList(false);panel($('odp').hidden)};$('odr').onclick=()=>{Object.assign(S,LOOK);keep();panel();shown='';draw()};
-const esc=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else quit()},list_=()=>{if(F?.kind==='series')openList($('odi').hidden)},skip=()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)};
+const esc=()=>{if(!$('odre').hidden)recap(false);else if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else quit()},list_=()=>{if(F?.kind==='series')openList($('odi').hidden)},skip=()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)};
 document.addEventListener('keydown',e=>{if(!cur||$('pk').open||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key,t=e.target;
  if(k==='Escape'){e.preventDefault();if(!fsEl()||open1())esc();return}
- if(t.closest?.('#odp,#odtv,#odmn')||t.tagName==='SELECT'||(k===' '||k==='Enter')&&t.tagName==='BUTTON'&&t.matches(':focus-visible'))return;
+ if(t.closest?.('#odp,#odtv,#odmn,#odre')||t.tagName==='SELECT'||(k===' '||k==='Enter')&&t.tagName==='BUTTON'&&t.matches(':focus-visible'))return;
  const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:list_,s:skip,z:shot,g:()=>shift(e.shiftKey?-1:-.1),h:()=>shift(e.shiftKey?1:.1)}[k];
  if(!f)return;e.preventDefault();if(e.repeat&&!k.startsWith('Arrow')&&k!=='g'&&k!=='h')return;f();wake()},true);
 // ---- ostatnio ogladane ----

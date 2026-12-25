@@ -109,10 +109,10 @@ def numery(nazwa, seria=""):
 def nazwa_serii(nazwa):
     """„[Grupa] Berserk v01 (2003) (Digital)” -> „Berserk”"""
     s = bez_nawiasow(nazwa)
-    znaki = [m for m in (TOM.search(s), ROZDZIAL.search(s)) if m and s[:m.start()].strip(" .,-#:")] or [m for m in [NUMER.search(s)] if m and s[:m.start()].strip(" .,-#:")]
+    znaki = [m for m in (TOM.search(s), ROZDZIAL.search(s)) if m and s[:m.start()].strip(" .,-–—#:")] or [m for m in [NUMER.search(s)] if m and s[:m.start()].strip(" .,-–—#:")]
     if znaki:
         s = s[:min(m.start() for m in znaki)]
-    return re.sub(r"\s+", " ", s).strip(" .,-#:") or bez_nawiasow(nazwa)
+    return re.sub(r"\s+", " ", s).strip(" .,-–—#:") or bez_nawiasow(nazwa)
 
 
 def ile(x):
@@ -128,7 +128,7 @@ def etykieta(nazwa, seria):
         return czesci[0] if len(czesci) == 1 else czesci[0] + ", " + czesci[1].lower()
     s = bez_nawiasow(nazwa)
     if s.casefold().startswith(seria.casefold()) and len(s) > len(seria):
-        s = s[len(seria):].strip(" .,-_:") or s
+        s = s[len(seria):].strip(" .,-–—_:") or s
     return s
 
 
@@ -957,6 +957,7 @@ def na_anilist(token, konto, wszystkie, moje, przerwa=2.2):
 
 def pilnuj(koniec, folder, konto):
     """Wątek w tle. konto() -> (token, nazwa, czy synchronizować)"""
+    RUCH.set()      # pierwszy przegląd od razu, bo z NA_DYSKU korzystają też Rekomendacje
     while not koniec():
         RUCH.wait(600)
         RUCH.clear()

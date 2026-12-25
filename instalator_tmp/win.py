@@ -20,11 +20,11 @@ c=subprocess.run([os.path.join(os.environ['SystemRoot'],'System32','tar.exe'),'-
 os.unlink(M/'Siodemka 01.cb7');subprocess.run(['7z','a',str(M/'Siodemka 01.cb7'),'.'],cwd=d,check=True,stdout=subprocess.DEVNULL)
 t=manga.tom(M/'Siodemka 01.cb7');ok(len(t['pages'])==11,'cb7 '+str(t['pages'][:2]))
 subprocess.run([sys.executable,'-m','pip','download','rarfile','--no-binary',':all:','--no-deps','-d',str(T/'r')],stdout=subprocess.DEVNULL)
-subprocess.run(['tar','-xf',str(next((T/'r').glob('*.tar.gz'))),'-C',str(T/'r')])
+shutil.unpack_archive(next((T/'r').glob('*.tar.gz')),T/'r')
 tar=os.path.join(os.environ['SystemRoot'],'System32','tar.exe');print(subprocess.run([tar,'--version'],capture_output=True,text=True).stdout)
 for r in sorted((T/'r').rglob('*.rar')):
     if r.name in('rar3-comment-plain.rar','rar5-quick-open.rar','rar5-solid.rar','rar3-solid.rar','rar5-comment.rar','rar3-old.rar','rar5-blake.rar'):
-        o=T/'o'/r.stem;o.mkdir(parents=True);c=subprocess.run([tar,'-xf',str(r),'-C',str(o)],capture_output=True,text=True,errors='replace');print(r.name,c.returncode,len([x for x in o.rglob('*') if x.is_file()]),c.stderr[:120])
+        o=T/'o'/r.stem;o.mkdir(parents=True);c=subprocess.run([tar,'-xf','-'],cwd=o,stdin=open(r,'rb'),capture_output=True,text=True,errors='replace');print(r.name,c.returncode,len([x for x in o.rglob('*') if x.is_file()]),c.stderr[:120])
 # prawdziwy serwer: dodanie z polskimi znakami, strona PDF i usuniecie
 env={**os.environ,'PICKER_CONFIG':str(T/'c'/'config.json'),'PICKER_PORT':'8797','PICKER_NO_BROWSER':'1','PICKER_KONSOLA':'1'};(T/'c').mkdir()
 (T/'c'/'config.json').write_text(json.dumps({'movie_dir':str(T/'Filmy'),'series_dir':str(T/'Seriale'),'anime_dir':str(T/'Anime')}))

@@ -3,13 +3,13 @@
 CSS = r"""
 body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
 #od{position:fixed;inset:0;z-index:10;background:#000;overflow:hidden;container-type:size;-webkit-user-select:none;user-select:none;touch-action:manipulation}#od.idle{cursor:none}
-#odv,#odsk{position:absolute;inset:0;width:100%;height:100%}#odsk{object-fit:contain;pointer-events:none}
+#odv{position:absolute;inset:0;width:100%;height:100%}
 #od .odh{position:absolute;left:0;right:0;transition:opacity .2s;padding:16px 22px;display:grid;gap:10px}#od.idle .odh{opacity:0;pointer-events:none}
 #odt{top:0;background:linear-gradient(#000c,#0000);padding-bottom:50px!important;display:flex!important;align-items:center;gap:14px!important}#odt b{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #odb{bottom:0;background:linear-gradient(#0000,#000d);padding-top:60px!important;pointer-events:none}#od:not(.idle) #odb>*{pointer-events:auto}#odt button{background:#ffffff1f}#odt button:hover{background:#ffffff38}#odb .row{gap:4px}
 #odb button{position:relative;width:46px;height:46px;padding:0;border:0;border-radius:50%;background:none;color:#fff;display:grid;place-items:center;filter:drop-shadow(0 0 2px #0008)}#odb button:hover,#odb button[aria-expanded=true]{background:#ffffff26}#odb button:disabled{opacity:.4;background:none}#odb svg{width:28px;height:28px}#ody svg{width:36px!important;height:36px!important}
 #odb button::after{content:attr(aria-label);position:absolute;bottom:calc(100% + 32px);left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:6px;background:#000d;font-size:13px;font-weight:500;line-height:1.3;white-space:nowrap;pointer-events:none;display:none}#ody::after,#odo::after{left:0!important;transform:none!important}#odzr::after,#ode::after,#odt4::after,#odw::after{left:auto!important;right:0;transform:none!important}#odb button:focus-visible::after,body.pad #odb button:focus::after{display:block}#odb button[aria-expanded=true]::after,#odb button:disabled::after{display:none}
-#odkb.on::before{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:3px;border-radius:2px;background:var(--acc2)}
+#odkb.on::before{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:3px;border-radius:2px;background:var(--acc2)}#odqb b{padding:3px 5px;border:2px solid;border-radius:5px;font-size:12px;font-weight:800;line-height:1}#odb #odqb{width:auto;min-width:46px;padding:0 6px;border-radius:23px}
 .odvo{display:flex;align-items:center}.odvo #odv2{width:0;opacity:0;transition:width .15s,opacity .15s}.odvo:focus-within #odv2{width:84px;opacity:1;margin-right:8px}#odd{margin-left:8px}#odz{margin-left:8px}
 #odmn{position:absolute;z-index:1;right:22px;bottom:118px;min-width:250px;max-width:min(460px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border-radius:14px;padding:8px 0;box-shadow:0 16px 40px #000a}#odmn h2{padding:8px 18px 10px;font-size:15px}#odmn button{width:100%;height:auto;min-height:42px;padding:9px 20px 9px 48px;border:0;border-radius:0;background:none;text-align:left;white-space:normal;font-size:15px;font-weight:500;position:relative}#odmn button:hover,#odmn button:focus-visible{background:#ffffff1f}#odmn button:disabled{opacity:.45}#odmn [aria-checked=true]::before{content:"";position:absolute;left:21px;top:13px;width:6px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 #odmn .odso{border-top:1px solid var(--line);margin-top:8px;padding:12px 18px 6px;display:grid;gap:10px}#odmn .odso output{font-variant-numeric:tabular-nums;font-weight:600}#odmn .odso .bs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#odmn .odso button{min-height:42px;padding:0 6px;border-radius:10px;background:#ffffff1f;text-align:center;white-space:nowrap}#odmn .odso button:hover{background:#ffffff38}
@@ -20,11 +20,11 @@ body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
 #odm{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;pointer-events:none;padding:20px;font-size:17px}#odm button{pointer-events:auto}#odm .spin{width:46px;height:46px;border:4px solid #ffffff33;border-top-color:#fff;border-radius:50%;animation:odspin 1s linear infinite}@keyframes odspin{to{transform:rotate(1turn)}}
 #odf{position:absolute;top:18%;left:50%;transform:translateX(-50%);background:#000b;padding:8px 18px;border-radius:22px;font-size:18px;font-weight:600;pointer-events:none}
 #odc{position:absolute;right:26px;bottom:130px;max-width:min(420px,calc(100% - 52px));background:#1b1926f2;border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;box-shadow:0 12px 40px #000a}#odc b{overflow-wrap:anywhere}
-#odp{position:absolute;right:22px;bottom:118px;width:min(370px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;box-shadow:0 16px 40px #000a;user-select:none}#odp .fld{grid-template-columns:1fr auto;align-items:center}#odus{grid-column:1/-1}#odun{color:var(--dim)}#odp input[type=range]{grid-column:1/-1;width:100%;padding:0;height:22px;accent-color:var(--acc2);background:none;border:0}#odp #oda,#odp #odqs{grid-column:1/-1;width:100%;min-width:0}#odp input[type=color]{width:60px;padding:3px}#odp output{font-variant-numeric:tabular-nums}
+#odp{position:absolute;right:22px;bottom:118px;width:min(370px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;box-shadow:0 16px 40px #000a;user-select:none}#odp .fld{grid-template-columns:1fr auto;align-items:center}#odp input[type=range]{grid-column:1/-1;width:100%;padding:0;height:22px;accent-color:var(--acc2);background:none;border:0}#odp #oda{grid-column:1/-1;width:100%;min-width:0}#odp input[type=color]{width:60px;padding:3px}#odp output{font-variant-numeric:tabular-nums}
 #odzk{position:absolute;top:76px;right:22px;width:min(300px,calc(100% - 44px));background:#1b1926f2;border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px;box-shadow:0 12px 40px #000a;font-size:14px}#odzk[hidden]{display:none}body.tv #odzk .gal{display:none}#odzk canvas{display:block;width:100%;max-height:200px;object-fit:contain;border-radius:8px;background:#000}#odzk .dim{overflow-wrap:anywhere}#odb.tv #odzr{display:none}
 #odi{position:absolute;top:0;right:0;bottom:0;width:min(540px,100%);background:#12101bf7;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:12px;padding:18px 0 0 18px;box-shadow:-16px 0 40px #000a}#odi .row{padding-right:18px;flex-wrap:nowrap}#odi h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#odi .l{flex:1;overflow:auto;display:grid;gap:6px;align-content:start;padding:3px 14px 18px 3px;scrollbar-width:thin}
 .oi{height:auto;display:grid;grid-template-columns:168px minmax(0,1fr);gap:14px;align-items:start;text-align:left;white-space:normal;font-weight:400;font-size:14px;padding:9px;background:none}.oi:hover{background:var(--up)}.oi[aria-current]{background:var(--up);border-color:var(--acc2)}.oi:disabled{opacity:1}.oi:disabled:hover{background:none}.oi:disabled .th{opacity:.4}.oi:disabled b{color:var(--dim)}.oi b{font-size:15px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.oi .tx{display:grid;gap:3px}.oi .ds{line-height:1.4;color:var(--dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.oi progress{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0}
-#odtv{position:absolute;right:22px;bottom:118px;width:min(370px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;box-shadow:0 16px 40px #000a}#odtl{display:grid;gap:6px}#odtl button{height:auto;min-height:48px;padding:8px 14px;text-align:left;white-space:normal;background:var(--up)}#odtl button:hover{background:#343047}#odtl small{display:block;font-size:13px;font-weight:400;color:var(--dim)}#odt4[aria-pressed=true]{color:var(--acc2)}#odb.tv~#odp label:has(#odqs){display:none}
+#odtv{position:absolute;right:22px;bottom:118px;width:min(370px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;box-shadow:0 16px 40px #000a}#odtl{display:grid;gap:6px}#odtl button{height:auto;min-height:48px;padding:8px 14px;text-align:left;white-space:normal;background:var(--up)}#odtl button:hover{background:#343047}#odtl small{display:block;font-size:13px;font-weight:400;color:var(--dim)}#odt4[aria-pressed=true]{color:var(--acc2)}#odb.tv #odqb{display:none}
 #tvp{position:fixed;z-index:9;right:18px;bottom:70px;width:min(400px,calc(100vw - 36px));display:flex;gap:8px;align-items:center;padding:10px 10px 10px 16px;background:var(--up);border:1px solid var(--acc);border-radius:14px;box-shadow:0 12px 34px #000a;font-size:14px}#tvp button{background:#ffffff1f}#tvp #tvo{flex:1;height:auto;padding:0;background:none;text-align:left;white-space:normal;font-weight:400}#tvo b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body[data-v=ogladaj] #tvp{display:none}
 #lo>div{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(284px,344px);gap:10px;overflow-x:auto;padding:3px 3px 6px;scrollbar-width:thin}#lo h2{font-size:15px;margin-bottom:6px}
 .lo{position:relative;display:flex;background:var(--card);border-radius:12px}.lo .go{flex:1;height:auto;display:flex;gap:12px;align-items:center;text-align:left;background:none;padding:8px 48px 8px 8px;white-space:normal;font-weight:400;font-size:14px}.lo:hover{background:var(--up)}.lo .pst{width:44px;flex:none;border-radius:6px;padding:2px;font-size:0}.lo .go>span{flex:1;display:grid;gap:3px}.lo b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lo progress{height:4px}.lo .x{position:absolute;right:0;top:0;height:44px;width:44px;padding:0;background:none;color:var(--dim);font-size:26px;line-height:1}.lo .x:hover{background:#443d5e;color:inherit}.lo .x.tak,.lo .x.tak:hover{width:auto;padding:0 14px;background:#b3364a;color:#fff;font-size:15px;font-weight:600}
@@ -33,25 +33,23 @@ body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
 @media(hover:none){#odb:not(.tv) #odv2{display:none}#odb.tv #odv2{width:84px;opacity:1;margin-right:8px}#odpas::before{content:"";position:absolute;inset:-12px 0 -6px}}
 @media(max-width:760px){.oi{grid-template-columns:120px minmax(0,1fr)}#odb{padding-left:12px!important;padding-right:12px!important}#odb .row{gap:0}#odb button{width:38px;height:42px}#odb svg{width:25px;height:25px}#odz{display:none}#odmn,#odp,#odtv{bottom:158px!important;max-height:calc(100% - 230px)!important}#tvp{bottom:112px}}
 /* na telefonie czas ma wlasna linie, zeby wszystkie przyciski zmiescily sie w jednym rzedzie */
-@media(max-width:480px){#odd{order:-1;width:100%}#odb button{width:min(38px,10.2cqw)}}
+@media(max-width:480px){#odd{order:-1;width:100%}#odb button,#odb #odqb{width:min(38px,9.2cqw);min-width:0;padding:0}#odqb b{padding:3px 1px;border-width:1.5px;font-size:10px}}
 """
 
-HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><canvas id="odsk" hidden></canvas><div class="ods" id="ods1"></div><div class="ods" id="ods2"></div><div id="odm" role="status"></div><div id="odf" role="status" hidden></div>
+HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><div class="ods" id="ods1"></div><div class="ods" id="ods2"></div><div id="odm" role="status"></div><div id="odf" role="status" hidden></div>
 <div class="odh" id="odt"><button type="button" id="odq">Wróć</button><b id="odn"></b></div>
 <div class="odh" id="odb"><div id="odpas" role="slider" tabindex="0" aria-label="Miejsce w filmie" aria-valuemin="0"><i class="all"></i><i class="buf"></i><i class="pos"></i><span id="odg"></span><i class="dot"></i><span id="odx" hidden></span></div>
 <div class="row"><button type="button" id="ody" aria-label="Odtwarzaj (spacja)"></button><button type="button" id="odo" aria-label="Następny odcinek (N)"></button>
 <span class="odvo"><button type="button" id="odu" aria-label="Wycisz (M)"></button><input type="range" id="odv2" min="0" max="1" step="0.05" aria-label="Głośność"></span><span class="n" id="odd"></span><span class="n s" id="odz" title="O tej godzinie skończy się film, bez fragmentów, które zostaną pominięte"></span><span class="gap"></span>
-<button type="button" id="odj" aria-label="Odcinki (E)" aria-expanded="false"></button><button type="button" id="odkb" aria-label="Napisy" aria-haspopup="true" aria-expanded="false"></button><button type="button" id="odzr" aria-label="Zrzut ekranu (Z)"></button><button type="button" id="odt4" aria-label="Prześlij na telewizor (T)" aria-expanded="false" aria-pressed="false"></button><button type="button" id="ode" aria-label="Ustawienia" aria-expanded="false"></button><button type="button" id="odw" aria-label="Pełny ekran (F)"></button></div>
-<select id="odk" aria-label="Napisy" hidden></select></div>
+<button type="button" id="odj" aria-label="Odcinki (E)" aria-expanded="false"></button><button type="button" id="odkb" aria-label="Napisy" aria-haspopup="true" aria-expanded="false"></button><button type="button" id="odqb" aria-label="Jakość" aria-haspopup="true" aria-expanded="false"></button><button type="button" id="odzr" aria-label="Zrzut ekranu (Z)"></button><button type="button" id="odt4" aria-label="Prześlij na telewizor (T)" aria-expanded="false" aria-pressed="false"></button><button type="button" id="ode" aria-label="Ustawienia" aria-expanded="false"></button><button type="button" id="odw" aria-label="Pełny ekran (F)"></button></div>
+<select id="odk" aria-label="Napisy" hidden></select><select id="odqs" aria-label="Jakość" hidden></select></div>
 <div id="odmn" role="menu" hidden></div>
 <div id="odc" hidden></div><div id="odzk" role="status" hidden></div>
 <div id="odtv" role="dialog" aria-label="Prześlij na telewizor" hidden><h2>Prześlij na telewizor</h2><p class="dim s" id="odts" role="status"></p><div id="odtl"></div><button type="button" id="odtr">Szukaj ponownie</button>
 <details><summary class="s">Nie widać telewizora?</summary><form id="odtf" class="stack" style="padding-top:12px"><p class="dim s">Telewizor musi być włączony i w tej samej sieci domowej co ten komputer. Możesz też wpisać jego adres IP z ustawień sieci w telewizorze.</p><div class="row"><input class="grow" id="odta" aria-label="Adres IP telewizora" placeholder="192.168.1.20" required><button class="main">Dodaj</button></div></form></details></div>
 <div id="odi" role="dialog" aria-label="Odcinki" hidden><div class="row"><h2 class="gap" id="odin"></h2><select id="odis" aria-label="Sezon"></select><button type="button" id="odix">Zamknij</button></div><div class="l" id="odil"></div></div>
-<div id="odp" hidden><h2>Dźwięk i jakość</h2>
-<label class="fld">Dźwięk <select id="oda"></select></label>
-<label class="fld">Jakość <select id="odqs"></select></label>
-<label class="fld" id="odul"><span id="odun">Skalowanie do 4K</span> <select id="odus"><option value="anime">model dla anime</option><option value="film">model dla filmów i seriali</option><option value="off">wyłączone</option></select></label><p class="dim s" id="odui"></p>
+<div id="odp" hidden><h2>Dźwięk</h2>
+<label class="fld">Ścieżka <select id="oda"></select></label>
 <h2>Wygląd napisów</h2>
 <label class="fld">Wielkość <output></output><input type="range" data-k="size" min="50" max="250" step="5"></label>
 <label class="fld">Odległość od dołu <output></output><input type="range" data-k="pos" min="0" max="40" step="1"></label>
@@ -71,9 +69,8 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><canvas id="o
 JS = r"""
 // ---------- odtwarzacz ----------
 const{hms,watch,recent,playerRoute,ODT}=(()=>{
-//SKALOWANIE
-const PC=matchMedia('(hover:hover)').matches,LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'},KEY='odtwarzacz',AHEAD=40;
-const S={step:5,rate:1,op:true,ed:true,next:true,vol:1,mute:false,audio:'',sub:'auto',q:0,upA:PC?'anime':'off',upF:PC?'film':'off',...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
+const LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'},KEY='odtwarzacz',AHEAD=40;
+const S={step:5,rate:1,op:true,ed:true,next:true,vol:1,mute:false,audio:'',sub:'auto',q:0,...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
 const keep=()=>{localStorage[KEY]=JSON.stringify(S)},sleep=t=>new Promise(r=>setTimeout(r,t)),box=$('od'),v=$('odv');
 const hms=t=>{t=Math.max(0,Math.floor(t));const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=String(t%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`};
 // ksztalty z Material Icons (Apache 2.0)
@@ -136,36 +133,6 @@ const play=()=>{want=true;v.play().catch(e=>{if(e.name==='NotAllowedError'){want
 function seek(t,by){if(!F)return;t=Math.min(Math.max(0,t),Math.max(0,F.dur-.5));if(tv){tv.pos=t;tvAt=Date.now();clearTimeout(seekT);seekT=setTimeout(()=>tvDo('seek',t),350);return ui()}if(!by)for(const k of['op','ed'])if(segs[k]&&t>=segs[k][0]&&t<segs[k][1])free[k]=true;
  stay=false;card();clearTimeout(seekT);const s=span(t),e=span(v.currentTime)?.[1];if(s||flow&&target===null&&e&&t>=e&&t<e+8){target=null;own=v.currentTime=t}else{target=t;note(true);seekT=setTimeout(()=>{tries=0;start(t)},180)}
  subsAt(t);ui();draw()}
-// ---- skalowanie: canvas nad filmem, rysowany z kazdej nowej klatki. Osobny wybor dla anime i osobny dla reszty ----
-const cv=$('odsk'),MODELS={},HEAVY=new Set,upK=()=>F?.anime?'upA':'upF';let up=null,upM='',upG=0,upF_=0,upS=null,upN=0,upLate=0,upAt=0,upSeen=0,upWarm=0,upRdy=false,upWhy='';
-const upOff=(why='')=>{upG++;upM='';upRdy=false;upWhy=why;cv.hidden=true;upS=null;if(upF_){v.cancelVideoFrameCallback(upF_);upF_=0}upUi()};
-const upSize=()=>{const w=v.videoWidth,h=v.videoHeight;if(!w||!h)return null;const k=Math.min(box.clientWidth/w,box.clientHeight/h)*devicePixelRatio,W=Math.min(Math.round(w*k),3840);return{w,h,W,H:Math.round(W*h/w),big:k>1.2&&w<3000}};
-function upUi(){$('odul').hidden=$('odui').hidden=!!tv;const k=upK(),z=upSize();$('odun').textContent='Skalowanie: '+(F?.anime?'anime':'filmy i seriale');$('odus').value=S[k];
- $('odui').textContent=S[k]==='off'?'':upWhy||(!cv.hidden&&z?`Działa: ${z.w}×${z.h} → ${cv.width}×${cv.height}`+(upM==='anime-1'?' (lżejszy model)':''):z&&!z.big?'Obraz nie jest teraz powiększany, więc nie ma czego poprawiać.':'')}
-// wlacza, wylacza albo zmienia model; wolane po zmianie ustawien, rozmiaru okna i wczytaniu obrazu
-async function upSet(){const c=S[upK()],z=upSize();if(!cur||!F||tv||c==='off'||!z)return upOff();
- if(!v.requestVideoFrameCallback)return upOff('Ta przeglądarka nie umie skalować obrazu na żywo.');
- if(F.hdr&&mode==='copy')return upOff('Film jest w HDR, więc zostaje bez zmian, żeby nie stracić kolorów.');
- const m=(c==='anime'?['anime-2','anime-1']:['film']).find(x=>!HEAVY.has(x));if(!m)return upOff('Karta graficzna nie nadążała, więc skalowanie jest wyłączone.');
- if(!z.big)return upOff();if(m===upM)return upRdy?upDraw():undefined;
- const g=++upG;upM=m;upRdy=false;upWhy='';
- try{if(!MODELS[m]){const r=await fetch('/api/skalowanie?m='+m,{headers:{'X-Picker':'1'}});if(!r.ok)throw Error();MODELS[m]=await r.text()}if(g!==upG)return;
-  if(!up&&!(up=UPSCALER.make(cv)))return upOff('Ta przeglądarka nie daje dostępu do karty graficznej.');
-  up.load(MODELS[m]);while(!up.ready()){await sleep(60);if(g!==upG)return}upZero();upWarm=3;upRdy=true;upDraw()}
- catch(e){if(g===upG)upOff('Skalowanie nie działa w tej przeglądarce.')}}
-// ile klatek karta nie zdazyla narysowac; przewijanie, doczytywanie i ukryta karta przegladarki sie nie licza
-const upZero=()=>{upN=upLate=upAt=upSeen=0;upS=null};
-function upSlow(m){const t=performance.now(),n=upSeen?Math.max(1,m.presentedFrames-upSeen):1,gap=upAt?t-upAt:0,busy=upS&&up.gl.getSyncParameter(upS,up.gl.SYNC_STATUS)!==up.gl.SIGNALED;upAt=t;upSeen=m.presentedFrames;if(upWarm){upWarm--;return busy}     // pierwsze klatki czekaja na sterownik karty
- upN+=n;upLate+=n-1+(busy?1:0);if(gap>500){upN+=15;upLate+=15}
- if(upN>=30&&upLate>upN*.25){HEAVY.add(upM);flash(upM==='anime-2'?'Skalowanie: przechodzę na lżejszy model':'Karta graficzna nie nadąża, wyłączam skalowanie');upM='';upRdy=false;cv.hidden=true;upSet();return true}
- if(upN>=240)upN=upLate=0;return busy}
-function upNext(){if(!upF_&&upM)upF_=v.requestVideoFrameCallback((_,m)=>{upF_=0;if(!upRdy)return;if(!v.paused&&upSlow(m))return upNext();upDraw()})}
-function upDraw(){const g=upG,gl=up.gl;upNext();if(v.readyState<2)return;
- const z=upSize();if(!z.big)return upOff();
- try{up.draw(v,z.w,z.h,z.W,z.H);if(upS)gl.deleteSync(upS);upS=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();if(cv.hidden&&g===upG){cv.hidden=false;upUi()}}catch(e){console.error(e);upOff('Skalowanie nie działa w tej przeglądarce.')}}
-cv.addEventListener('webglcontextlost',()=>{up=null;upOff('Karta graficzna przerwała skalowanie. Otwórz film ponownie.')});
-$('odus').onchange=e=>{S[upK()]=e.target.value;keep();e.target.blur();HEAVY.clear();upOff();upSet()};
-v.addEventListener('loadeddata',()=>upSet());v.addEventListener('resize',()=>upSet());v.addEventListener('emptied',()=>upOff());for(const n of['seeking','waiting','pause'])v.addEventListener(n,upZero);document.addEventListener('visibilitychange',upZero);v.addEventListener('canplay',()=>{if(upRdy&&cv.hidden)upDraw()});let upT=0;new ResizeObserver(()=>{clearTimeout(upT);upT=setTimeout(upSet,150)}).observe(box);
 // ---- napisy ----
 const subsAt=t=>{if(subI&&!tv&&(t-delay<subA||!subE&&t-delay>subZ+30))subs(t)};
 let subI='',cues=[],subA=0,subZ=0,subE=false,subC=null,shown='';
@@ -267,23 +234,23 @@ box.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';hid=touch&&
 box.addEventListener('click',e=>{if(hid&&e.detail){e.stopPropagation();e.preventDefault()}hid=false},true);
 box.addEventListener('focusin',wake);box.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail)b.blur()});
 $('odv2').oninput=e=>{if(tv)return tvSet(e.target.value*100);S.vol=+e.target.value;S.mute=false;keep();ui()};$('odv2').onchange=e=>e.target.blur();
-// menu napisow: wybor trzyma ukryta lista, a menu tylko ja pokazuje. Dzwiek i jakosc to zwykle listy w ustawieniach
-let opener=null;
-function state(){$('odkb').classList.toggle('on',!!subI);$('odkb').disabled=!F.subs.length}
+// menu napisow i jakosci: wybor trzymaja ukryte listy, a menu tylko je pokazuje. Dzwiek to zwykla lista w ustawieniach
+const MENU={odkb:'odk',odqb:'odqs'};let opener=null;
+function state(){$('odkb').classList.toggle('on',!!subI);$('odkb').disabled=!F.subs.length;icon('odqb',`<b>${q?q+'p':F.height>=2160?'4K':F.height+'p'}</b>`)}
 const shiftBox=()=>{const b=(t,d,l)=>{const e=btn(t,()=>shift(d));e.setAttribute('aria-label',l);return e},z=btn('Wyzeruj',()=>shift(0));z.id='odsz';
  return el('div',{className:'odso'},el('div',{className:'row'},el('span',{className:'gap',textContent:'Przesuń w czasie'}),el('output',{id:'odso'})),el('div',{className:'bs'},b('−1 s',-1,'Napisy wcześniej o sekundę'),b('−0,1 s',-.1,'Napisy wcześniej o 0,1 sekundy'),b('+0,1 s',.1,'Napisy później o 0,1 sekundy'),b('+1 s',1,'Napisy później o sekundę')),z,el('span',{className:'dim s',textContent:'Minus pokazuje napisy wcześniej, plus później.'+(tv?' Telewizor na chwilę przerwie film.':matchMedia('(hover:hover)').matches?' Klawisze: G i H.':'')}))};
 function menu(b,key){const m=$('odmn'),old=opener,back=!m.hidden&&m.contains(document.activeElement)&&(PAD()||document.activeElement.matches(':focus-visible'));opener=null;m.hidden=true;m.replaceChildren();old?.setAttribute('aria-expanded',false);if(back)old?.focus();if(!b||b===old||!F)return wake();
- openList(false);panel(false);tvPanel(false);const s=$('odk');opener=b;b.setAttribute('aria-expanded',true);m.setAttribute('aria-label',s.getAttribute('aria-label'));
- m.replaceChildren(el('h2',{textContent:s.getAttribute('aria-label')}),...[...s.options].map(o=>{const i=el('button',{type:'button',textContent:o.textContent,disabled:o.disabled,onclick:()=>{menu();if(s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change'))}}});i.setAttribute('role','menuitemradio');i.setAttribute('aria-checked',o.selected);return i}),...(subI?[shiftBox()]:[]));shiftSet(delay);
+ openList(false);panel(false);tvPanel(false);const s=$(MENU[b.id]);opener=b;b.setAttribute('aria-expanded',true);m.setAttribute('aria-label',s.getAttribute('aria-label'));
+ m.replaceChildren(el('h2',{textContent:s.getAttribute('aria-label')}),...[...s.options].map(o=>{const i=el('button',{type:'button',textContent:o.textContent,disabled:o.disabled,onclick:()=>{menu();if(s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change'))}}});i.setAttribute('role','menuitemradio');i.setAttribute('aria-checked',o.selected);return i}),...(b.id==='odkb'&&subI?[shiftBox()]:[]));shiftSet(delay);
  m.hidden=false;if(key)m.querySelector('[aria-checked=true]')?.focus();wake()}
-$('odkb').onclick=e=>menu(e.currentTarget,!e.detail);
+for(const i in MENU)$(i).onclick=e=>menu(e.currentTarget,!e.detail);
 $('odmn').onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const l=[...$('odmn').querySelectorAll('button:enabled')];l[(l.indexOf(document.activeElement)+d+l.length)%l.length].focus()};
 $('odqs').onchange=e=>{S.q=+e.target.value;keep();e.target.blur();quality();tries=0;start(now())};
 $('oda').onchange=e=>{aud=+e.target.value;S.audio=F.audio.find(a=>a.i===aud)?.lang||'';keep();e.target.blur();tries=0;tv?tvDo('audio',aud):start(now())};
 $('odk').onchange=e=>{subI=e.target.value;shiftSet(F.delays[subI]||0);state();S.sub=subI?F.subs.find(s=>s.i===subI).lang||'auto':'off';keep();e.target.blur();tv?tvDo('subs',subI):subs(now())};
 {const L=$('odpas'),at=e=>{const r=L.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))},tip=e=>{if(!F)return;const x=at(e);$('odx').hidden=false;$('odx').style.left=x*100+'%';$('odx').textContent=hms(x*F.dur)};let drag=false;
  L.onpointermove=e=>{tip(e);if(drag){L.querySelector('.pos').style.width=L.querySelector('.dot').style.left=at(e)*100+'%'}};L.onpointerleave=()=>$('odx').hidden=true;L.onpointerdown=e=>{if(!F||e.button)return;drag=true;L.setPointerCapture(e.pointerId)};L.onpointerup=e=>{if(drag){drag=false;seek(at(e)*F.dur);L.blur()}};L.onpointercancel=()=>{drag=false;ui()}}
-function panel(on){upUi();if(on!==undefined){$('odp').hidden=!on;$('ode').setAttribute('aria-expanded',on);shown='';draw();wake()}
+function panel(on){if(on!==undefined){$('odp').hidden=!on;$('ode').setAttribute('aria-expanded',on);shown='';draw();wake()}
  for(const i of $('odp').querySelectorAll('[data-k]')){const k=i.dataset.k,x=S[k],o=i.parentNode.querySelector('output');if(i.type==='checkbox')i.checked=x;else i.value=x;if(o)o.textContent=k==='size'||k==='pos'?x+'%':dec(x)+' s'}}
 for(const i of $('odp').querySelectorAll('[data-k]'))i.oninput=()=>{const k=i.dataset.k,x=i.type==='checkbox'?i.checked:i.type==='range'||k==='rate'?+i.value:i.value;S[k]=x;keep();clock();if(tv&&['op','ed','next'].includes(k))tvDo('options',{[k]:x});if(k==='rate')v.playbackRate=v.defaultPlaybackRate=x;panel();shown='';draw();look()};
 // ---- zrzuty ekranu: sama klatka filmu, bez paska i napisow, zawsze na komputerze z aplikacja ----

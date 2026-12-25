@@ -13,7 +13,7 @@ Kinomat to aplikacja na Windows i macOS, która działa na Twoim komputerze i ot
 - **[Biblioteka](docs/instrukcja.md#biblioteka):** pobrane tytuły w rzędach według gatunków albo dekad, z filtrami z boku i osobną sekcją anime.
 - **[Całe sezony naraz](docs/instrukcja.md#cały-sezon-albo-kilka-odcinków-naraz):** zaznaczasz odcinki, a aplikacja sama dobiera źródła w kolejności ze Stremio albo ważąc jakość, seedy i rozmiar.
 - **[Napisy](docs/instrukcja.md#automatyczne-napisy):** szuka ich w ośmiu bazach, dopasowuje do dźwięku i wbudowuje w plik, a na życzenie sprawdza i naprawia napisy w całej bibliotece.
-- **[Odtwarzacz](docs/instrukcja.md#odtwarzacz):** gra pliki z dysku w przeglądarce, poprawia obraz na ekranie 4K (osobno anime, osobno filmy i seriale), pomija openingi i endingi, włącza następny odcinek i zapisuje obejrzane na AniList, w Jellyfinie i Stremio.
+- **[Odtwarzacz](docs/instrukcja.md#odtwarzacz):** gra pliki z dysku w przeglądarce, pomija openingi i endingi, włącza następny odcinek i zapisuje obejrzane na AniList, w Jellyfinie i Stremio.
 - **[Telewizor](docs/instrukcja.md#przesyłanie-na-telewizor):** przesyła film na Samsunga, Android TV i Chromecasta.
 - **[Na iPada i Maca](docs/instrukcja.md#na-ipada-i-maca-bez-internetu):** przygotowuje film, odcinek albo cały sezon z polskimi napisami do oglądania bez internetu.
 - **[Tryb telewizorowy](docs/instrukcja.md#tryb-telewizorowy-i-kontroler):** duża biblioteka obsługiwana z kanapy kontrolerem do gier.

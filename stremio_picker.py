@@ -60,7 +60,6 @@ import przegladanie
 import przesylanie
 import rekomendacje
 import rekomendacje_strona
-import skalowanie
 import skrot
 import tlumacz
 import tmdb
@@ -430,13 +429,6 @@ def install_player():
     threading.Thread(target=work, daemon=True).start()
 
 
-def player_anime(path):
-    """Czy plik to anime, bo ma osobny model skalowania."""
-    w = odtwarzacz.nazwa(path) or {}
-    genres = (biblioteka.DANE["opisy"].get(w.get("id")) or {}).get("genres") or ()
-    return bool(w.get("id")) and anime.to_anime(w["id"], genres)
-
-
 def player_open(body):
     path = (JOBS.get(body["job"]) or {}).get("path") if body.get("job") else body.get("path")
     path = player_file(path or "")
@@ -447,7 +439,7 @@ def player_open(body):
         return {"prepare": True}
     after = odtwarzacz.nastepny(path)
     return {**odtwarzacz.nazwa(path), **odtwarzacz.opis(odtwarzacz.sonda(path), path), "watch": odtwarzacz.pozycja(path), "delays": odtwarzacz.przesuniecia(path),
-            "next": odtwarzacz.nazwa(after) if after else None, "anime": player_anime(path), "sub_lang": load_config()["sub_lang"]}
+            "next": odtwarzacz.nazwa(after) if after else None, "sub_lang": load_config()["sub_lang"]}
 
 
 # ---------- na iPada i Maca (offline.py) ----------
@@ -3508,8 +3500,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, *shot_image(a))
                 failed = False
                 return
-            if self.command == "GET" and u.path == "/api/skalowanie" and skalowanie.model(a.get("m")):
-                return self.send(200, skalowanie.model(a["m"]), "text/plain")
             if u.path == "/api/wydajnosc/strona":
                 wydajnosc.strona(body, remote)
                 return self.send(200, {})
@@ -4623,7 +4613,7 @@ setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()
 //TRYB_TV
 </script></body></html>"""
 for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
-                    ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS.replace("//SKALOWANIE", skalowanie.JS)),
+                    ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),

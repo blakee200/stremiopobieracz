@@ -22,7 +22,7 @@ CSS = r"""
 @media(prefers-reduced-motion:reduce){.rsl>*{animation:none}#rokb .seg i.on::after{animation:none;transform:none}#rokp{display:none}}
 """
 
-HTML = r"""<section class="view" id="pod" hidden aria-label="Podsumowanie roku"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="true" data-h="podsumowanie">Podsumowanie</button></span><span class="gap"></span><span class="chips" id="rokl" role="group" aria-label="Rok"></span><button class="main" type="button" id="rokgo" hidden></button></div>
+HTML = r"""<section class="view" id="pod" hidden aria-label="Podsumowanie roku"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="true" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><span class="gap"></span><span class="chips" id="rokl" role="group" aria-label="Rok"></span><button class="main" type="button" id="rokgo" hidden></button></div>
 <p class="dim s" id="rokm" role="status"></p><div class="fill"><div id="rokg"></div></div></section>
 <dialog id="roks" aria-label="Podsumowanie roku"></dialog>"""
 

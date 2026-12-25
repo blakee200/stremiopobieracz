@@ -344,3 +344,22 @@ def odswiez(dane, plik, rodzaj="Created"):
         opis = "Jellyfin przegląda bibliotekę"
     zapomnij()
     return opis
+
+
+def zrzuty(dane, folder, plik, rodzaj, dodaj):
+    """Folder ze zrzutami jako biblioteka zdjęć i wiadomość o nowym albo usuniętym pliku. dodaj = wolno założyć bibliotekę.
+    -> czy serwer ma ten folder; gdy działa gdzie indziej i go nie widzi, nic nie robimy"""
+    nazwa = "Zrzuty ekranu"
+    if not te_same_sciezki(dane):
+        return False
+    folder, biblioteki = os.path.normpath(folder), otworz(dane, "/Library/VirtualFolders")[1] or []
+    if not any(wewnatrz(folder, m) for b in biblioteki for m in b.get("Locations") or []):
+        if not dodaj:
+            return False
+        if any(b.get("Name") == nazwa for b in biblioteki):     # zmieniono folder w ustawieniach
+            otworz(dane, "/Library/VirtualFolders/Paths", {"refreshLibrary": "true"}, {"Name": nazwa, "PathInfo": {"Path": folder}}, timeout=60)
+        else:
+            otworz(dane, "/Library/VirtualFolders", {"name": nazwa, "collectionType": "homevideos", "refreshLibrary": "true"},
+                   {"LibraryOptions": {"EnablePhotos": True, "EnableRealtimeMonitor": True, "PathInfos": [{"Path": folder}]}}, timeout=60)
+    otworz(dane, "/Library/Media/Updated", tresc={"Updates": [{"Path": os.path.normpath(plik), "UpdateType": rodzaj}]})
+    return True

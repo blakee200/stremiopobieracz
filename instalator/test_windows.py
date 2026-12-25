@@ -198,6 +198,7 @@ def mangi(p):
     kopia = Path("C:/Druga 01.cbz")
     shutil.copy(folder / "Próba 01.cbz", kopia)
     okno_plikow.value.set_files(str(kopia))
+    p.locator("#mgd button.main").click(timeout=10000)      # okienko pyta jeszcze o nazwę serii
     czekaj("Mangi: „Dodaj plik” dodaje plik", lambda: any("Druga" in str(x) for x in pytaj(NOWY + "api/manga")[1]["items"]), 20)
     upusc = p.evaluate_handle("""async()=>{const d=new DataTransfer(),b=await (await fetch('/api/manga/strona?'+new URLSearchParams({file:'%s',n:0}),{headers:{'X-Picker':'1'}})).blob();
         d.items.add(new File([b],'Trzecia 01.png',{type:'image/png'}));return d}""" % plik.replace("\\", "\\\\"))

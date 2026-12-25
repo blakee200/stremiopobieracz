@@ -87,6 +87,22 @@ def okna():
     return wynik
 
 
+def kliknij(nazwa, prawy=False):
+    """Klika element paska zadań o tej nazwie, tak jak myszą. -> czy go znalazł"""
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -A UIAutomationClient,UIAutomationTypes;$A=[Windows.Automation.AutomationElement];"
+                        "foreach($e in $A::RootElement.FindAll('Descendants',(New-Object Windows.Automation.PropertyCondition $A::NameProperty,$env:NAZWA))){"
+                        "if($e.Current.ClassName -like 'SystemTray*'){$b=$e.Current.BoundingRectangle;\"$([int]($b.X+$b.Width/2)) $([int]($b.Y+$b.Height/2))\";break}}"],
+                       env=dict(os.environ, NAZWA=nazwa), capture_output=True, text=True)
+    xy = r.stdout.split()
+    if len(xy) != 2:
+        return False
+    u32.SetCursorPos(int(xy[0]), int(xy[1]))
+    for f in (8, 16) if prawy else (2, 4):
+        u32.mouse_event(f, 0, 0, 0, 0)
+    time.sleep(1.5)
+    return True
+
+
 def procesy(nazwa):
     t = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {nazwa}", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace").stdout
     return [int(l.split('","')[1]) for l in t.splitlines() if l.startswith('"')]
@@ -226,15 +242,33 @@ def main():
     poz = json.loads((NOWE / "odtwarzacz.json").read_text("utf-8"))["pozycje"]
     ok("zamknięcie okna zapisuje miejsce w filmie", any("Nosferatu" in k and (v.get("pos") or v.get("t") or 0) > 1 for k, v in poz.items()), poz)
 
+    # ikona przy zegarze
+    ok("strzałka ukrytych ikon", kliknij("Show Hidden Icons"))
+    zrzut("zasobnik")
+    ok("ikona w zasobniku", kliknij("Kinomat Test", prawy=True))
+    zrzut("zasobnik-menu")
+    u32.keybd_event(27, 0, 0, 0)
+    u32.keybd_event(27, 0, 2, 0)
+    time.sleep(1)
+    if not kliknij("Kinomat Test"):
+        kliknij("Show Hidden Icons")
+        kliknij("Kinomat Test")
+    h = czekaj("kliknięcie ikony otwiera okno", okna, 20)[0][0]
+    ok("okno z zasobnika jest na wierzchu", u32.GetForegroundWindow() == h)
+    time.sleep(5)
+    zrzut("z-zasobnika")
+    u32.PostMessageW(h, 0x10, 0, 0)
+    czekaj("okno znika znowu", lambda: not okna(), 15)
+
     # powiadomienie, potem drugie kliknięcie ikony
     os.startfile("kinomat-test:pobieranie")
     czekaj("powiadomienie otwiera okno", okna, 30)
     with sync_playwright() as pw:
         b, p = strona(pw)
-        czekaj("na ekranie Pobieranie", lambda: p.url.endswith("#pobieranie"), 20)
+        czekaj("na ekranie Pobieranie", lambda: p.evaluate("location.hash") == "#pobieranie", 20)
         ok("okno pamięta ustawienia widoku", p.evaluate("localStorage.proba") == "1")
         os.startfile("kinomat-test:ustawienia")
-        czekaj("drugie powiadomienie przełącza ekran", lambda: p.url.endswith("#ustawienia"), 20)
+        czekaj("drugie powiadomienie przełącza ekran", lambda: p.evaluate("location.hash") == "#ustawienia", 20)
         subprocess.run([str(APKA / "Kinomat.exe")])
         ok("jedno okno i jeden program", len(okna()) == 1 and len(procesy("Kinomat.exe")) == 1, okna())
 

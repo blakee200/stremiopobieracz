@@ -1,17 +1,17 @@
-"""Windows: własne okno i ikona w zasobniku (Kinomat.exe). Program okna uruchamia aplikację i podaje jej ustawienia
-przez zmienne środowiskowe; bez niego aplikacja działa jak dotąd, w przeglądarce. Źródło okna: instalator/okno/Kinomat.cs."""
+"""Windows: własne okno i ikona w zasobniku (Komado.exe). Program okna uruchamia aplikację i podaje jej ustawienia
+przez zmienne środowiskowe; bez niego aplikacja działa jak dotąd, w przeglądarce. Źródło okna: instalator/okno/Komado.cs."""
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
-PROGRAM = Path(__file__).resolve().parent / "Kinomat.exe"
+PROGRAM = Path(__file__).resolve().parent / "Komado.exe"
 PROTOKOL = os.environ.get("PICKER_OKNO", "")    # np. „kinomat”: kinomat:pobieranie otwiera okno na ekranie „Pobieranie”
 JEST = bool(PROTOKOL)
 # Wersja testowa stoi obok zwykłej: ma własny port, folder i kopię ustawień, a do wspólnych plików i kont nie sięga sama
 TEST = "PICKER_TEST" in os.environ
-NAZWA = "Kinomat Test" if TEST else "Kinomat"
-ID = "KinomatTest" if TEST else "StremioPicker"     # wpisy w rejestrze; stara nazwa zostaje, bo zmiana zrobiłaby duplikaty
+NAZWA = "Komado" if JEST else "Kinomat"
+ID = "KomadoTest" if TEST else "StremioPicker"     # wpisy w rejestrze; stara nazwa zostaje, bo zmiana zrobiłaby duplikaty
 # kolejkę i pliki na iPada prowadzi zwykły Kinomat, a kopie zapasowe napisów należą do niego
 BEZ_KOPII = shutil.ignore_patterns("kolejka.*", "offline.json", "ikona.*", "dziennik.txt", "*.tmp", "napisy_przed_czyszczeniem", "napisy_poprawione")
 

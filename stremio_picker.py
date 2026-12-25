@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kinomat (dawniej Stremio Picker): szukaj -> lista streamow -> klik -> pobierz do folderu.
+"""Komado (dawniej Kinomat i Stremio Picker): szukaj -> lista streamow -> klik -> pobierz do folderu.
 
 Tylko biblioteka standardowa Pythona (3.9+). Slucha tylko na 127.0.0.1; z innych urzadzen przez Tailscale (zdalny.py).
 """
@@ -3032,7 +3032,7 @@ def announce_update():
         cfg["update_seen"] = nr
         save_config(cfg)
     try:
-        send_note("Jest nowa wersja Kinomatu", f"{UPDATE['note']}. Kliknij, żeby ją zainstalować.", "ustawienia/aplikacja")
+        send_note("Jest nowa wersja Komado", f"{UPDATE['note']}. Kliknij, żeby ją zainstalować.", "ustawienia/aplikacja")
     except Exception as e:      # okienko na stronie i tak sie pokaze
         print("Powiadomienie się nie udało:", explain(e))
 
@@ -3712,7 +3712,7 @@ class Handler(BaseHTTPRequestHandler):
         """Gotowy plik jako zalacznik. Z czescia pliku (Range), zeby przerwane pobieranie dalo sie wznowic."""
         x = offline.plik(nr)
         if not x:
-            return self.send(404, "Tego pliku już nie ma. Przygotuj go w Kinomacie jeszcze raz.", "text/plain")
+            return self.send(404, "Tego pliku już nie ma. Przygotuj go w Komado jeszcze raz.", "text/plain")
         size, tag, name = os.path.getsize(x["file"]), f'"{x["id"]}"', clean(x["name"]) + ".mp4"
         part = offline.zakres(self.headers.get("Range"), size) if self.headers.get("If-Range", tag) == tag else None
         if part is False:
@@ -4023,7 +4023,7 @@ class Handler(BaseHTTPRequestHandler):
 
 # Karta otwiera sie od razu, a aktualizacja potrafi chwile potrwac. Kazda gotowa strona nie ma id="boot".
 BOOT = r"""<!doctype html>
-<html lang="pl"><head><meta charset="utf-8"><title>Kinomat</title>
+<html lang="pl"><head><meta charset="utf-8"><title>Komado</title>
 <style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f0e15;color:#f4f2fa;font:18px/1.5 "Segoe UI",system-ui,sans-serif}</style>
 </head><body><p id="boot" role="status">Uruchamiam i sprawdzam aktualizacje…</p><script>
 let n=0;const t=setInterval(async()=>{try{const r=await fetch('/');if(r.ok&&!(await r.text()).includes('id="boot"')){clearInterval(t);location.reload()}n=0}
@@ -4033,7 +4033,7 @@ catch{if(++n>40)document.getElementById('boot').textContent='Aplikacja się nie 
 
 PAGE = r"""<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kinomat</title>
+<title>Komado</title>
 <style>
 @font-face{font-family:Jakarta;src:url(/czcionka-ext.woff2) format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+20A0-20AB}
 @font-face{font-family:Jakarta;src:url(/czcionka.woff2) format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2191-2193,U+2212}
@@ -4091,7 +4091,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
 /*PRZEGLADANIE*//*ODTWARZACZ*//*IKONY*//*NOTATKI*//*KADR*//*SERIAL*//*REKOMENDACJE*//*KALENDARZ*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*PODSUMOWANIE*//*TRYB_TV*/</style></head><body>
-<nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
+<nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Komado</div>
 <button type="button" data-v="biblioteka"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v14M7.5 3v14M12 3.5l4.5 13"/></svg>Biblioteka</button>
 <button type="button" data-v="seriale"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="6" width="15" height="11" rx="2"/><path d="M6.5 2.5L10 6l3.5-3.5"/></svg>Seriale<i id="on"></i></button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
@@ -4165,11 +4165,11 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <form class="stack" id="jf"><h2>Jellyfin</h2><p class="dim s">Pokazuje, co masz już w bibliotece, zapisuje pliki od razu w jej folderach i odświeża ją po każdym pobraniu.</p>
 <label class="fld">Adres serwera<input id="ju" placeholder="http://127.0.0.1:8096" required></label><label class="fld">Klucz API<input id="jk" type="password" autocomplete="off"></label><div class="row"><button class="main">Połącz</button><button type="button" id="jx" hidden>Odłącz</button></div>
 <p class="dim s">Klucz utworzysz w Jellyfin: Kokpit → <a id="jl" target="_blank" rel="noreferrer">Klucze API</a> → plus. Jest zapisywany w postaci zaszyfrowanej. Adres bez zmian działa, gdy Jellyfin jest na tym komputerze.</p></form>
-<div class="stack" id="sy"><h2>Obejrzane</h2><p class="dim s">Połącz konta, a to, co obejrzysz w Kinomacie, samo oznaczy się tam jako obejrzane. Historia z Jellyfina i Stremio pokazuje się też w Bibliotece.</p>
+<div class="stack" id="sy"><h2>Obejrzane</h2><p class="dim s">Połącz konta, a to, co obejrzysz w Komado, samo oznaczy się tam jako obejrzane. Historia z Jellyfina i Stremio pokazuje się też w Bibliotece.</p>
 <h2>1. Jellyfin i Stremio</h2><p class="s" id="syj"></p><form class="row" id="sysf"><input class="grow" id="syse" type="email" autocomplete="off" aria-label="E-mail do Stremio" placeholder="E-mail do Stremio"><input class="grow" id="sysp" type="password" autocomplete="off" aria-label="Hasło do Stremio" placeholder="Hasło do Stremio"><button class="main">Połącz Stremio</button></form><div class="row" id="sysu" hidden></div><p class="dim s">Hasło służy tylko do zalogowania i nie jest zapisywane. Logowania są przechowywane w postaci zaszyfrowanej.</p>
 <h2>2. Konto AniList, tylko dla anime</h2><form class="stack" id="syaf"><label class="fld">Client ID z AniList<input id="syac" inputmode="numeric" autocomplete="off"></label><p class="dim s">Na <a href="https://anilist.co/settings/developer" target="_blank" rel="noreferrer">anilist.co/settings/developer</a> kliknij „Create New Client”, wpisz dowolną nazwę, a w „Redirect URL”: <b>https://anilist.co/api/v2/oauth/pin</b>. Skopiuj tu „ID”, kliknij „Otwórz logowanie” i wklej kod, który pokaże AniList.</p>
 <div class="row"><button type="button" id="syao">Otwórz logowanie</button><input class="grow" id="syat" type="password" autocomplete="off" aria-label="Kod z AniList" placeholder="Kod z AniList"><button class="main">Połącz AniList</button></div></form><div class="row" id="syau" hidden></div>
-<h2>3. Obejrzane w Kinomacie</h2><label class="ln"><input type="checkbox" id="syh"> Zapisuj na połączonych kontach to, co oglądam w Kinomacie</label><p class="s" id="syhm" role="status"></p><div class="s" id="syhl"></div>
+<h2>3. Obejrzane w Komado</h2><label class="ln"><input type="checkbox" id="syh"> Zapisuj na połączonych kontach to, co oglądam w Komado</label><p class="s" id="syhm" role="status"></p><div class="s" id="syhl"></div>
 <h2>4. Obejrzane w Jellyfinie i Stremio na AniList</h2><p class="dim s">Dotyczy tylko anime. Aplikacja sprawdza to co kwadrans i nigdy nie cofa postępu.</p><p class="s" id="sym" role="status"></p><div class="row"><button type="button" id="syp">Pokaż, co zostanie zapisane</button><button class="main" type="button" id="syon" hidden>Włącz zapisywanie</button><button type="button" id="syoff" hidden>Wyłącz zapisywanie</button></div><div class="s" id="syl"></div></div>
 <form class="stack" id="of"><h2>Polskie opisy</h2><p class="dim s">Pokazuje w bibliotece opisy filmów i seriali po polsku. Gdy polskiego opisu nie ma, zostaje angielski.</p>
 <label class="fld">Klucz TMDB<input id="ok" type="password" autocomplete="off" required></label><div class="row"><button class="main">Zapisz</button><button type="button" id="ox" hidden>Usuń klucz</button></div>
@@ -4604,7 +4604,7 @@ const prog=j=>{const p=el('progress'),[d,t]=amt(j);p.setAttribute('aria-label','
 const stages=j=>j.plan.length>1?[el('div',{className:'stages'},...j.plan.map((n,i)=>el('span',{className:i<j.at?'done':i===j.at?'now':'',textContent:(i<j.at?'✓ ':`${i+1}. `)+n})))]:[];
 function bar(r){if(r.some(j=>was[j.id]&&was[j.id]!==j.status&&fin.includes(j.status)))setTimeout(()=>{if(wany())wload().catch(()=>{});shelfLoad();oload().catch(()=>{})},0);for(const j of r){if(fin.includes(j.status)&&was[j.id]&&!fin.includes(was[j.id])&&j.status!=='anulowane'){ended=j.id;clearTimeout(endT);endT=setTimeout(()=>{ended=null;last=''},20000)}was[j.id]=j.status}
  const act=r.filter(j=>!fin.includes(j.status)),j=act.find(j=>j.speed)||act.find(j=>j.status!=='w kolejce')||act[0]||r.find(j=>j.id===ended),b=$('bar');
- b.hidden=!j;if(!j){document.title='Kinomat';return}
+ b.hidden=!j;if(!j){document.title='Komado';return}
  const run=act.length>0,n=pct(j),t=run?(n!==null?pc(j):j.status==='napisy'?'Napisy':'…'):j.error?'Błąd':'Gotowe';document.title=t+' · '+j.label;
  b.replaceChildren(el('b',{textContent:j.label+(act.length>1?` (i jeszcze ${act.length-1})`:'')}),run?prog(j):el('span'),el('span',{className:'n '+(run?'':j.error?'err':'own'),textContent:t}),
  el('span',{className:j.error?'dim err':'dim',textContent:!run?info(j):j.speed?[sz(j.speed)+'/s',eta(j)].filter(Boolean).join(', '):j.step||j.status}))}
@@ -4882,9 +4882,9 @@ def main():
             skrot.autostart(load_config()["autostart"])
             ikona = skrot.zrob_ikone(DATA_DIR)
             if ikona == "nazwa":
-                LIFE["info"] = "Aplikacja nazywa się teraz Kinomat, a jej ikona na pulpicie ma nową nazwę. Ustawienia i pobrane pliki zostają bez zmian."
+                LIFE["info"] = "Aplikacja nazywa się teraz Komado, a jej ikona na pulpicie ma nową nazwę. Ustawienia i pobrane pliki zostają bez zmian."
             elif ikona:
-                LIFE["info"] = "Na pulpicie jest teraz ikona „Kinomat”. Aplikacja włącza się też sama razem z Windowsem i daje znać o nowych wersjach."
+                LIFE["info"] = "Na pulpicie jest teraz ikona „Komado”. Aplikacja włącza się też sama razem z Windowsem i daje znać o nowych wersjach."
         except Exception as e:      # bez ikony zostaje start.bat
             print(e)
     try:
@@ -4912,7 +4912,7 @@ def main():
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:
-        print(f"Kinomat działa: {url}\nNie zamykaj tego okna podczas pobierania.")
+        print(f"Komado działa: {url}\nNie zamykaj tego okna podczas pobierania.")
     try:
         while serving.is_alive():
             serving.join(1)

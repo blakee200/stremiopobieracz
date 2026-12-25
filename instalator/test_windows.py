@@ -1,4 +1,4 @@
-"""Sprawdza instalator „Kinomat Test” na czystym Windowsie: obok działającego, zwykłego Kinomatu.
+"""Sprawdza instalator „Komado” na czystym Windowsie: obok działającego, zwykłego Kinomatu.
 
 python test_windows.py instalator.exe folder_na_zrzuty      (GitHub Actions; na zwykłym komputerze nie uruchamiać,
 bo podstawia własne ustawienia w %LOCALAPPDATA%\\stremiopobieracz)"""
@@ -21,8 +21,8 @@ from pathlib import Path
 INSTALATOR, ZRZUTY = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 REPO = Path(__file__).resolve().parent.parent
 LOKALNE = Path(os.environ["LOCALAPPDATA"])
-STARE, NOWE = LOKALNE / "stremiopobieracz", LOKALNE / "Kinomat Test"
-APKA = LOKALNE / "Programs" / "Kinomat Test"
+STARE, NOWE = LOKALNE / "stremiopobieracz", LOKALNE / "Komado Test"
+APKA = LOKALNE / "Programs" / "Komado Test"
 STARY, NOWY = "http://127.0.0.1:8765/", "http://127.0.0.1:8775/"
 KONTO = {"host": "dom.tail1234.ts.net", "login": "ktos@example.com"}
 FILMY = Path("C:/filmy test")
@@ -73,8 +73,8 @@ def zrzut(nazwa):
 
 
 def okna():
-    """Widoczne okna procesu Kinomat.exe -> [(uchwyt, tytuł)]"""
-    wynik, pidy = [], set(procesy("Kinomat.exe"))
+    """Widoczne okna procesu Komado.exe -> [(uchwyt, tytuł)]"""
+    wynik, pidy = [], set(procesy("Komado.exe"))
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def kazde(h, _):
@@ -196,20 +196,21 @@ def main():
     zwykly()
     przed = slad()
     ok("zwykły działa, także przez nagłówki Tailscale", przed["dziala"] == przed["zdalny"] == 200, przed)
-    os.environ["KINOMAT_WEBVIEW"] = "--remote-debugging-port=9333"
+    os.environ["KOMADO_WEBVIEW"] = "--remote-debugging-port=9333"
 
     zainstaluj()
     czekaj("wersja testowa startuje", lambda: pytaj(NOWY + "api/state")[0] == 200)
     stan = pytaj(NOWY + "api/state")[1]
     ok("ustawienia skopiowane i odszyfrowane", stan["addons"] and "warn" in stan and not stan["warn"], stan["addons"], stan["warn"])
+    ok("strona w wersji testowej nazywa się Komado", b"<title>Komado</title>" in pytaj(NOWY)[1] and b"Kinomat" not in pytaj(NOWY)[1])
     akt = pytaj(NOWY + "api/update")[1]
-    ok("bez aktualizacji z main i bez autostartu", not akt["available"] and not akt["autostart"] and not rejestr(RUN, "KinomatTest"), akt)
+    ok("bez aktualizacji z main i bez autostartu", not akt["available"] and not akt["autostart"] and not rejestr(RUN, "KomadoTest"), akt)
     ok("nie przejmuje dostępu zdalnego", pytaj(NOWY + "api/state", naglowki=zdalnie)[0] == 403)
     ok("kolejka nie jest kopiowana", not (NOWE / "kolejka.json").exists())
-    ok("ikony na pulpicie i w menu Start", (pulpit() / "Kinomat Test.lnk").exists() and (Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Kinomat Test.lnk").exists())
+    ok("ikony na pulpicie i w menu Start", (pulpit() / "Komado.lnk").exists() and (Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Komado.lnk").exists())
     ok("bez przeglądarki", not procesy("msedge.exe"), procesy("msedge.exe"))
     h, tytul = czekaj("okno się pokazuje", okna)[0]
-    ok("tytuł okna", "Kinomat Test" in tytul, tytul)
+    ok("tytuł okna", tytul == "Komado", tytul)
 
     filmy()
     pytaj(NOWY + "api/biblioteka")
@@ -237,7 +238,7 @@ def main():
         u32.PostMessageW(h, 0x10, 0, 0)
         czekaj("okno znika", lambda: not okna(), 15)
     time.sleep(6)
-    ok("po zamknięciu okna aplikacja działa w tle", procesy("Kinomat.exe") and pytaj(NOWY + "api/state")[0] == 200)
+    ok("po zamknięciu okna aplikacja działa w tle", procesy("Komado.exe") and pytaj(NOWY + "api/state")[0] == 200)
     zrzut("po-zamknieciu")
     poz = json.loads((NOWE / "odtwarzacz.json").read_text("utf-8"))["pozycje"]
     ok("zamknięcie okna zapisuje miejsce w filmie", any("Nosferatu" in k and (v.get("pos") or v.get("t") or 0) > 1 for k, v in poz.items()), poz)
@@ -245,14 +246,14 @@ def main():
     # ikona przy zegarze
     ok("strzałka ukrytych ikon", kliknij("Show Hidden Icons"))
     zrzut("zasobnik")
-    ok("ikona w zasobniku", kliknij("Kinomat Test", prawy=True))
+    ok("ikona w zasobniku", kliknij("Komado", prawy=True))
     zrzut("zasobnik-menu")
     u32.keybd_event(27, 0, 0, 0)
     u32.keybd_event(27, 0, 2, 0)
     time.sleep(1)
-    if not kliknij("Kinomat Test"):
+    if not kliknij("Komado"):
         kliknij("Show Hidden Icons")
-        kliknij("Kinomat Test")
+        kliknij("Komado")
     h = czekaj("kliknięcie ikony otwiera okno", okna, 20)[0][0]
     ok("okno z zasobnika jest na wierzchu", u32.GetForegroundWindow() == h)
     time.sleep(5)
@@ -261,33 +262,44 @@ def main():
     czekaj("okno znika znowu", lambda: not okna(), 15)
 
     # powiadomienie, potem drugie kliknięcie ikony
-    os.startfile("kinomat-test:pobieranie")
+    os.startfile("komado-test:pobieranie")
     czekaj("powiadomienie otwiera okno", okna, 30)
     with sync_playwright() as pw:
         b, p = strona(pw)
         czekaj("na ekranie Pobieranie", lambda: p.evaluate("location.hash") == "#pobieranie", 20)
         ok("okno pamięta ustawienia widoku", p.evaluate("localStorage.proba") == "1")
-        os.startfile("kinomat-test:ustawienia")
+        os.startfile("komado-test:ustawienia")
         czekaj("drugie powiadomienie przełącza ekran", lambda: p.evaluate("location.hash") == "#ustawienia", 20)
-        subprocess.run([str(APKA / "Kinomat.exe")])
-        ok("jedno okno i jeden program", len(okna()) == 1 and len(procesy("Kinomat.exe")) == 1, okna())
+        subprocess.run([str(APKA / "Komado.exe")])
+        ok("jedno okno i jeden program", len(okna()) == 1 and len(procesy("Komado.exe")) == 1, okna())
 
     ok("zwykły Kinomat nietknięty", slad() == przed, slad())
     zainstaluj()        # ponowna instalacja na działającą wersję
     czekaj("po ponownej instalacji działa", lambda: pytaj(NOWY + "api/state")[0] == 200 and okna())
     ok("ustawienia zostały", pytaj(NOWY + "api/state")[1]["addons"])
 
+    # dostęp zdalny w nowej wersji: to samo konto wchodzi, obce nie
+    pytaj(NOWY + "api/quit", {})
+    czekaj("wyłączenie", lambda: not procesy("Komado.exe") and not pytaj(NOWY)[0], 30)
+    subprocess.run([str(APKA / "python" / "python.exe"), "-c", "import json,sys,stremio_picker as s;s.save_remote(json.loads(sys.argv[1]))", json.dumps(KONTO)],
+                   cwd=APKA, env=dict(os.environ, PICKER_DANE=str(NOWE)), check=True)
+    subprocess.run(["cmd", "/c", "start", "", str(APKA / "Komado.exe")])
+    czekaj("dostęp zdalny działa w przeglądarce", lambda: pytaj(NOWY + "api/state", naglowki=zdalnie)[0] == 200)
+    k, strona_ = pytaj(NOWY, naglowki=zdalnie)
+    ok("dostęp zdalny: strona dla mojego konta, odmowa dla obcego", k == 200 and b"<title>Komado" in strona_
+       and pytaj(NOWY + "api/state", naglowki={**zdalnie, "Tailscale-User-Login": "obcy@example.com"})[0] == 403)
+
     # „Wyłącz aplikację” na stronie
     pytaj(NOWY + "api/quit", {})
-    czekaj("wyłączenie na stronie zamyka też ikonę", lambda: not procesy("Kinomat.exe") and not pytaj(NOWY)[0], 30)
-    subprocess.run(["cmd", "/c", "start", "", str(APKA / "Kinomat.exe"), "--start"])
+    czekaj("wyłączenie na stronie zamyka też ikonę", lambda: not procesy("Komado.exe") and not pytaj(NOWY)[0], 30)
+    subprocess.run(["cmd", "/c", "start", "", str(APKA / "Komado.exe"), "--start"])
     czekaj("start z Windowsem", lambda: pytaj(NOWY + "api/state")[0] == 200)
     time.sleep(3)
     ok("start z Windowsem nie otwiera okna", not okna())
 
     subprocess.run([str(APKA / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES"])
-    czekaj("odinstalowanie sprząta", lambda: not APKA.exists() and not NOWE.exists() and not (pulpit() / "Kinomat Test.lnk").exists() and not procesy("Kinomat.exe"), 60)
-    ok("wpisy w rejestrze znikają", rejestr(r"Software\Classes\kinomat-test", "URL Protocol") is None)
+    czekaj("odinstalowanie sprząta", lambda: not APKA.exists() and not NOWE.exists() and not (pulpit() / "Komado.lnk").exists() and not procesy("Komado.exe"), 60)
+    ok("wpisy w rejestrze znikają", rejestr(r"Software\Classes\komado-test", "URL Protocol") is None)
     ok("filmy zostają", len(list((FILMY / "Filmy").rglob("*.mkv"))) == 2)
     ok("zwykły Kinomat nietknięty do końca", slad() == przed, slad())
     print("WSZYSTKO DZIAŁA")

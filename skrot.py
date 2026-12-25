@@ -91,7 +91,7 @@ def zrob_ikone(folder):
     """Ikona na pulpicie, raz dla danego położenia aplikacji i Pythona: usuniętej nie przywraca.
     -> "nowa", "nazwa" (stara ikona dostała nową nazwę) albo "" (bez zmian)"""
     cel = Path(sys.executable).with_name("pythonw.exe")
-    if okno.JEST:       # ikonę Kinomat.exe zakłada instalator
+    if okno.JEST:       # ikonę Komado.exe zakłada instalator
         return ""
     znak, stary = folder / "ikona.txt", f"{cel}\n{APKA}"
     opis = stary + "\nKinomat"

@@ -1,9 +1,9 @@
-// Okno Kinomatu i ikona w zasobniku. Cała aplikacja działa w Pythonie (stremio_picker.py) i jest stroną pod 127.0.0.1;
+// Okno Komado i ikona w zasobniku. Cała aplikacja działa w Pythonie (stremio_picker.py) i jest stroną pod 127.0.0.1;
 // ten program ją uruchamia i pokazuje we własnym oknie (WebView2, silnik Edge). Zamknięcie okna zostawia ją w tle.
-//   Kinomat.exe                 otwiera okno
-//   Kinomat.exe --start         razem z Windowsem: sama ikona w zasobniku
-//   Kinomat.exe kinomat:ekran   kliknięte powiadomienie: okno na danym ekranie
-//   Kinomat.exe --koniec        aplikacja wyłączyła się sama, więc ikona ma zniknąć
+//   Komado.exe                 otwiera okno
+//   Komado.exe --start         razem z Windowsem: sama ikona w zasobniku
+//   Komado.exe komado:ekran   kliknięte powiadomienie: okno na danym ekranie
+//   Komado.exe --koniec        aplikacja wyłączyła się sama, więc ikona ma zniknąć
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -24,10 +24,10 @@ using Microsoft.Web.WebView2.WinForms;
 static class Stale
 {
 #if TEST
-    public const string Nazwa = "Kinomat Test", Id = "KinomatTest", Protokol = "kinomat-test", Folder = "Kinomat Test";
+    public const string Nazwa = "Komado", Id = "KomadoTest", Protokol = "komado-test", Folder = "Komado Test";
     public const int Port = 8775, PortTv = 8776;
 #else
-    public const string Nazwa = "Kinomat", Id = "Kinomat", Protokol = "kinomat", Folder = "stremiopobieracz";
+    public const string Nazwa = "Komado", Id = "Komado", Protokol = "komado", Folder = "stremiopobieracz";
     public const int Port = 8765, PortTv = 8766;
 #endif
     public static readonly string Adres = "http://127.0.0.1:" + Port + "/";
@@ -341,7 +341,7 @@ class Okno : Form
             // następny odcinek włącza się sam, więc film musi móc ruszyć bez kliknięcia
             var ustawienia = "--autoplay-policy=no-user-gesture-required";
 #if TEST
-            ustawienia += " " + Environment.GetEnvironmentVariable("KINOMAT_WEBVIEW");      // test_windows.py podłącza się tak do strony
+            ustawienia += " " + Environment.GetEnvironmentVariable("KOMADO_WEBVIEW");      // test_windows.py podłącza się tak do strony
 #endif
             var opcje = new CoreWebView2EnvironmentOptions(ustawienia) { Language = "pl" };
             await strona.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(Stale.Dane, "okno"), opcje));
@@ -351,7 +351,7 @@ class Okno : Form
             if (koniec || IsDisposed) return;
             // bez WebView2 zostaje przeglądarka, jak dotąd
             if (await Czekaj()) WPrzegladarce(Stale.Adres + (ekran == null ? "" : "#" + ekran));
-            Powiedz("Na tym komputerze nie działa składnik WebView2, więc Kinomat otworzył się w przeglądarce.\n\n" + e.Message);
+            Powiedz("Na tym komputerze nie działa składnik WebView2, więc Komado otworzyło się w przeglądarce.\n\n" + e.Message);
             return;
         }
         if (koniec || IsDisposed) return;
@@ -390,7 +390,7 @@ class Okno : Form
         w.Navigate(Stale.Adres + (ekran == null ? "" : "#" + ekran));
     }
 
-    static string Tytul(string t) => string.IsNullOrEmpty(t) || t == "about:blank" ? Stale.Nazwa : Stale.Nazwa == "Kinomat" ? t : t.Replace("Kinomat", Stale.Nazwa);
+    static string Tytul(string t) => string.IsNullOrEmpty(t) || t == "about:blank" ? Stale.Nazwa : t;
 
     void Powiedz(string tekst)
     {

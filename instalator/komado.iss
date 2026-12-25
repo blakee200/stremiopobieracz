@@ -1,25 +1,28 @@
-﻿; Instalator Kinomatu: aplikacja razem z Pythonem, dla bieżącego użytkownika, bez praw administratora.
-; Pliki .py leżą luzem obok Kinomat.exe i folderu python, bo podmienia je aktualizator w aplikacji (aktualizacja.py).
+﻿; Instalator Komado: aplikacja razem z Pythonem, dla bieżącego użytkownika, bez praw administratora.
+; Pliki .py leżą luzem obok Komado.exe i folderu python, bo podmienia je aktualizator w aplikacji (aktualizacja.py).
 ; Budowanie: .github/workflows/instalator.yml układa pliki w "pliki" i uruchamia iscc.
 
-; iscc /DTest: osobna wersja testowa, która stoi obok zwykłej. Te same stałe są w okno\Kinomat.cs i okno.py.
+; iscc /DTest: osobna wersja testowa, która stoi obok zwykłej. Te same stałe są w okno\Komado.cs i okno.py.
 
+#define Nazwa "Komado"
 #ifdef Test
-  #define Nazwa "Kinomat Test"
-  #define Id "KinomatTest"
-  #define Autostart "KinomatTest"
-  #define Protokol "kinomat-test"
-  #define Dane "Kinomat Test"
+  #define Folder "Komado Test"
+  #define Wpis "Komado (wersja testowa)"
+  #define Id "KomadoTest"
+  #define Autostart "KomadoTest"
+  #define Protokol "komado-test"
+  #define Dane "Komado Test"
   #define Port "8775"
-  #define Plik "Kinomat-Test-instalator"
+  #define Plik "Komado-Test-instalator"
 #else
-  #define Nazwa "Kinomat"
-  #define Id "Kinomat"
+  #define Folder "Komado"
+  #define Wpis "Komado"
+  #define Id "Komado"
   #define Autostart "StremioPicker"
-  #define Protokol "kinomat"
+  #define Protokol "komado"
   #define Dane "stremiopobieracz"
   #define Port "8765"
-  #define Plik "Kinomat-instalator"
+  #define Plik "Komado-instalator"
 #endif
 
 [Setup]
@@ -34,7 +37,7 @@ AppVersion={#Wersja}
 AppVerName={#Nazwa}
 AppPublisher=blakee200
 AppPublisherURL=https://github.com/blakee200/stremiopobieracz
-DefaultDirName={localappdata}\Programs\{#Nazwa}
+DefaultDirName={localappdata}\Programs\{#Folder}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -47,8 +50,8 @@ UsePreviousAppDir=no
 CloseApplications=no
 WizardStyle=modern
 SetupIconFile=ikona.ico
-UninstallDisplayIcon={app}\Kinomat.exe
-UninstallDisplayName={#Nazwa}
+UninstallDisplayIcon={app}\Komado.exe
+UninstallDisplayName={#Wpis}
 OutputDir=.
 OutputBaseFilename={#Plik}
 Compression=lzma2/max
@@ -61,7 +64,7 @@ Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
 #ifdef Test
   #define Opis "To osobna wersja do sprawdzenia. Stanie obok Twojego Kinomatu i niczego w nim nie zmieni: dostanie kopię ustawień i historii."
 #else
-  #define Opis "Jeśli masz już Kinomat, ustawienia, historia i kolejka zostaną."
+  #define Opis "Jeśli masz już Kinomat albo Komado, ustawienia, historia i kolejka zostaną."
 #endif
 pl.ReadyLabel1={#Nazwa} zainstaluje się razem ze wszystkim, czego potrzebuje, i otworzy we własnym oknie.
 pl.ReadyLabel2a={#Opis}%n%nKliknij „Instaluj”.
@@ -70,24 +73,28 @@ pl.ReadyLabel2b={#Opis}%n%nKliknij „Instaluj”.
 [InstallDelete]
 ; resztki po poprzedniej wersji Pythona
 Type: filesandordirs; Name: "{app}\python"
+#ifndef Test
+; ikona z czasów, gdy aplikacja nazywała się Kinomat
+Type: files; Name: "{userdesktop}\Kinomat.lnk"
+#endif
 
 [Files]
 Source: "pliki\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{userprograms}\{#Nazwa}"; Filename: "{app}\Kinomat.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\{#Nazwa}"; Filename: "{app}\Kinomat.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\{#Nazwa}"; Filename: "{app}\Komado.exe"; WorkingDir: "{app}"
+Name: "{userdesktop}\{#Nazwa}"; Filename: "{app}\Komado.exe"; WorkingDir: "{app}"
 
 [Registry]
 ; kliknięte powiadomienie otwiera okno, a nie przeglądarkę
 Root: HKCU; Subkey: "Software\Classes\{#Protokol}"; ValueType: string; ValueData: "URL:{#Nazwa}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\{#Protokol}"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\{#Protokol}\shell\open\command"; ValueType: string; ValueData: """{app}\Kinomat.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\{#Protokol}\shell\open\command"; ValueType: string; ValueData: """{app}\Komado.exe"" ""%1"""
 ; start z Windowsem ustawia aplikacja (skrot.py), a odinstalowanie go usuwa
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#Autostart}"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
-Filename: "{app}\Kinomat.exe"; WorkingDir: "{app}"; Flags: nowait
+Filename: "{app}\Komado.exe"; WorkingDir: "{app}"; Flags: nowait
 
 [UninstallDelete]
 ; pliki podmienione przez aktualizator i __pycache__
@@ -126,7 +133,7 @@ function Blad(Tresc: String): String;
 var
   P: Integer;
 begin
-  Result := 'Nie udało się zamknąć działającego Kinomatu. Wyłącz go przy zegarze albo w Ustawieniach i spróbuj ponownie.';
+  Result := 'Nie udało się zamknąć działającego Komado. Wyłącz je przy zegarze albo w Ustawieniach i spróbuj ponownie.';
   P := Pos('"error": "', Tresc);
   if P > 0 then
   begin
@@ -147,7 +154,7 @@ begin
     Exit;
   if (Kod <> 200) or (Pos('"autostart"', Tresc) = 0) then
   begin
-    Result := 'Inny program zajmuje port {#Port}, którego używa Kinomat. Zamknij go i spróbuj ponownie.';
+    Result := 'Inny program zajmuje port {#Port}, którego używa Komado. Zamknij go i spróbuj ponownie.';
     Exit;
   end;
   if not Zapytaj('POST', '/api/quit', Kod, Tresc) or (Kod <> 200) then
@@ -167,14 +174,14 @@ begin
   Result := Blad('');
 end;
 
-{ Ikona w zasobniku trzyma Kinomat.exe }
+{ Ikona w zasobniku trzyma Komado.exe }
 procedure ZamknijOkno;
 var
   Kod, I: Integer;
 begin
   if not CheckForMutexes('{#Id}-okno') then
     Exit;
-  Exec(ExpandConstant('{localappdata}\Programs\{#Nazwa}\Kinomat.exe'), '--koniec', '', SW_HIDE, ewWaitUntilTerminated, Kod);
+  Exec(ExpandConstant('{localappdata}\Programs\{#Folder}\Komado.exe'), '--koniec', '', SW_HIDE, ewWaitUntilTerminated, Kod);
   for I := 1 to 20 do
   begin
     Sleep(500);

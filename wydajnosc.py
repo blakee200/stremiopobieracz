@@ -398,7 +398,7 @@ def raport(dni=7):
     z = zestawienie(dni)
     n, s, p = z["napisy"], z["strona"], z["pobieranie"]
     j = lambda x, jedn="": "brak danych" if x is None else f"{x}{jedn}"
-    w = [f"# Kinomat: wydajność, dni: {z['okres']}", f"Wersja {(aktualizacja.wersja() or 'robocza')[:7]}, {platform.system()} {platform.release()}, "
+    w = [f"# Komado: wydajność, dni: {z['okres']}", f"Wersja {(aktualizacja.wersja() or 'robocza')[:7]}, {platform.system()} {platform.release()}, "
          f"Python {platform.python_version()}, wątki procesora: {os.cpu_count()}", "", "## Napisy",
          f"Pliki: {n['ile']}, typowo {j(n['typowo'], ' s')}, najdłużej {j(n['najdluzej'], ' s')}, poprzednio {j(n['przedtem'], ' s')}, czekanie w kolejce {j(n['czekal'], ' s')}",
          f"Odczyt z dysku {j(n['odczyt'], ' MB/s')}, wbudowanie {j(n['zapis'], ' MB/s')}, dźwięk gotowy zawczasu: {n['zawczasu']}, "

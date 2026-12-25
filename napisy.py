@@ -1070,7 +1070,7 @@ def do_ponowienia(raport):
 
 W_FILMIE = {"niepewne": "w filmie są już napisy w tym języku, ale nie ma pewności, że pasują", "obce": "w filmie są już napisy w tym języku, ale nie pasują do dźwięku",
             "niepelne": "w filmie są już napisy w tym języku, ale niepełne",
-            "obrazkowe": "w filmie są już napisy w tym języku, ale jako obrazki, których odtwarzacz Kinomatu nie pokaże"}
+            "obrazkowe": "w filmie są już napisy w tym języku, ale jako obrazki, których odtwarzacz Komado nie pokaże"}
 
 
 def uzupelnij(i):

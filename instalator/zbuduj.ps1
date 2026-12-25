@@ -26,13 +26,13 @@ Get-ChildItem "$pliki\python" -Recurse -Directory -Filter __pycache__ | Remove-I
 # okno
 & "$pliki\python\python.exe" -B -c "import sys; sys.path.insert(0, sys.argv[1]); import skrot; open(sys.argv[2], 'wb').write(skrot.IKONA)" $repo "$tu\ikona.ico"; Sprawdz 'ikona'
 Get-ChildItem "$pliki\python" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
-dotnet build "$tu\okno\Kinomat.csproj" -c Release -o "$tu\wynik\okno" "-p:Test=$([int][bool]$Test)"; Sprawdz 'dotnet build'
-foreach ($f in 'Kinomat.exe', 'Kinomat.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll') { Copy-Item "$tu\wynik\okno\$f" $pliki }
+dotnet build "$tu\okno\Komado.csproj" -c Release -o "$tu\wynik\okno" "-p:Test=$([int][bool]$Test)"; Sprawdz 'dotnet build'
+foreach ($f in 'Komado.exe', 'Komado.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll') { Copy-Item "$tu\wynik\okno\$f" $pliki }
 Copy-Item (Get-ChildItem "$tu\wynik\okno" -Recurse -Filter WebView2Loader.dll | Where-Object { $_.FullName -notmatch 'x86|arm64' } | Select-Object -First 1).FullName $pliki
 
 Get-ChildItem $pliki -Recurse -File | Sort-Object Length -Descending | Select-Object -First 15 | ForEach-Object { '{0,8:n1} MB  {1}' -f ($_.Length / 1MB), $_.FullName.Substring($pliki.Length) }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { choco install innosetup -y --no-progress; Sprawdz 'choco'; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 $opcje = @("/DWersja=$(Get-Date -Format yyyy.M.d)"); if ($Test) { $opcje += '/DTest' }
-& $iscc @opcje "$tu\kinomat.iss"; Sprawdz 'iscc'
+& $iscc @opcje "$tu\komado.iss"; Sprawdz 'iscc'
 Get-ChildItem "$tu\*instalator.exe" | Select-Object Name, Length

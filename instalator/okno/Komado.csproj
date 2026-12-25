@@ -6,11 +6,10 @@
     <PlatformTarget>x64</PlatformTarget>
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>Kinomat</AssemblyName>
-    <RootNamespace>Kinomat</RootNamespace>
-    <Product>Kinomat</Product>
-    <AssemblyTitle>Kinomat</AssemblyTitle>
-    <AssemblyTitle Condition="'$(Test)' == '1'">Kinomat Test</AssemblyTitle>
+    <AssemblyName>Komado</AssemblyName>
+    <RootNamespace>Komado</RootNamespace>
+    <Product>Komado</Product>
+    <AssemblyTitle>Komado</AssemblyTitle>
     <Company>blakee200</Company>
     <DefineConstants Condition="'$(Test)' == '1'">$(DefineConstants);TEST</DefineConstants>
     <ApplicationIcon>..\ikona.ico</ApplicationIcon>

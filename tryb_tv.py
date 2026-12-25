@@ -26,7 +26,7 @@ body.tv.pad #odc button:first-of-type::after{content:var(--px);display:inline-bl
 NAV = ('<button type="button" data-v="tv"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" '
        'aria-hidden="true"><rect x="2" y="3.5" width="16" height="10.5" rx="1.5"/><path d="M7 17h6"/></svg>Tryb telewizorowy</button>')
 
-HTML = r"""<div id="tvm" hidden><img id="tvbg" alt=""><div id="tvh"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div><span class="gap"></span><button type="button" id="tvg" hidden></button><button type="button" id="tvk">Sterowanie</button><button type="button" id="tve">Wyjdź</button><time id="tvc"></time></div>
+HTML = r"""<div id="tvm" hidden><img id="tvbg" alt=""><div id="tvh"><div class="logo"><img src="/favicon.ico" alt="">Komado</div><span class="gap"></span><button type="button" id="tvg" hidden></button><button type="button" id="tvk">Sterowanie</button><button type="button" id="tve">Wyjdź</button><time id="tvc"></time></div>
 <div id="tvi" aria-live="polite"></div><div id="tvb_"></div><div id="tvr"></div><div id="tvf" aria-hidden="true"></div></div>
 <dialog id="pk"></dialog>"""
 

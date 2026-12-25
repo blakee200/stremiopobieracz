@@ -56,6 +56,7 @@ import odtwarzacz_strona
 import offline
 import offline_strona
 import partie
+import plakaty
 import podglad_strona
 import podsumowanie
 import podsumowanie_strona
@@ -1441,6 +1442,7 @@ def match_titles(films=()):
 
 
 SECTIONS = ("film", "serial", "anime")
+CATALOG_WAIT = float(os.environ.get("PICKER_KATALOG", "20"))
 
 
 def recommend(section, source, ids=()):
@@ -1501,6 +1503,8 @@ def title_lists(body=None):
 
 # ---------- premiery pod gust (premiery.py) ----------
 premiery.otworz(CONFIG.with_name("premiery.json"))
+przegladanie.otworz(CONFIG.with_name("katalog"))
+plakaty.otworz(CONFIG.with_name("plakaty"))
 
 
 def collect_premieres():
@@ -1517,6 +1521,17 @@ def collect_premieres():
     acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
     premiery.zbierz(cfg["tmdb"].get("klucz", ""), shows[:80], name,
                     acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else "")
+
+
+def watch_catalog():
+    """„Szukaj” ma sie otwierac od razu, wiec jego listy i plakaty czekaja na dysku."""
+    time.sleep(CATALOG_WAIT)        # po starcie najpierw to, na co ktos czeka
+    while not UPDATE["restart"]:
+        try:
+            przegladanie.na_zapas(lambda: bool(UPDATE["restart"]))
+        except Exception as e:
+            print("Katalog:", explain(e))
+        time.sleep(3600)
 
 
 def watch_premieres():
@@ -3682,6 +3697,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, czcionka.PLIKI[u.path], "font/woff2")
         if self.command == "GET" and u.path.startswith("/offline/"):    # zwykly link do pobrania; zamiast naglowka jest losowy adres
             return self.send_offline(u.path.split("/")[2])
+        if self.command == "GET" and u.path == "/plakat":       # obrazek nie ma naglowka aplikacji; adresy tylko ze znanych stron z plakatami
+            return self.send_poster(a.get("u") or "")
         if self.headers.get("X-Picker") != "1":
             return self.send(403, {"error": "Brak nagłówka aplikacji"})
         if remote and self.command == "POST" and u.path in ONLY_HERE:
@@ -3714,6 +3731,22 @@ class Handler(BaseHTTPRequestHandler):
         finally:        # odmowy z komunikatem dla uzytkownika (400) nie mowia nic o szybkosci
             if failed is not None and u.path not in UNTIMED:
                 wydajnosc.api(("" if self.command == "GET" else "zapis: ") + u.path[5:], time.monotonic() - began, failed)
+
+    def send_poster(self, url):
+        if not plakaty.dozwolony(url):
+            return self.send(404, "", "text/plain")
+        found = plakaty.daj(url)
+        self.send_response(200 if found else 302)
+        if found:
+            self.send_header("Content-Type", found[1])
+            self.send_header("X-Content-Type-Options", "nosniff")
+        else:       # jeszcze go nie ma: przegladarka idzie prosto do zrodla
+            self.send_header("Location", urllib.parse.quote(url, safe=":/?&=%+,;@~!$'()*"))
+        self.send_header("Content-Length", str(len(found[0]) if found else 0))
+        self.send_header("Cache-Control", "private, max-age=604800" if found else "no-store")
+        self.end_headers()
+        if found:
+            self.wfile.write(found[0])
 
     def start_stream(self, ctype):
         self.send_response(200)
@@ -4331,7 +4364,9 @@ $('ox').onclick=guard(()=>tmdbSet('','Klucz usunięty. Opisy będą po angielsku
 // dopisuje „w Jellyfin” przy tym, co jest w bibliotece
 async function owned(k,l){if(!st.jellyfin||!l.length)return new Set;try{return new Set((await api('library',{items:l.map(m=>({key:m.id,kind:k,id:m.id,title:m.name,year:m.year}))})).have)}catch{return new Set}}
 const mark=t=>el('span',{className:'own',textContent:t||'✓ w Jellyfin'});
-const pic=m=>{const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:m.poster,alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d};
+// plakaty trzyma na dysku aplikacja (plakaty.py); z daleka szybciej jest prosto ze zrodla
+const PLK=/^https:\/\/(images|live|episodes)\.metahub\.space\/|^https:\/\/(image\.tmdb\.org|s4\.anilist\.co|media\.kitsu\.(app|io))\//,local_=u=>PLK.test(u)&&!document.body.classList.contains('zdalnie')?'/plakat?u='+encodeURIComponent(u):u;
+const pic=m=>{const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:local_(m.poster),alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d};
 const yr=m=>m.name+(m.year?` (${m.year})`:'');
 // filtr list: slowa w dowolnej kolejnosci, bez znakow i kresek nad literami; literowki dopiero, gdy nic nie pasuje dokladnie
 const plain=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f'’`]/g,'').replace(/[łŁ]/g,'l').toLowerCase().replace(/[^\p{L}\p{N}★.]+/gu,' ').trim();
@@ -4539,7 +4574,7 @@ function wnow(){$('wnow').replaceChildren(...(wall.now.length?[el('table',{},el(
  return el('tr',{},el('td',{},el('label',{style:'cursor:default'},...thumb(x.poster),el('span',{textContent:x.name}))),el('td',{className:'n'},x.progress+(all?' z '+all:''),...(all?[p]:[])),el('td',{className:'m2'},what,...(got?[el('span',{className:x.state==='busy'?'dim s':'own',style:'display:block',textContent:got})]:[])),
  el('td',{},...(n&&x.state==='disk'?[el('button',{type:'button',className:'main',textContent:'Otwórz odcinek '+(x.progress+1),onclick:guard(()=>openFile('series',n.sid,n))}),' ']:n&&!x.state?[el('button',{type:'button',className:'main',textContent:'Pobierz odcinek '+(x.progress+1),onclick:guard(()=>pickEp(n))}),' ']:[]),
   ...(x.id?[el('button',{type:'button',textContent:x.kind==='movie'?'Źródła':'Odcinki',onclick:guard(()=>pick(x.kind,{id:x.id,name:x.show||x.name,year:x.year,poster:x.poster,season:n?.season??x.season}))})]:[])))})))]:[]))}
-const thumb=u=>/^https?:/.test(u)?[el('img',{src:u,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[];
+const thumb=u=>/^https?:/.test(u)?[el('img',{src:local_(u),alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[];
 function wtable(){const l=wopen(),all=wview(),v=all.slice(0,wmax),picks=[...wsel].map(i=>wpick(l.find(f=>f.id===i))).filter(Boolean),focus=document.activeElement?.id;$('ww').hidden=!wl.linked||wtabsrc==='now';
  $('wtabs').replaceChildren(...[['all','Wszystkie',wl.films.length],['open','Do pobrania',l.length],['have','Masz już',wl.films.length-l.length]].map(([k,t,n])=>{const b=el('button',{type:'button',id:'t_'+k,className:'chip',textContent:t+' '+n,onclick:()=>{wtab=k;wmax=10;wtable();wfind()}});b.setAttribute('aria-pressed',wtab===k);return b}));
  $('wt').replaceChildren(...v.map(f=>{const s=f.kind==='movie'&&!f.state?wpick(f):null,got=wsrc[f.id],c=el('input',{type:'checkbox',id:'w_'+f.id,checked:wsel.has(f.id),disabled:!s,onchange:()=>{c.checked?wsel.add(f.id):wsel.delete(f.id);wtable()}}),
@@ -4938,6 +4973,7 @@ def main():
     threading.Thread(target=watch_subs, daemon=True).start()
     threading.Thread(target=watch_marks, daemon=True).start()
     threading.Thread(target=watch_premieres, daemon=True).start()
+    threading.Thread(target=watch_catalog, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:
@@ -4949,6 +4985,8 @@ def main():
         return 0
     finally:
         offline.zatrzymaj()
+        plakaty.zatrzymaj()
+        przegladanie.zatrzymaj()
         wydajnosc.zapisz()
     srv.server_close()
     if UPDATE["restart"]:

@@ -339,7 +339,11 @@ class Okno : Form
         try
         {
             // następny odcinek włącza się sam, więc film musi móc ruszyć bez kliknięcia
-            var opcje = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required") { Language = "pl" };
+            var ustawienia = "--autoplay-policy=no-user-gesture-required";
+#if TEST
+            ustawienia += " " + Environment.GetEnvironmentVariable("KINOMAT_WEBVIEW");      // test_windows.py podłącza się tak do strony
+#endif
+            var opcje = new CoreWebView2EnvironmentOptions(ustawienia) { Language = "pl" };
             await strona.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(Stale.Dane, "okno"), opcje));
         }
         catch (Exception e)

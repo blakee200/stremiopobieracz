@@ -180,7 +180,7 @@ def main():
     zwykly()
     przed = slad()
     ok("zwykły działa, także przez nagłówki Tailscale", przed["dziala"] == przed["zdalny"] == 200, przed)
-    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required"
+    os.environ["KINOMAT_WEBVIEW"] = "--remote-debugging-port=9333"
 
     zainstaluj()
     czekaj("wersja testowa startuje", lambda: pytaj(NOWY + "api/state")[0] == 200)

@@ -362,7 +362,7 @@ def nazwa(sciezka):
         s, e = biblioteka.miejsce(w)
         tytul = next((n for a, b, n, _ in o.get("episodes", []) if (a, b) == (s, e)), "") if w["kind"] == "series" else ""
         return {"path": sciezka, "id": vid, "key": f"{w['kind']}|{vid}" if vid else biblioteka.klucz(w["kind"], w["title"], w["year"]), "kind": w["kind"],
-                "name": o.get("name") or w["title"], "year": str(o.get("year") or w["year"] or "")[:4], "poster": o.get("poster", ""), "season": s, "episode": e, "title": tytul}
+                "name": o.get("name") or w["title"], "year": str(o.get("year") or w["year"] or "")[:4], "poster": o.get("poster", ""), "background": o.get("background", ""), "season": s, "episode": e, "title": tytul}
 
 
 # ---------- ręczne przesunięcie napisów ----------

@@ -206,10 +206,10 @@ const pgRows=k=>{const g=x=>({kind:k,g:x}),y=x=>({kind:k,y:x});return k==='movie
  :[{kind:k},g('Action'),g('Horror'),g('Psychological'),g('Romance'),y('2000-2009'),y('1990-1999'),g('Slice of Life'),g('Sci-Fi'),g('Fantasy')]};
 const pgEye=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){pgEye.unobserve(x.target);x.target.pgLoad()}});
 // podpisany rzad plakatow ze strzalkami; tak samo wyglada biblioteka
-function rowBox(name,all){const box=el('div',{className:'pgl'}),go=d=>box.scrollBy({left:d*box.clientWidth*.85,behavior:'smooth'}),
+function rowBox(name,all,n){const box=el('div',{className:'pgl'}),go=d=>box.scrollBy({left:d*box.clientWidth*.85,behavior:'smooth'}),
   ar=(d,t,p)=>{const b=el('button',{type:'button',className:'ar',title:t,hidden:true,onclick:()=>go(d)});b.setAttribute('aria-label',t+': '+name);b.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${p}"/></svg>`;return b},
   l=ar(-1,'Wstecz','M10 3L5 8l5 5'),r=ar(1,'Dalej','M6 3l5 5-5 5'),a=all?[el('button',{type:'button',className:'bare sm',textContent:'Zobacz wszystko ›',ariaLabel:'Zobacz wszystko: '+name,onclick:all})]:[],
-  s=el('section',{className:'pgr',ariaLabel:name},el('header',{},el('h2',{textContent:name}),el('span',{className:'gap'}),l,r,...a),box);
+  s=el('section',{className:'pgr',ariaLabel:name},el('header',{},el('h2',{},name,...(n?[el('i',{textContent:n})]:[])),el('span',{className:'gap'}),l,r,...a),box);
  box.onscroll=()=>{l.hidden=box.scrollLeft<4;r.hidden=box.scrollLeft+box.clientWidth>box.scrollWidth-4};s.box=box;return s}
 function pgRow(f){const s=rowBox(pgTitle(f),()=>location.hash=pgHash(f)),box=s.box;box.append(el('p',{className:'dim',textContent:'Wczytuję…'}));
  s.pgLoad=async()=>{try{const t=(await pgApi(f)).items.slice(0,30);if(!t.length)return s.remove();tiles(box,t,f.kind==='anime');box.onscroll()}

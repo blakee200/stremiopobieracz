@@ -4,7 +4,7 @@ Stały przycisk w HTML dostaje ikonę przez data-ic="nazwa", a jego tekst zostaj
 CSS = r"""
 .ic{display:inline-grid;place-items:center;flex:none;width:40px;padding:0}.ic.sm{width:34px}.it{display:inline-flex;align-items:center;gap:8px}.ic svg,.it svg{flex:none}.ic[data-n]:not([data-n=""]){position:relative}.ic[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--acc);color:#fff;font-size:12px;line-height:18px}.duo{display:inline-flex;gap:8px;flex:none}
 .mnu{position:fixed;inset:auto;margin:0;padding:6px;width:max-content;max-width:calc(100vw - 16px);max-height:80vh;overflow:auto;color:inherit;background:var(--up);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px #000a}.mnu:popover-open{display:grid}.mnu>button,.mnu summary{height:42px;text-align:left;background:none}.mnu>button:hover:not(:disabled),.mnu summary:hover{background:#ffffff14}
-.mnu .fld{padding:6px 14px}.mnu .fld select{background:var(--bg)}.mnu .pop{position:static;width:min(380px,calc(100vw - 30px))!important;margin:0;border:0;box-shadow:none;background:none;padding:6px 14px 12px}
+.mnu .inf{padding:8px 14px 10px;margin-bottom:4px;border-bottom:1px solid #ffffff14;font-size:13px;line-height:1.5;color:var(--dim);max-width:320px;overflow-wrap:anywhere;white-space:pre-line}.mnu .fld{padding:6px 14px}.mnu .fld select{background:var(--bg)}.mnu .pop{position:static;width:min(380px,calc(100vw - 30px))!important;margin:0;border:0;box-shadow:none;background:none;padding:6px 14px 12px}
 """
 
 JS = r"""

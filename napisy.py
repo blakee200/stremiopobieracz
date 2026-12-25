@@ -68,6 +68,7 @@ PEWNE = 7.0              # od takiego wyniku wspólnego miernika napisy na pewno
 PEWNA_CZESC = 0.8        # i taka część filmu musi to potwierdzać
 WSTEP_NAPISY = 1.0       # tak wyraźnie musi wygrywać nowe miejsce sceny przed openingiem, gdy porównujemy z obcymi napisami z filmu
 WSTEP_MOWA = 1.5         # i gdy mamy tylko dźwięk, w którym łatwiej o przypadek
+WSTEP_ZNANY = 0.12       # przewaga na jedną kwestię, gdy wiadomo, kiedy jest opening
 WSTEP_MAKS_S = 4200      # filmy są dłuższe i nie mają openingu
 ZGODNOSC_S = 0.5         # o tyle sekund mogą się różnić oba silniki
 BEZ_ZMIAN_S = 0.3        # napisy pod ten plik zostawiamy bez zmian, gdy silnik przesunąłby je o mniej
@@ -1396,7 +1397,12 @@ CZAS_KWESTII = re.compile(r"(?m)^(?P<przed>\s*)(?P<a>\d+:\d\d:\d\d,\d+)(?P<mid>\
                           r"|^(?P<przed2>Dialogue:[^,\n]*,\s*)(?P<a2>\d+:\d\d:\d\d\.\d+)(?P<mid2>\s*,\s*)(?P<b2>\d+:\d\d:\d\d\.\d+)")
 
 
-def przed_openingiem(wzor, wej, wynik, tmp, jezyk):
+def opening(wideo, wzor):
+    """Kiedy w odcinku jest opening albo czołówka -> [początek, koniec] w sekundach | None. Aplikacja podstawia tu wykrywanie z odtwarzacza."""
+    return None
+
+
+def przed_openingiem(wzor, wej, wynik, tmp, jezyk, wideo=None):
     """Napisy pasują, ale silnik przesuwa cały odcinek naraz, a krótka scena przed openingiem nie zmienia jego oceny.
     Dlatego sprawdzamy ją osobno. wej: napisy sprzed dopasowania, wynik: po nim. -> poprawiony plik|None, gdy nic nie trzeba"""
     tekst = wynik.read_text(encoding="utf-8-sig", errors="surrogateescape")
@@ -1424,8 +1430,10 @@ def przed_openingiem(wzor, wej, wynik, tmp, jezyk):
             break
     if not znalezione:
         mowa = [x for p in sorted(pamiec_mowy(wzor).glob("*.spans"))[:1] for x in miernik.z_pliku_mowy(p)]
-        znalezione = miernik.wstep(k, mowa, 40), WSTEP_MOWA
-    if not znalezione[0] or znalezione[0][2] < znalezione[1]:
+        # znany opening zawęża możliwe miejsca tak, że wystarcza sam dźwięk
+        op = opening(wideo, wzor) if wideo and mowa else None
+        znalezione = (miernik.przed_znanym(k, mowa, op), WSTEP_ZNANY) if op else (miernik.wstep(k, mowa, 40), WSTEP_MOWA)
+    if not znalezione[0] or znalezione[0][2] < znalezione[1] or abs(znalezione[0][1]) < miernik.WSTEP_MIN_S:
         return None
     ile, o_ile, _ = znalezione[0]
     granica, nr = k[ile][0] - 0.01, iter(po)
@@ -1486,11 +1494,11 @@ def dopasuj(wideo, srt, tmp, jezyk, plyty=()):
     if ocena != "solid" or zgoda < ZGODA:
         plik, ocena, pewnosc = porownaj(wzor, srt, srt, plik, ocena, tmp, jezyk)
     if ocena == "solid":
-        plik = przed_openingiem(wzor, srt, plik, tmp, jezyk) or plik
+        plik = przed_openingiem(wzor, srt, plik, tmp, jezyk, wideo) or plik
     return plik, ocena, pewnosc
 
 
-def sprawdz(wzor, plik, tmp, jezyk):
+def sprawdz(wzor, plik, tmp, jezyk, wideo=None):
     """Czy te napisy (.srt albo .ass) pasują do dźwięku, a gdy on nie wystarcza, do obcych napisów z filmu. wzor: wynik dzwiek().
     -> (ocena: 'dobre' | 'przesuniete' | 'niepewne' | 'obce', o ile sekund spóźnione (minus = za wcześnie), poprawiony plik|None)"""
     wyj, srt, po = tmp / f"{plik.stem}.popr{plik.suffix}", tmp / f"{plik.stem}.przed.srt", tmp / f"{plik.stem}.po.srt"
@@ -1516,10 +1524,10 @@ def sprawdz(wzor, plik, tmp, jezyk):
                           else "silnik nie odczytał tych napisów: " + r.stderr.strip()[-200:])
     if dobre or ocena == "solid":
         if dobre or roznica <= ZGODNOSC_S:      # reszta odcinka zostaje dokładnie tam, gdzie była
-            wstep = przed_openingiem(wzor, plik, plik, tmp, jezyk)
+            wstep = przed_openingiem(wzor, plik, plik, tmp, jezyk, wideo)
             return ("przesuniete", 0.0, wstep) if wstep else ("dobre", 0.0, None)
         a, b = czasy(srt), czasy(po)
-        return "przesuniete", statistics.median(x - y for x, y in zip(a, b)), przed_openingiem(wzor, plik, wynik, tmp, jezyk) or wynik
+        return "przesuniete", statistics.median(x - y for x, y in zip(a, b)), przed_openingiem(wzor, plik, wynik, tmp, jezyk, wideo) or wynik
     return "niepewne" if ocena == "unsure" or roznica <= ZGODNOSC_S else "obce", 0.0, None
 
 
@@ -1695,7 +1703,7 @@ def z_filmu(p, jezyk, tmp):
         else:
             mow("  w filmie są już napisy, sprawdzam, czy pasują do dźwięku...")
             try:
-                ocena, _, wynik = sprawdz(wzor, plik, tmp, jezyk)
+                ocena, _, wynik = sprawdz(wzor, plik, tmp, jezyk, p)
             except Zawieszone:
                 raise
             except BladApi as e:        # np. nie słychać mowy

@@ -28,7 +28,7 @@ DLUGO_S = 20 * 3600                         # po takim czekaniu na bazę anime d
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
 OBRAZKI = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 DOBRE = ("dobre", "obrazkowe", "dubbing")   # film da się oglądać, więc obce języki są zbędne
-SILNIKI = 4                                 # wersja oceny: 3 = obce napisy z filmu, 4 = osobno scena przed openingiem
+SILNIKI = 5                                 # wersja oceny: 3 = obce napisy z filmu, 5 = osobno scena przed openingiem
 SZUKAJ = ("brak", "obce", "niepewne", "niepelne")       # potrzebne są nowe napisy
 NAZWY = {"polski": "pl", "polskie": "pl", "polish": "pl", "english": "en", "angielski": "en", "angielskie": "en", "german": "de", "deutsch": "de",
          "french": "fr", "spanish": "es", "italian": "it", "czech": "cs"}
@@ -300,14 +300,14 @@ def dokladnie(p, e):
                 if ile < max(5, 3 * e["minuty"]):       # same szyldy albo wstawki w obcym języku
                     wynik = ("niepelne", 0.0, None)
                 else:
-                    wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"])
+                    wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"], p)
             else:
                 zrodlo = p.with_name(n["plik"])
                 ass = zrodlo.suffix.lower() in (".ass", ".ssa")
                 plik = t / f"obok{nr}{'.ass' if ass else '.srt'}"
                 b = zrodlo.read_bytes()
                 plik.write_text(czysty_tekst(b) if ass else napisy.na_srt(b, napisy.obraz(p)[0]), encoding="utf-8")
-                wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"])
+                wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"], p)
                 if not n["pewne"] and wynik[0] not in ("dobre", "przesuniete"):
                     continue        # plik o innej nazwie, najwyraźniej do czegoś innego
             if najlepszy is None or kolejnosc[wynik[0]] > kolejnosc[najlepszy[0][0]]:
@@ -455,9 +455,11 @@ def folder_plikow(p, pamiec):
 
 
 def do_powtorki(e):
-    """Wynik ze starszej wersji oceny, który może się teraz zmienić, bo w filmie są napisy w innym języku."""
+    """Wynik ze starszej wersji oceny, który może się teraz zmienić."""
     stare = e.get("silniki", 2)
-    return (e["ocena"] in ("niepewne", "obce") and stare < 3 or e["ocena"] in ("dobre", "przesuniete") and stare < 4 and e["minuty"] < 70) and any(n["jezyk"] != e["jezyk"] and not n["wymuszone"] for n in e["napisy"])
+    if e["ocena"] in ("dobre", "przesuniete"):      # tylko odcinki, bo filmy nie mają sceny przed openingiem
+        return stare < 5 and e["minuty"] < 70
+    return e["ocena"] in ("niepewne", "obce") and stare < 3 and any(n["jezyk"] != e["jezyk"] and not n["wymuszone"] for n in e["napisy"])
 
 
 def aktualny(e, p, folder):
@@ -783,7 +785,7 @@ def rozkaz(co, sciezki=()):
                 if e and e["ocena"] in ("przesuniete", "niepewne", "obce", "niepelne"):
                     wyrzuc_poprawione(e)
                     e.pop("poprawione", None)
-                    e.update(ocena="dobre", o_ile=0, nieudane="")
+                    e.update(ocena="dobre", o_ile=0, nieudane="", silniki=SILNIKI)
                     zapamietaj_powod(s)
             zapisz()
 

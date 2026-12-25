@@ -142,3 +142,46 @@ def wstep(kwestie, odcinki, przerwa):
         if najlepszy is None or surowy > najlepszy[0]:
             najlepszy = surowy, i, miejsca[x], min(razem[x] - obok, razem[x] - teraz)
     return najlepszy and najlepszy[1:]
+
+
+def przed_znanym(kwestie, odcinki, opening, luz=1.5):
+    """To samo co wstep(), gdy wiadomo, kiedy w filmie jest opening: (początek, koniec). Wtedy scena przed nim musi się zmieścić
+    od zera do początku openingu, więc możliwych miejsc jest dużo mniej i wystarcza sam dźwięk.
+    -> (ile kwestii przesunąć, o ile sekund, przewaga nad innymi miejscami na jedną kwestię) albo None"""
+    od, do = opening
+    n = sum(a < do - 2 for a, _ in kwestie)
+    if len(kwestie) - n < 20:
+        return None
+
+    def miesci(i):      # tyle miejsca mają te kwestie między początkiem filmu a openingiem
+        return od + luz - (max(b for _, b in kwestie[:i]) - kwestie[0][0]) + 0.3
+
+    if n < 4:
+        return None
+    if miesci(n) < 0:       # za dużo tekstu na tę scenę: pewnie jest też tłumaczenie piosenki, od największej przerwy
+        i = max((i for i in range(4, n - 7) if miesci(i) >= 0 and kwestie[n - 1][1] - kwestie[i][0] > (do - od) / 2),
+                key=lambda i: kwestie[i][0] - kwestie[i - 1][1], default=None)
+        if i is None or kwestie[i][0] - kwestie[i - 1][1] < 3:
+            return None
+        n = i
+    k = kwestie[:n]
+    pierwsza, ostatnia = k[0][0], max(b for _, b in k)
+    w = Wzorzec([x for x in odcinki if x[0] < od])
+    if len(w.starty) < 4:
+        return None
+    gesto = min(1.0, sum(b - a for a, b in k) / (ostatnia - pierwsza + 2))
+
+    def wynik(d):
+        s = -gesto * (w.zajete_do(ostatnia + 1 + d) - w.zajete_do(pierwsza - 1 + d)) / 2
+        for a, b in k:
+            i = bisect.bisect_left(w.starty, a + d)
+            obok = min((abs(a + d - x) for x in w.starty[max(0, i - 1):i + 1]), default=9)
+            s += (w.zajete_do(b + d) - w.zajete_do(a + d)) / 2 + max(0.0, 1 - obok / ODCHYLENIE_S)
+        return s / n
+    wyniki = [(wynik(d), d) for d in (-pierwsza - 0.3 + x * 0.05 for x in range(int(miesci(n) / 0.05) + 1))]
+    if not wyniki:
+        return None
+    naj, d = max(wyniki)
+    # obecne miejsce też musi wyraźnie przegrać, chyba że scena w ogóle się tam nie mieści
+    obok = max((v for v, x in wyniki if abs(x - d) > 1.2 or abs(x) <= 0.2), default=0.0)
+    return n, d, naj - obok

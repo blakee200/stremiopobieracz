@@ -592,6 +592,48 @@ def analizuj(sciezka):
         zapisz()
 
 
+def sasiednie(p):
+    """Odcinki tego samego sezonu leżące obok, najbliższe najpierw. Świeżo pobranego pliku nie ma jeszcze w bibliotece."""
+    moj = napisy.rozpoznaj(p)
+    if moj["typ"] != "episode":
+        return []
+    lista = []
+    for q in p.parent.iterdir():
+        if q != p and q.suffix.lower() in napisy.WIDEO:
+            i = napisy.rozpoznaj(q)
+            if (i["typ"], i["sezon"], napisy.norm(i["tytul"])) == ("episode", moj["sezon"], napisy.norm(moj["tytul"])) and i["odcinek"] != moj["odcinek"]:
+                lista.append((abs(i["odcinek"] - moj["odcinek"]), str(q)))
+    return [s for _, s in sorted(lista)]
+
+
+def opening_do_napisow(wideo, wzor):
+    """Kiedy jest opening, dla dopasowania napisów. wzor: mały plik z dźwiękiem odcinka, żeby nie czytać całego filmu drugi raz.
+    -> [początek, koniec] albo None"""
+    try:
+        sciezka = str(wideo)
+        w, o = gotowe(sciezka), sonda(sciezka)
+        pewne, moze = z_rozdzialow(o)
+        op = (w or {}).get("op") or pewne.get("op")
+        if op or dlugosc(o) <= 300:
+            return op
+        lista = odcinki(sciezka)
+        moj = next((x for x in lista if x[2] == sciezka), None)
+        inne = sorted((x for x in lista if moj and x[0] == moj[0] and x[2] != sciezka), key=lambda x: abs(x[1] - moj[1]))
+        for drugi in ([s for _, _, s in inne] or sasiednie(Path(wideo)))[:3]:
+            if napisy.przerwano():
+                break
+            try:
+                x, y = min(600, dlugosc(o) / 2), min(600, dlugosc(sonda(drugi)) / 2)
+                if y > 150 and (wsp := wspolne(odcisk(str(wzor), 0, x), odcisk(drugi, 0, y))):
+                    return list(wsp)
+            except (OSError, BladOdtwarzacza):
+                continue
+        return moze.get("op")
+    except Exception as e:      # bez tego napisy i tak zostaną dopasowane, tylko mniej pewnie
+        print("Opening do napisów:", type(e).__name__, e)
+        return None
+
+
 def gotowe(sciezka):
     """Zapisany wynik, jeśli jest aktualny. Gdy czegoś brakuje, a przybyło odcinków, warto porównać jeszcze raz."""
     try:

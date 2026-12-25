@@ -2526,6 +2526,7 @@ def subs_say(*text, **_):
 napisy.mow = subs_say
 napisy.postep = stage_progress
 napisy.sprawdzone = lambda: SUBS_JOB["job"] and checked(SUBS_JOB["job"])
+napisy.opening = odtwarzacz.opening_do_napisow
 napisy.mierz, napisy.wybrana = wydajnosc.mierz, wydajnosc.wybrana
 napisy.przerwano = lambda: bool(SUBS_JOB["job"] and SUBS_JOB["job"]["cancel"])
 

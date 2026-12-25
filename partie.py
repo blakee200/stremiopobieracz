@@ -29,20 +29,31 @@ def ustawienia(d):
             "q": d.get("q") if d.get("q") in (*JAKOSC, "") else None}
 
 
+def progi(film):
+    return [x * (4 if film else 1) for x in LEKKIE]         # film trwa tyle, co około cztery odcinki
+
+
+def lekki(s, film=False):
+    """Lekki plik 1080p z anime."""
+    dol, gora = progi(film)[:2]
+    return s["quality"] == "1080p" and not s["pack"] and dol <= s["bytes"] / 2 ** 20 <= gora
+
+
 def lekkie_najpierw(zrodla, film=False):
     """Kolejność źródeł anime: najpierw 1080p, a w nim lekkie pliki (ok. 250 MB na odcinek). Reszta zostaje jak w dodatku.
 
     Rozmiar to preferencja, a nie limit: bez lekkiego wydania, które ktoś udostępnia, pierwsze jest większe 1080p.
-    O kolejności w tym samym przedziale rozmiaru decyduje dodatek, więc 260 MB nie wygrywa z 300 MB mającym więcej seedów."""
-    progi = [x * (4 if film else 1) for x in LEKKIE]        # film trwa tyle, co około cztery odcinki
+    Judas (grupy.ULUBIONE) do 600 MB jest przed wszystkimi, a cięższy na początku swojego przedziału.
+    W tym samym przedziale rozmiaru repacki są przed fansubami, a dalej decyduje dodatek, więc 260 MB nie wygrywa z 300 MB mającym więcej seedów."""
+    prog = progi(film)
 
     def miejsce(s):
         if s["quality"] != "1080p" or not s["ok"] or CAM.search(f"{s['text']} {s['filename']}"):
-            return 2, 0
+            return 2, 0, 0, 0
         mb = s["bytes"] / 2 ** 20
         # paczka podaje rozmiar całości, więc o wielkości odcinka nic nie wiadomo
-        waga = len(progi) if s["pack"] or mb < progi[0] else sum(mb > x for x in progi[1:])
-        return int(not s["ready"] and s["seeds_n"] is not None and s["seeds_n"] < MALO_SEEDOW), waga
+        waga = len(prog) if s["pack"] or mb < prog[0] else sum(mb > x for x in prog[1:])
+        return int(not s["ready"] and s["seeds_n"] is not None and s["seeds_n"] < MALO_SEEDOW), 0 if s["fav"] and waga <= 1 else waga, 0 if s["fav"] else 2 - s["repack"], waga
     return sorted(zrodla, key=miejsce)
 
 

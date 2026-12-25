@@ -76,9 +76,9 @@ Na ekranie „Szukaj” wybierz „Anime” i wpisz tytuł po angielsku, po japo
 
 Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego mają jednak tylko dodatki, które znają numery Kitsu, np. Torrentio, a odcinki nie mają tytułów.
 
-**Najpierw lekkie 1080p:** wydania anime w 1080p ważą od około 250 MB do ponad 1 GB za odcinek. Aplikacja wybiera i pokazuje najpierw te do 350 MB, potem do 600 MB, do 1 GB i na końcu większe. W tym samym przedziale decyduje kolejność z dodatku. To preferencja, a nie limit: gdy lekkiego wydania nie ma albo ma mniej niż 3 seedy, pierwsze jest większe 1080p. Pliki poniżej 150 MB nie mają pierwszeństwa, bo zwykle są zbyt mocno ściśnięte. Dla filmów anime progi są cztery razy wyższe. Inne jakości są za 1080p. Kolejność obowiązuje na liście źródeł, przy całych sezonach, partiach i autopobieraniu, dopóki wybór źródeł jest ustawiony na „jak w Stremio”.
+**Najpierw lekkie 1080p:** wydania anime w 1080p ważą od około 250 MB do ponad 1 GB za odcinek. Aplikacja wybiera i pokazuje najpierw te do 350 MB, potem do 600 MB, do 1 GB i na końcu większe. Repacki 1080p od grupy Judas do 600 MB są przed wszystkimi, a cięższe na początku swojego przedziału. W tym samym przedziale repacki są przed fansubami, a dalej decyduje kolejność z dodatku. To preferencja, a nie limit: gdy lekkiego wydania nie ma albo ma mniej niż 3 seedy, pierwsze jest większe 1080p. Pliki poniżej 150 MB nie mają pierwszeństwa, bo zwykle są zbyt mocno ściśnięte. Dla filmów anime progi są cztery razy wyższe. Inne jakości są za 1080p. Kolejność obowiązuje na liście źródeł, przy całych sezonach, partiach i autopobieraniu, dopóki wybór źródeł jest ustawiony na „jak w Stremio”.
 
-**Źródła tylko od grup fansubowych:** przy anime (seriale i filmy) aplikacja pokazuje i dobiera tylko wydania podpisane nazwą grupy w nawiasie na początku, np. `[SubsPlease] Tytuł - 05`. Przy doborze według oceny (np. „złoty środek”) znane grupy fansubowe dostają dodatkowe punkty. Ukryte są grupy repackowe, które zmniejszają cudze wydania (np. Judas, ASW, EMBER, Anime Time, DKB), wydania „raw” bez tłumaczenia i pliki bez podpisu. Gdy odcinek nie ma żadnego wydania grupy fansubowej, nic nie dobierze się samo. W panelu źródeł możesz wtedy zaznaczyć „Pokaż też repacki i inne” i wybrać plik ręcznie. Aplikacja zapamięta to zaznaczenie. Listy grup są w pliku `grupy.py`.
+**Grupy fansubowe i repacki:** przy anime (seriale i filmy) aplikacja pokazuje i dobiera wydania podpisane nazwą grupy w nawiasie na początku, np. `[SubsPlease] Tytuł - 05`, oraz repacki znanych grup (np. Judas, ASW, EMBER, Anime Time, DKB), które zmniejszają cudze wydania i oszczędzają miejsce. Przy doborze według oceny (np. „złoty środek”) znane grupy fansubowe dostają dodatkowe punkty. Ukryte są wydania „raw” bez tłumaczenia i pliki bez podpisu. Gdy odcinek nie ma żadnego dopuszczonego wydania, nic nie dobierze się samo. W panelu źródeł możesz wtedy zaznaczyć „Pokaż też pliki bez znanej grupy” i wybrać plik ręcznie. Aplikacja zapamięta to zaznaczenie. Listy grup są w pliku `grupy.py`.
 
 Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezonu, np. `[Grupa] Shingeki no Kyojin The Final Season - 05`, i pokazuje je w odpowiednim sezonie. Gdy w katalogu Stremio brakuje opisu albo plakatu anime, uzupełnia je AniList.
 
@@ -102,7 +102,7 @@ Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliot
 
 - Dotyczy odcinków, które wyjdą od tej pory, i premier z ostatniej doby. Starsze zaległe odcinki czekają na kliknięcie.
 - Źródło jest dobierane według tych samych ustawień co na ekranie „Seriale” (kolejność, najwyższa jakość, seedy, tylko polskie).
-- Aplikacja szuka źródeł co pół godziny, a po pierwszej dobie co 6 godzin. Gdy na początku są tylko wydania gorsze niż 1080p, czeka na lepsze do 3 godzin od premiery. Po 14 dniach bez pasującego źródła odcinek zostaje na liście do ręcznego pobrania.
+- Aplikacja szuka źródeł co pół godziny, a po pierwszej dobie co 6 godzin. Gdy na początku są tylko wydania gorsze niż 1080p, czeka na lepsze do 3 godzin od premiery. Przy anime tak samo czeka na lekkie 1080p albo repack. Po 14 dniach bez pasującego źródła odcinek zostaje na liście do ręcznego pobrania.
 - Gdy brakuje miejsca na dysku, odcinek czeka i pobiera się po jego zwolnieniu. Powód widać przy odcinku.
 - Pobranie anulowane, nieudane albo usunięte po obejrzeniu nie rusza samo drugi raz.
 - Komputer z aplikacją musi być włączony. Odcinki, które wyszły w międzyczasie, pobiorą się po jego uruchomieniu.
@@ -152,6 +152,16 @@ Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które do
 Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
 
 Pliki na odłączonym dysku zostają w bibliotece.
+
+### Kolekcje i sagi
+
+Zakładka „Kolekcje” w Bibliotece zna 245 sag, np. „Gwiezdne wojny”, „Harry Potter” i „Jamesa Bonda”. Na górze są te, z których masz już jakiś film, razem z informacją, ile części brakuje.
+
+Po wejściu w sagę widzisz wszystkie filmy w kolejności premier. Przy sagach, w których historia biegnie inaczej, możesz przełączyć listę na kolejność wydarzeń. Brakujące filmy są od razu zaznaczone: kliknij „Znajdź źródła”, a potem „Pobierz zaznaczone”. „Zaznacz bez pobocznych” w menu „⋯” pomija spin-offy, np. „Rogue One”. Zapowiedzi są na liście, ale nie da się ich zaznaczyć przed premierą. Nic nie pobiera się samo.
+
+Jeśli film należy do sagi, zobaczysz to też przy nim, np. „Część 3 z 12: Gwiezdne wojny”: w Bibliotece, w panelu ze źródłami i nad wynikami szukania.
+
+Sagi są rozpoznawane po numerze filmu, a nie po tytule, więc remake o tej samej nazwie do nich nie trafi. Z kluczem TMDB (Ustawienia → „Polskie opisy”) aplikacja rozpoznaje także sagi spoza swojej listy i dokłada nowe części.
 
 ### Sprawdzanie napisów
 

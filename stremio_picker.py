@@ -67,6 +67,8 @@ import przegladanie
 import przesylanie
 import rekomendacje
 import rekomendacje_strona
+import sagi
+import sagi_strona
 import skrot
 import tlumacz
 import tmdb
@@ -1562,6 +1564,65 @@ def premiere_anime(number):
     return {"id": found["id"], "kind": found["kind"], "name": o["name"], "year": o["year"], "poster": o["poster"], "season": found["season"]}
 
 
+# ---------- kolekcje i sagi (sagi.py) ----------
+sagi.otworz(CONFIG.with_name("sagi.json"))
+
+
+def saga_state(films):
+    """Dopisuje, co z tych filmow jest juz na dysku, w Jellyfinie albo w kolejce."""
+    cfg = load_config()
+    films = list({f["id"]: f for f in films if f["id"]}.values())
+    owned = set(in_library([{"key": f["id"], "kind": "movie", "id": f["id"], "title": f["name"], "year": f["year"]} for f in films if sagi.wyszedl(f)], cfg)["have"])
+    busy = {j["info"].get("id") for j in list(JOBS.values()) if j["status"] in ACTIVE}
+
+    def state(f):
+        if f["id"] in busy:
+            return "busy"
+        if on_disk(cfg["movie_dir"], {"kind": "movie", "id": f["id"], "title": f["name"], "year": f["year"]}):
+            return "disk"
+        return "jellyfin" if f["id"] in owned else ""
+    return {f["id"]: state(f) for f in films}
+
+
+def saga_owned(s, states):
+    return sum(states.get(f["id"]) in ("disk", "jellyfin") for f in s["films"] if sagi.wyszedl(f))
+
+
+def saga_list():
+    mine = [f["id"] for f in biblioteka.do_rekomendacji() if f["kind"] == "movie" and f["id"]]
+    key = load_config()["tmdb"].get("klucz", "")
+    sagi.sprawdz_wiele(key, mine)
+    found = sagi.wszystkie(mine)
+    states = saga_state([f for s in found for f in s["films"]])
+    return {"items": [{"id": s["id"], "name": s["name"], "out": sum(map(sagi.wyszedl, s["films"])), "have": saga_owned(s, states),
+                       "posters": [f["poster"] for f in s["films"] if f["poster"]][:3], "titles": " ".join(f["name"] for f in s["films"])} for s in found],
+            "busy": sagi.STAN["trwa"], "error": sagi.STAN["blad"] if key else "", "tmdb": bool(key)}
+
+
+def saga_show(sid, quick=False):
+    """quick = samo odswiezenie tego, co juz pobrane, bez pytania sieci"""
+    if not sagi.saga(sid):
+        raise AppError("Nie znam takiej kolekcji.")
+    error = "" if quick else sagi.odswiez(load_config()["tmdb"].get("klucz", ""), sid)
+    s = sagi.saga(sid)
+    states = saga_state(s["films"])
+    return {**s, "error": error, "films": [{**f, "kind": "movie", "released": sagi.wyszedl(f), "state": states.get(f["id"], "")} for f in s["films"]]}
+
+
+def saga_of(ids):
+    """Do jakich sag naleza te filmy. O pojedynczy film spoza listy pytamy tez TMDB."""
+    if len(ids) == 1 and sagi.do_sprawdzenia(ids):
+        try:
+            if sagi.sprawdz(load_config()["tmdb"].get("klucz", ""), ids[0]):
+                sagi.zapisz()
+        except (tmdb.BladTMDB, KeyError, TypeError, ValueError, AttributeError):
+            pass        # to tylko dodatek do ekranu filmu
+    pairs = [(i, sagi.saga(k)) for i in ids for k in sagi.dla_filmu(i)]
+    states = saga_state([f for _, s in pairs for f in s["films"]]) if pairs else {}
+    return [{"id": s["id"], "name": s["name"], "film": i, "nr": next(n for n, f in enumerate(s["films"], 1) if f["id"] == i),
+             "total": sum(map(sagi.wyszedl, s["films"])) if sagi.wyszedl(next(f for f in s["films"] if f["id"] == i)) else len(s["films"]), "have": saga_owned(s, states)} for i, s in pairs]
+
+
 # ---------- obserwowane seriale (obserwowane.py) ----------
 obserwowane.otworz(CONFIG.with_name("obserwowane.json"))
 
@@ -1609,7 +1670,7 @@ AUTO_TRY = {}       # (serial, sezon, odcinek) -> kiedy znowu sprobowac
 AUTO_WHY = {}       # (serial, sezon, odcinek) -> dlaczego jeszcze sie nie pobiera
 AUTO_TOLD = set()   # odcinki, o ktorych bylo powiadomienie o braku miejsca
 AUTO_SIZE = 5       # najwyzej tyle odcinkow serialu naraz w kolejce, gdy caly sezon wychodzi jednego dnia
-AUTO_BETTER = 3 * 3600      # tak dlugo po premierze czekamy na 1080p, gdy na razie sa tylko gorsze wydania
+AUTO_BETTER = 3 * 3600      # tak dlugo po premierze czekamy na 1080p (anime: lekkie), gdy na razie sa tylko gorsze wydania
 NEW_NOW = threading.Event()
 
 
@@ -1672,10 +1733,14 @@ def auto_episode(show, e, info, folder, prefs, cfg):
             return (f"dodatki nie odpowiedziały ({'; '.join(r['errors'])})", 900) if r["errors"] else ("jeszcze nie ma źródeł", wait)
         good = [s for s in found if partie.pasuje(s, prefs)]
         if not good:
-            return "nie ma wydań grup fansubowych" if all(s["other"] for s in found) else "żadne źródło nie spełnia warunków", wait
+            return "nie ma wydań grup fansubowych ani repacków" if all(s["other"] for s in found) else "żadne źródło nie spełnia warunków", wait
         wanted = min(partie.JAKOSC["1080p"], partie.JAKOSC.get(prefs["max"], 1))
         if age < AUTO_BETTER and max(partie.JAKOSC.get(s["quality"], 0) for s in good) < wanted:
             return "czekam na lepszą jakość", wait
+        # repacki wychodza kilka godzin po fansubach, wiec bez czekania zawsze pobieralby sie ciezki plik
+        if (age < AUTO_BETTER and prefs["styl"] == "stremio" and good[0]["anime"] and wanted == partie.JAKOSC["1080p"]
+                and not any(s["quality"] == "1080p" and (s["repack"] or partie.lekki(s)) for s in good)):
+            return "czekam na lekkie wydanie 1080p", wait
         s = partie.wybierz([(hours, found)], prefs)[0]
         space = disk_space(folder)
         if space["free"] - space["queue"] < s["bytes"]:
@@ -2076,9 +2141,10 @@ def find_streams(kind, vid):
                 with LOCK:
                     STREAMS[sid] = s
                 team = grupy.z_opisu(s) if only_groups else grupy.INNA
-                # other = anime spoza grup fansubowych: ukryte i nigdy nie wybierane samo
-                out.append({"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team, "anime": only_groups,
-                            "other": only_groups and team == grupy.INNA})
+                x = {"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team, "anime": only_groups,
+                     "repack": only_groups and grupy.repack(s), "fav": only_groups and grupy.ulubiona(s)}
+                # other = anime spoza grup fansubowych: ukryte i nigdy nie wybierane samo, z wyjatkiem znanych repackow
+                out.append({**x, "other": only_groups and team == grupy.INNA and not x["repack"]})
     if only_groups:     # strona i partie.py wybieraja wedlug pos, wiec ta kolejnosc obowiazuje wszedzie
         out = partie.lekkie_najpierw(out, kind == "movie")
         for n, s in enumerate(out):
@@ -3421,7 +3487,7 @@ def batch_step(b):
                 need += s["bytes"]
             else:
                 skipped.append({"item": {**x, "stream": None, "alts": []},
-                                "why": ("nie ma wydań grup fansubowych" if all(s["other"] for s in l) else "żadne źródło nie spełnia warunków") if l else f"dodatki nie odpowiedziały ({err})" if err else "brak źródeł"})
+                                "why": ("nie ma wydań grup fansubowych ani repacków" if all(s["other"] for s in l) else "żadne źródło nie spełnia warunków") if l else f"dodatki nie odpowiedziały ({err})" if err else "brak źródeł"})
         chosen.sort(key=lambda c: c[0]["episode"])
         space = disk_space(b["folder"])
         if chosen and space["free"] - space["queue"] < need:
@@ -3729,6 +3795,12 @@ class Handler(BaseHTTPRequestHandler):
             return watch_history(a.get("refresh") == "1")
         if key == ("GET", "/api/podsumowanie"):
             return year_summary(int(a.get("rok") or 0), a.get("hurt") == "1")
+        if key == ("GET", "/api/sagi"):
+            return saga_list()
+        if key == ("GET", "/api/saga"):
+            return saga_show(a["id"], a.get("stan") == "1")
+        if key == ("GET", "/api/sagi/film"):
+            return saga_of([i for i in a["ids"].split(",") if i][:20])
         if key == ("GET", "/api/premiery"):
             return premieres(a.get("section", "film"))
         if key == ("POST", "/api/premiery"):
@@ -4029,11 +4101,11 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div id="osh" class="stack" style="padding-top:16px"></div></div>
 <div class="act" id="ogo" hidden></div><!--KALENDARZ--></section>
 
-<section class="view" id="lib" hidden aria-label="Biblioteka"><!--KADR--><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><span class="gap"></span><input id="lq" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj w bibliotece"><button type="button" id="ltb" data-ic="filter" aria-controls="ltg">Filtry</button><button type="button" data-ic="more" data-mnu="lmn" popovertarget="lmn">Więcej: widok, foldery, napisy</button><div class="mnu" popover id="lmn"><label class="fld">Podział<select id="lgr"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select></label><label class="fld">Kolejność<select id="ls"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select></label>
+<section class="view" id="lib" hidden aria-label="Biblioteka"><!--KADR--><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="kolekcje">Kolekcje</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><span class="gap"></span><input id="lq" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj w bibliotece"><button type="button" id="ltb" data-ic="filter" aria-controls="ltg">Filtry</button><button type="button" data-ic="more" data-mnu="lmn" popovertarget="lmn">Więcej: widok, foldery, napisy</button><div class="mnu" popover id="lmn"><label class="fld">Podział<select id="lgr"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select></label><label class="fld">Kolejność<select id="ls"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select></label>
 <details id="lf"><summary>Foldery</summary><div class="pop stack"><div class="stack s" id="lfl"></div><button id="lfa" class="dom" type="button">Dodaj folder</button><p class="dim s">Foldery, do których pobiera aplikacja, dodają się same. Usunięcie folderu z tej listy nie kasuje plików.</p></div></details><button id="knb" type="button" title="Sprawdź i napraw napisy w całej bibliotece">Napisy</button><button id="lr" type="button">Odśwież</button></div></div>
 <div id="lb"><aside id="ltg" aria-label="Filtry"></aside><div class="fill" id="lc"><p class="dim s" id="lm" role="status"></p><div id="lh" class="hero_" hidden></div><div id="lo" hidden></div><div class="row" id="cln" hidden></div><div class="grid" id="lg"></div></div></div></div><div id="li" hidden style="display:contents"></div></section>
 
-<section class="view" id="hi" hidden aria-label="Historia oglądania"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="true" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><input class="grow" id="hq" type="search" aria-label="Szukaj w historii" placeholder="Szukaj w historii"><select id="hk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option></select><button type="button" id="hr" data-ic="again">Odśwież</button></div>
+<section class="view" id="hi" hidden aria-label="Historia oglądania"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="kolekcje">Kolekcje</button><button type="button" role="tab" aria-selected="true" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><input class="grow" id="hq" type="search" aria-label="Szukaj w historii" placeholder="Szukaj w historii"><select id="hk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option></select><button type="button" id="hr" data-ic="again">Odśwież</button></div>
 <p class="dim s" id="hm" role="status"></p><div class="fill"><div id="ht"></div><p style="padding-top:12px"><button type="button" id="hmore" hidden></button></p></div></section>
 <!--PODSUMOWANIE-->
 
@@ -4089,7 +4161,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <dialog id="dr" aria-labelledby="dn"><div><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="pst" id="dimg"></div><div class="gap" style="padding-left:6px"><h1 id="dn" style="font-size:21px"></h1><p class="dim s" id="dm"></p></div><button type="button" id="dx" data-ic="close">Zamknij</button></div>
 <div class="row" id="own" hidden></div>
 <div class="row"><input id="f" style="flex:1 1 130px" aria-label="Filtr" placeholder="Filtruj, np. 1080p"><select id="so" aria-label="Sortowanie"><option value="">Jak w Stremio</option><option value="rate">Złoty środek</option><option value="q">Najlepsza jakość</option><option value="seeds">Najwięcej seedów</option><option value="size">Najmniejsze</option></select><label class="ln s"><input type="checkbox" id="pl"> Tylko polskie</label><label class="ln s" id="otl" hidden><input type="checkbox" id="ot_"> <span id="otn"></span></label></div>
-<div class="fill"><p class="err s" id="de"></p><div id="streams"></div><div class="row"><span class="dim s gap" id="cnt" role="status" style="flex:1 1 200px"></span><button class="bare sm" type="button" id="csv">Eksportuj listę (CSV)</button><button class="bare sm dom" type="button" id="ds">Otwórz w Stremio</button></div></div>
+<div class="row" id="dsg" hidden></div><div class="fill"><p class="err s" id="de"></p><div id="streams"></div><div class="row"><span class="dim s gap" id="cnt" role="status" style="flex:1 1 200px"></span><button class="bare sm" type="button" id="csv">Eksportuj listę (CSV)</button><button class="bare sm dom" type="button" id="ds">Otwórz w Stremio</button></div></div>
 <div class="act" id="dgo" hidden></div></div></dialog>
 <dialog id="fix"></dialog>
 <div id="up" role="dialog" aria-labelledby="uph" aria-describedby="upn" hidden><h2 id="uph">Jest nowa wersja</h2><p id="upn"></p><p class="dim s" id="upj" hidden>Trwa pobieranie. Zainstalujesz ją, gdy się skończy.</p><div class="row"><button class="main" type="button" id="upi">Zainstaluj</button><button type="button" id="upl">Później</button></div></div>
@@ -4204,7 +4276,7 @@ async function tiles(box,r,ani,add){const t=r.map(m=>el('button',{className:'til
 $('sf').onsubmit=guard(async e=>{e.preventDefault();const n=++req,k=$('kind').value;pgQ=true;serial=false;if(location.hash.length>1)location.hash='';else pgShow(false);$('results').replaceChildren();$('rs').textContent='Szukam…';let r;
  try{r=await api(`search?kind=${k}&q=`+encodeURIComponent($('q').value.trim()))}catch(x){if(n===req)$('rs').textContent='';throw x}
  if(n!==req)return;$('rs').textContent=r.length?'':'Brak wyników. Spróbuj tytułu angielskiego'+(k==='anime'?' albo japońskiego.':'.');for(const m of r)m.kind??=k;
- tiles($('results'),r,k==='anime')});
+ tiles($('results'),r,k==='anime');if(k==='movie')SAG.found(r,()=>n===req)});
 //PRZEGLADANIE
 // serial ma wlasny ekran, a film otwiera panel ze zrodlami nad tym, co widac
 let serial=false,from='',back=null,epId='',sNo=null;
@@ -4227,7 +4299,7 @@ function openDr(){const ser=cur.kind==='series',e=ser?curEp():null,c=cur,id=vid(
  $('dn').textContent=ser?e.episode+'. '+e.name:cur.name;$('dm').textContent=ser?`${cur.name}, ${e.season?'sezon '+e.season:'odcinki specjalne'}`:[cur.year,cur.runtime&&cur.runtime+' min'].filter(Boolean).join(', ');$('dimg').replaceChildren(...pic(cur).childNodes);
  const own=t=>{if(cur!==c||vid()!==id)return;$('own').hidden=!t;$('own').replaceChildren(el('span',{className:'own grow',textContent:t}),...fileBtns(c.kind,c.id,e))};
  own(ser?!c.ep&&here.has(epId)?'✓ '+had(e):'':f?.state==='have'?f.where==='jellyfin'?'✓ w Jellyfin':'✓ pobrane':onShelf('movie',cur.id)?'✓ pobrane':'');if(!ser&&$('own').hidden)owned('movie',[cur]).then(o=>{if(o.has(c.id))own('✓ w Jellyfin')});
- $('f').value='';$('ot_').checked=localStorage.zrodlaInne==='1';$('otl').hidden=true;list=[];openId=null;$('de').textContent='';$('streams').replaceChildren();st.one_dir=st[ser?'series_dir':'movie_dir'];target($('dgo'),'one_dir',goOne);where(cur.kind,cur.id).then(f=>{if(cur===c)$('dgo').set(f)}).catch(()=>{});
+ SAG.note($('dsg'),ser?'':c.id,()=>cur===c);$('f').value='';$('ot_').checked=localStorage.zrodlaInne==='1';$('otl').hidden=true;list=[];openId=null;$('de').textContent='';$('streams').replaceChildren();st.one_dir=st[ser?'series_dir':'movie_dir'];target($('dgo'),'one_dir',goOne);where(cur.kind,cur.id).then(f=>{if(cur===c)$('dgo').set(f)}).catch(()=>{});
  const then=g=>()=>{const s=list.find(s=>s.id===openId),v=vid();$('dr').close();g(v,s)};
  if(ser&&!c.ep)$('dgo').append(el('button',{type:'button',textContent:'Tylko ten odcinek',onclick:then((v,s)=>{own_(v,s)})}),el('button',{type:'button',textContent:'Dopasuj resztę sezonu',onclick:then((v,s)=>follow(v,s))}));
  $('dgo').append(el('button',{type:'button',id:'dgb',className:'main',onclick:()=>$('dgo').go()}));if(!$('dr').open)$('dr').showModal();$('dx').focus();return load()}
@@ -4258,7 +4330,7 @@ async function diskLoad(f){const first=!disk[f];try{disk[f]=await api('miejsce?f
  const l=[['Filmy','movie_dir'],['Seriale','series_dir'],['Anime','anime_dir']].map(([t,k])=>[t,disk[st[k]],st[k]]).filter(x=>x[1]).filter((x,i,a)=>a.findIndex(y=>y[1].disk===x[1].disk)===i),one=l.length===1;
  $('sp').replaceChildren(...l.map(([t,d,f])=>{const left=d.free-d.queue,p=el('progress',{max:d.total||1,value:d.total-d.free});p.setAttribute('aria-label','Zajęte miejsce na dysku');
   return el('div',{title:f},el('span',{},(one||l.length<2?'Wolne: ':t+', wolne: '),el('b',{textContent:big(d.free)})),p,...(d.queue?[el('span',{className:left<0?'err':'',textContent:left<0?'Kolejce zabraknie '+big(-left):'Po kolejce: '+big(left)})]:[]))}));
- for(const b of['go','wgo','ogo','dgo'])$(b).say?.();if(first)table()}
+ for(const b of['go','wgo','ogo','dgo','sgg'])$(b).say?.();if(first)table()}
 const disks=()=>Promise.all([...new Set([st.movie_dir,st.series_dir,st.anime_dir])].filter(Boolean).map(diskLoad));
 const big=n=>dec(n>=1000*2**30?(n/2**40).toFixed(1)+' TB':n>=10*2**30?Math.round(n/2**30)+' GB':n>=2**30?(n/2**30).toFixed(1)+' GB':Math.ceil(n/2**20)+' MB');
 // ile zostanie po kolejce i tych plikach; subs = to samo, gdy przy wbudowaniu napisow najwiekszy plik jest na dysku dwa razy
@@ -4286,7 +4358,7 @@ function rate(s,h,style){if(style==='stremio')return 1e4-s.pos;const gb=s.bytes/
  const seeds=s.ready?1:s.seeds_n===null?.3:Math.min(1,Math.log1p(s.seeds_n)/Math.log1p(100)),size=gb?1/(1+gb/4):.5,w=WAGI[style];
  return w[0]*pic+w[1]*seeds+w[2]*size+(s.team===2?.1:0)}
 // zapasowe zrodla na wypadek awarii: nie wieksza jakosc, a polski dzwiek i napisy zostaja, jesli byly
-const unfit=l=>l.every(s=>s.other)?'nie ma wydań grup fansubowych':'nic nie spełnia warunków';
+const unfit=l=>l.every(s=>s.other)?'nie ma wydań grup fansubowych ani repacków':'nic nie spełnia warunków';
 const plDub=s=>/Polski/.test(s.audio);
 function spare(s,l,h,style){const rel=release(s);return l.filter(x=>x.id!==s.id&&x.ok&&!x.pack&&!x.other&&!(x.torrent&&x.torrent===s.torrent&&x.addon===s.addon)&&(!s.polish||x.polish)&&(!plDub(s)||plDub(x))&&(QP[x.quality]||0)<=(QP[s.quality]||1)&&(x.ready||x.seeds_n!==0))
  .map(x=>[rate(x,h,style)+(rel&&release(x)===rel?1:0),x]).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1].id)}
@@ -4476,7 +4548,7 @@ async function ogo(folder,sub,seen){const os=ogot||ob.items.filter(o=>osel.has(o
  l.forEach(([o,s])=>{if(r.added.includes(s.id))osel.delete(o.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await oload()}
 $('or').onclick=guard(async()=>{orun++;osrc={};obusy=new Set;await oload(true)});
 $('omore').onclick=()=>{omax+=20;otable();ofind()};
-function draw(){const v=shown();$('so').options[0].textContent=list.some(s=>s.anime)?'Najpierw lekkie 1080p':'Jak w Stremio';if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też repacki i inne (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
+function draw(){const v=shown();$('so').options[0].textContent=list.some(s=>s.anime)?'Lekkie 1080p i repacki':'Jak w Stremio';if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też pliki bez znanej grupy (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych ani repacków.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
  const rows=v.map(s=>{const name=s.filename||s.text.split('\n').find(l=>/\.\w{3}$/.test(l))||s.text.split('\n')[1]||s.text,b=el('button',{type:'button',className:'str',disabled:!s.ok,onclick:()=>{openId=s.id;show()}},el('b',{textContent:s.quality||'—'}),el('span',{className:'n',textContent:s.size||'—'}),el('span',{className:s.ready&&s.ok?'own':'',textContent:s.ready&&s.ok?'gotowy':s.seeds?s.seeds+' seedów':''}),
  el('span',{textContent:'Dźwięk: '+(s.audio||'nie podano')}),el('span',{textContent:'Napisy: '+(s.subs||'nie podano')}),el('span',{className:'f',textContent:[name,s.note||s.addon].join(', ')}),el('span',{className:'f t',textContent:s.text}));b.dataset.id=s.id;return b});
  const show=()=>{const s=list.find(s=>s.id===openId);for(const b of rows)b.setAttribute('aria-pressed',b.dataset.id===String(openId));$('dgo').hidden=!s;$('dgo').say?.(s?[s]:[]);if(s)$('dgb').textContent='Pobierz'+(s.bytes?` (${sz(s.bytes)})`:'')};
@@ -4650,7 +4722,7 @@ async function libItem(key,sea){const[m,rec]=await Promise.all([api('biblioteka/
     ...(miss.length?[el('button',{type:'button',className:'bare',title:'Nie masz odcinków: '+spans(miss.map(e=>e.episode)),textContent:'Pobierz brakujące ('+miss.length+')',onclick:guard(()=>libGet(m,s,miss))})]:[]),
     ...(all.length>1?UI.menu('Więcej: '+name(s).toLowerCase(),[el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!l.some(f=>f.there),onclick:()=>libDel(m,l,`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]):[])),
     SER.list(m,s,hs,more),...noSubsAll(l));KADR.move()};show(all.includes(sea)?sea:all[0]);under.push(body)}
- else{const row=(f,...x)=>[UI.both(el('button',{className:(one?'main ':'')+'hero',type:'button',disabled:!f.there,onclick:()=>watch(f.path)}),'play',f.watch.pos>5?'Wznów':'Oglądaj'),SER.down([f],'Pobierz na iPada lub Maca',[]),...x,...KADR.left(f.watch.pos,f.watch.dur)],gone=f=>f.there?[]:[el('p',{className:'err s',textContent:'Dysk jest odłączony.'})],why=f=>f.no_subs?.tekst?[noSubs([f],'Czemu bez napisów')]:[];
+ else{const row=(f,...x)=>[UI.both(el('button',{className:(one?'main ':'')+'hero',type:'button',disabled:!f.there,onclick:()=>watch(f.path)}),'play',f.watch.pos>5?'Wznów':'Oglądaj'),SER.down([f],'Pobierz na iPada lub Maca',[]),...x,...KADR.left(f.watch.pos,f.watch.dur)],gone=f=>f.there?[]:[el('p',{className:'err s',textContent:'Dysk jest odłączony.'})],why=f=>f.no_subs?.tekst?[noSubs([f],'Czemu bez napisów')]:[];under.push(SAG.line(m.id));
   if(one){const f=m.files[0];czyn.append(...row(f,...heroMenu));under.push(f.ui[1],...gone(f),...why(f))}
   else{czyn.append(...heroMenu);under.push(...m.files.map(f=>el('div',{className:'stack plik'},el('div',{className:'czyn'},...row(f,...UI.menu('Więcej: '+f.name,more(f,`„${f.name}”`)))),el('div',{className:'s dim',textContent:SER.facts(f)+'\n'+f.name}),f.ui[1],...gone(f),...why(f))))}}
  hero.append(KADR.title('h1',m),el('div',{className:'mt',textContent:[m.year,m.genres.slice(0,3).map(g=>gatPl(g).toLowerCase()).join(', '),!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join('  ·  ')}),
@@ -4669,6 +4741,7 @@ async function libItem(key,sea){const[m,rec]=await Promise.all([api('biblioteka/
 //WYDAJNOSC
 //PODGLAD
 //PODSUMOWANIE
+//SAGI
 $('fix').onclose=()=>document.body.append($('msg'));
 const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',zrzuty:'zrf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',wydajnosc:'wy',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
@@ -4679,12 +4752,12 @@ function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!
  else if(v==='seriale')oload(old).catch(ERR);
  else{histLoad(old).catch(v==='historia'?ERR:()=>{});if(old&&v==='biblioteka')api('biblioteka/odswiez',{}).then(libLoad).catch(ERR)}}
 document.addEventListener('visibilitychange',()=>{const[v,k]=location.hash.slice(1).split('/');if(!document.hidden)enter(v,k)});
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','podsumowanie','zrzuty','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
- for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['zr',v==='zrzuty'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
- for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
- if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','kolekcje','historia','podsumowanie','zrzuty','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
+ for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['sag',v==='kolekcje'],['zr',v==='zrzuty'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
+ for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['kolekcje','obejrzane','napisy','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+ if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else if(v==='kolekcje')$('sgh').insertBefore($('pf'),$('sgf'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale'||v==='kolekcje';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return KADR.clear();$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='kolekcje')SAG.enter();else SAG.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return KADR.clear();$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -4703,7 +4776,7 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
-                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + zrzuty_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("//SAGI", sagi_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + sagi_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + sagi_strona.HTML + zrzuty_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 

@@ -15,6 +15,7 @@ import select
 import socket
 import ssl
 import struct
+import sys
 import tempfile
 import threading
 import time
@@ -34,6 +35,7 @@ PORT = int(os.environ.get("PICKER_TV_PORT", "8766"))    # stały, żeby reguła 
 CZEKAJ = int(os.environ.get("PICKER_TV_WAIT", "25"))    # tyle sekund ma telewizor, żeby zacząć grać
 KONCOWKA = 20           # film zatrzymany tyle sekund przed końcem uznajemy za obejrzany
 LOCK = threading.RLock()
+NIEME = {}              # adres IP -> nazwa Samsunga, który jest w sieci, ale nie przyjmuje filmów
 URZADZENIA = {}         # adres IP -> {"name", "dlna": {...} albo None, "cast": port albo 0}
 STAN = {"sesja": None}
 KWESTIE = OrderedDict()     # (ścieżka, data, napisy) -> kwestie
@@ -44,7 +46,7 @@ MIME = {".mkv": "video/x-matroska", ".mp4": "video/mp4", ".m4v": "video/mp4", ".
 SAMSUNG_OBRAZ = {"h264", "hevc", "av1", "vp9", "mpeg4", "mpeg2video"}
 SAMSUNG_DZWIEK = {"aac", "ac3", "eac3", "mp3", "mp2", "opus", "vorbis", "pcm_s16le"}
 ZAPORA = ("Telewizor nie może pobrać filmu z tego komputera. Najczęściej blokuje to zapora Windows: otwórz „Zezwalaj aplikacji na dostęp przez Zaporę” "
-          "i zaznacz Pythona dla sieci prywatnych i publicznych. Sprawdź też, czy oba urządzenia są w tej samej sieci domowej.")
+          "i zaznacz Pythona dla sieci prywatnych i publicznych albo kliknij ikonę telewizora i „Odblokuj w zaporze”. Sprawdź też, czy oba urządzenia są w tej samej sieci domowej.")
 
 
 class BladTV(odtwarzacz.BladOdtwarzacza):
@@ -198,6 +200,82 @@ def dodaj(ip, nazwa, dlna=None, cast=0):
                 w["name"] = nazwa
 
 
+def otwarte(adres, port, sekundy=2):
+    """Adresy z tej samej sieci (/24), które przyjmują połączenia na podanym porcie."""
+    czekaja, out = {}, []
+    try:
+        for ip in ipaddress.ip_network(adres + "/24", False).hosts():
+            if str(ip) == adres:
+                continue
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            czekaja[s] = str(ip)
+            s.setblocking(False)
+            s.connect_ex((str(ip), port))
+        koniec = time.monotonic() + sekundy
+        while czekaja and (zostalo := koniec - time.monotonic()) > 0:
+            _, gotowe, bledne = select.select([], list(czekaja), list(czekaja), zostalo)      # Windows zgłasza odmowę jako wyjątek
+            for s in {*gotowe, *bledne}:
+                ip = czekaja.pop(s)
+                if not s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) and s not in bledne:
+                    out.append(ip)
+                s.close()
+    except OSError:
+        pass
+    finally:
+        for s in czekaja:
+            s.close()
+    return out
+
+
+def opis_cast(ip):
+    """-> nazwa urządzenia z Google Cast albo None, gdy to głośnik bez ekranu"""
+    try:
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        c.check_hostname, c.verify_mode = False, ssl.CERT_NONE
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=c)).open(
+                f"https://{ip}:8443/setup/eureka_info?params=name,device_info", timeout=3) as o:
+            x = json.loads(o.read(1 << 20))
+        if ((x.get("device_info") or {}).get("capabilities") or {}).get("display_supported") is False:
+            return None
+        return x.get("name") or f"Urządzenie {ip}"
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return f"Urządzenie {ip}"
+
+
+def obejdz():
+    """Łączy się po kolei z adresami w sieci domowej. Działa też wtedy, gdy zapora albo router gubią odpowiedzi na pytanie do wszystkich."""
+    porty = (9197, 8009, 8001)      # DLNA w Samsungu, Google Cast, telewizor Samsung
+    sieci = {a.rpartition(".")[0]: a for a in adresy() if ipaddress.IPv4Address(a).is_private and not a.startswith("169.254.")}
+    pary = [(a, p) for a in sieci.values() for p in porty]
+    if not pary:
+        return
+
+    def sprawdz(ip, port):
+        try:
+            if port == 9197:
+                o = opis_dlna(f"http://{ip}:9197/dmr")
+                if o:
+                    dodaj(ip, *o)
+            elif port == 8009:
+                nazwa = opis_cast(ip)
+                if nazwa:
+                    dodaj(ip, nazwa, cast=8009)
+            else:
+                x = json.loads(pobierz(f"http://{ip}:8001/api/v2/"))
+                if "samsung" in json.dumps(x).lower():
+                    return ip, (x.get("device") or {}).get("name") or x.get("name") or "Samsung"
+        except (OSError, ValueError, AttributeError, ET.ParseError, http.client.HTTPException):
+            pass
+        return None
+    with ThreadPoolExecutor(len(pary)) as p:
+        znalezione = [(ip, port) for (_, port), l in zip(pary, p.map(lambda x: otwarte(*x), pary)) for ip in l]
+    with ThreadPoolExecutor(8) as p:
+        samsungi = dict(x for x in p.map(lambda x: sprawdz(*x), znalezione) if x)
+    with LOCK:
+        NIEME.clear()
+        NIEME.update(samsungi)
+
+
 def szukaj():
     """Pyta sieć przez około 3 sekundy. Znalezione wcześniej zostają, bo uśpiony telewizor nie zawsze odpowiada."""
     def dlna():
@@ -224,8 +302,8 @@ def szukaj():
                     dodaj(ip, nazwa, cast=port)
             except (IndexError, ValueError, struct.error):
                 pass
-    with ThreadPoolExecutor(2) as p:
-        for f in [p.submit(dlna), p.submit(cast)]:
+    with ThreadPoolExecutor(3) as p:
+        for f in [p.submit(dlna), p.submit(cast), p.submit(obejdz)]:
             f.result()
     return lista()
 
@@ -264,7 +342,7 @@ def dodaj_adres(ip):
             break
     try:
         socket.create_connection((ip, 8009), 3).close()
-        dodaj(ip, f"Urządzenie {ip}", cast=8009)
+        dodaj(ip, opis_cast(ip) or f"Urządzenie {ip}", cast=8009)
     except OSError:
         pass
     if ip not in URZADZENIA:
@@ -272,14 +350,91 @@ def dodaj_adres(ip):
     return lista()
 
 
+# ---------- zapora Windows ----------
+REGULA = "Komado: przesyłanie na telewizor"
+
+
+def program():
+    return getattr(sys, "_base_executable", None) or sys.executable
+
+
+def zapora_przepuszcza(reguly, exe):
+    """Reguły z rejestru: „v2.32|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|App=C:\\...|”. Blokada wygrywa ze zgodą."""
+    def sciezka(x):
+        return os.path.normcase(os.path.expandvars(x))
+    zgoda = set()
+    for r in reguly:
+        pola = {}
+        for x in r.split("|"):
+            k, _, w = x.partition("=")
+            pola.setdefault(k, []).append(w)
+        if pola.get("Active") != ["TRUE"] or pola.get("Dir") != ["In"] or sciezka(pola.get("App", [""])[0]) != sciezka(exe):
+            continue
+        if pola.get("Protocol", ["6"]) != ["6"]:
+            continue
+        if pola.get("Action") == ["Block"]:
+            return False
+        if pola.get("LPort", [str(PORT)]) == [str(PORT)]:
+            zgoda |= set(pola.get("Profile", ("Private", "Public")))
+    return {"Private", "Public"} <= zgoda
+
+
+def zapora_blokuje():
+    """Czy zapora Windows może zatrzymać telewizor, który chce pobrać film."""
+    if os.name != "nt":
+        return False
+    import winreg
+    baza = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy"
+    try:
+        wlaczona = False
+        for profil in ("StandardProfile", "PublicProfile"):
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, baza + "\\" + profil) as k:
+                wlaczona = wlaczona or bool(winreg.QueryValueEx(k, "EnableFirewall")[0])
+        if not wlaczona:
+            return False
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, baza + r"\FirewallRules") as k:
+            reguly = [str(winreg.EnumValue(k, i)[1]) for i in range(winreg.QueryInfoKey(k)[1])]
+    except OSError:
+        return False
+    return not zapora_przepuszcza(reguly, program())
+
+
+def polecenie_zapory(exe):
+    """Usuwa stare reguły tego programu (także blokadę po odmowie w okienku Windows) i wpuszcza tylko urządzenia z sieci domowej."""
+    n = "netsh advfirewall firewall"
+    nowa = f'{n} add rule name="{REGULA}" dir=in action=allow program="{exe}" profile=any remoteip=localsubnet'
+    return f'/s /c "{n} delete rule name=all dir=in program="{exe}" & {nowa} protocol=TCP localport={PORT} & {nowa} protocol=UDP"'
+
+
+def odblokuj():
+    """Prosi Windows o zgodę administratora i dodaje regułę."""
+    if zapora_blokuje():
+        ctypes.windll.shell32.ShellExecuteW.restype = ctypes.c_void_p
+        if (ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", polecenie_zapory(program()), None, 0) or 0) <= 32:
+            raise BladTV("Windows nie dostał zgody, więc zapora się nie zmieniła.")
+        koniec = time.monotonic() + 15
+        while zapora_blokuje():
+            if time.monotonic() > koniec:
+                raise BladTV("Nie udało się zmienić zapory. Może nią zarządzać inny program, np. antywirus.")
+            time.sleep(.5)
+    return pomoc()
+
+
+def pomoc():
+    """Co może przeszkadzać w przesyłaniu."""
+    with LOCK:
+        nieme = [{"id": ip, "name": n} for ip, n in NIEME.items() if ip not in URZADZENIA]
+    return {"zapora": zapora_blokuje(), "nieme": nieme}
+
+
 # ---------- DLNA ----------
-def soap(uslugi, usluga, akcja, **pola):
+def soap(uslugi, usluga, akcja, limit=5, **pola):
     typ, url = uslugi[usluga]
     dane = "".join(f"<{k}>{escape(str(v))}</{k}>" for k, v in ({} if usluga == "ConnectionManager" else {"InstanceID": 0} | pola).items())
     tresc = ('<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
              f'<s:Body><u:{akcja} xmlns:u="{typ}">{dane}</u:{akcja}></s:Body></s:Envelope>')
     try:
-        x = ET.fromstring(pobierz(url, tresc.encode(), {"Content-Type": 'text/xml; charset="utf-8"', "SOAPACTION": f'"{typ}#{akcja}"'}))
+        x = ET.fromstring(pobierz(url, tresc.encode(), {"Content-Type": 'text/xml; charset="utf-8"', "SOAPACTION": f'"{typ}#{akcja}"'}, limit))
     except urllib.error.HTTPError as e:
         kod = re.search(rb"<errorCode>(\d+)", e.read(4000))
         raise BladTV(f"Telewizor odrzucił polecenie (błąd {kod[1].decode() if kod else e.code}).") from None
@@ -315,7 +470,8 @@ class Dlna:
             soap(self.u, "AVTransport", "Stop")     # część telewizorów nie przyjmuje nowego filmu w trakcie poprzedniego
         except (OSError, BladTV):
             pass
-        soap(self.u, "AVTransport", "SetAVTransportURI", CurrentURI=f["url"], CurrentURIMetaData=didl)
+        # za pierwszym razem telewizor pyta na ekranie, czy wpuścić ten komputer, i odpowiada dopiero po wyborze
+        soap(self.u, "AVTransport", "SetAVTransportURI", 40, CurrentURI=f["url"], CurrentURIMetaData=didl)
         soap(self.u, "AVTransport", "Play", Speed=1)
 
     def stan(self):

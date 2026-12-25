@@ -3873,7 +3873,7 @@ PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce")
            ("GET", "/api/manga"), ("GET", "/api/wydajnosc"), ("POST", "/api/wydajnosc/strona")}     # o to strona pyta sama
 
 # okna i programy otwieraja sie na komputerze z aplikacja, a wylaczenie z daleka odcieloby dostep
-ONLY_HERE = {"/api/open", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/zrzut/pokaz", "/api/manga/pokaz"}
+ONLY_HERE = {"/api/open", "/api/tv/zapora", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/zrzut/pokaz", "/api/manga/pokaz"}
 
 # nie mierzymy samych pomiarow ani okna wyboru folderu, ktore czeka na czlowieka
 UNTIMED = {"/api/wydajnosc", "/api/wydajnosc/strona", "/api/wydajnosc/raport", "/api/folder", "/api/quit"}
@@ -4269,6 +4269,10 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("s"):       # napisy z duzego pliku czyta sie dlugo, wiec zaczynamy, zanim ktos wybierze telewizor
                 przesylanie.przygotuj_napisy(player_file(body.get("path")), str(body["s"]))
             return przesylanie.dodaj_adres(str(body["ip"])) if body.get("ip") else przesylanie.szukaj()
+        if key == ("GET", "/api/tv/pomoc"):
+            return przesylanie.pomoc()
+        if key == ("POST", "/api/tv/zapora"):
+            return przesylanie.odblokuj()
         if key == ("POST", "/api/tv/start"):
             return przesylanie.zacznij({**body, "path": player_file(body.get("path"))})
         if key == ("POST", "/api/tv/rozkaz"):

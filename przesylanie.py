@@ -1059,7 +1059,9 @@ class Sesja:
             if na_prosbe:
                 return
             raise Zatrzymane("Koniec filmu.")
-        self.przelacz(n, odtwarzacz.pozycja(n)["pos"], *self.sciezki(n))
+        aud, sub = self.sciezki(n)
+        self.opcje["delay"] = odtwarzacz.przesuniecia(n).get(sub, 0)
+        self.przelacz(n, odtwarzacz.pozycja(n)["pos"], aud, sub)
 
     def przelacz(self, sciezka, od, aud, sub):
         self.path, self.aud, self.sub, self.zapowiedz = sciezka, aud, sub, None
@@ -1084,7 +1086,11 @@ class Sesja:
             self.otworz()
         elif co == "subs":
             self.sub = str(x or "")
+            self.opcje["delay"] = odtwarzacz.przesuniecia(self.path).get(self.sub, 0)
             self.otworz()
+        elif co == "delay":
+            self.opcje["delay"] = x
+            self.otworz()       # telewizor czyta napisy tylko na początku filmu
         elif co == "options":
             self.opcje.update({k: v for k, v in x.items() if k in ("op", "ed", "next")})
         elif co == "next":
@@ -1129,11 +1135,11 @@ def stan():
 
 def rozkaz(b):
     s, co = STAN["sesja"], b.get("do")
-    if co not in ("play", "pause", "seek", "volume", "audio", "subs", "options", "next", "stop"):
+    if co not in ("play", "pause", "seek", "volume", "audio", "subs", "delay", "options", "next", "stop"):
         raise BladTV("Nieznane polecenie.")
     if s and not s.koniec:
         x = b.get("value")
-        if co in ("seek", "volume", "audio"):
+        if co in ("seek", "volume", "audio", "delay"):
             x = float(x)
         elif co == "options" and not isinstance(x, dict):
             raise BladTV("Nieznane polecenie.")

@@ -2,7 +2,7 @@
 
 CSS = r"""
 #kn progress{max-width:560px}#knt td{vertical-align:middle}#knt td:nth-child(2) small,#knt td:nth-child(3) small{display:block;font-size:13px;overflow-wrap:anywhere}#knt td:first-child span{overflow-wrap:anywhere}
-.spr{overflow-wrap:anywhere}.spr button{color:var(--fg);margin:2px 0 2px 6px}#li td:last-child{white-space:normal}#li td:last-child button{margin:2px 0}#li .sprw>td{text-align:left;height:auto;padding:0 0 10px}#li .sprw button{margin-left:6px}#li tr:has(+.sprw>td>.spr:not([hidden]))>td{border:0}#li .sprw:has(>td>.spr[hidden]){display:none}
+.spr{overflow-wrap:anywhere}.spr button{color:var(--fg);margin:2px 0 2px 6px}
 """
 
 HTML = r"""<section class="view" id="kn" hidden aria-label="Napisy w bibliotece"><div class="row"><button type="button" id="knx">Wróć</button><h1>Napisy w bibliotece</h1><span class="gap"></span><button type="button" id="kns" class="main"></button></div>

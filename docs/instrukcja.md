@@ -135,6 +135,8 @@ Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oce
 
 **Polskie opisy:** załóż darmowe konto na [themoviedb.org](https://www.themoviedb.org/signup), w [Ustawienia → API](https://www.themoviedb.org/settings/api) poproś o klucz do użytku osobistego i wklej go w aplikacji w Ustawieniach, w „Polskie opisy”. Klucz jest zapisywany w postaci zaszyfrowanej. Tytuły i nazwy odcinków zostają bez zmian, a gdy TMDB nie ma polskiego opisu, widać angielski. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
+**Strona serialu:** duży przycisk na górze włącza przerwany albo następny odcinek. Niżej każdy odcinek ma kartę ze zdjęciem: kliknij zdjęcie, żeby oglądać, „Podsumowanie”, żeby przypomnieć sobie, co było wcześniej, a strzałkę w dół, żeby zabrać odcinek na iPada lub Maca. W menu „⋯” są „Sprawdź napisy”, „Otwórz plik”, „Pokaż w folderze” i „Usuń”. Podobne menu ma cały sezon i cały serial.
+
 Gdy zatrzymasz mysz na plakacie albo na karcie w „Ostatnio oglądane”, kafelek płynnie się rozwija: pokazuje kadr, krótki opis i przycisk „Oglądaj”. Przy serialu włącza on przerwany odcinek, a jeśli takiego nie ma, pierwszy nieobejrzany.
 
 Pobrane tytuły są podzielone na podpisane rzędy, np. „Akcja – filmy”, „Thriller – filmy” i „Akcja – seriale”. Anime (seriale i filmy) mają własny rząd na górze i własną pozycję w filtrach, więc nie ma ich wśród zwykłych filmów i seriali. Tytuł z kilkoma gatunkami jest w każdym pasującym rzędzie, a „Zobacz wszystko” otwiera cały rząd. Zamiast gatunków możesz wybrać podział na dekady albo „Wszystkie razem”.
@@ -174,7 +176,7 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 
 **Znaki wodne:** podpisy grup i tłumaczy (np. „[Mioro-Subs]”), adresy stron z napisami i reklamy znikają same. Nowe napisy są czyszczone od razu, odtwarzacz ukrywa rozpoznane podpisy, a pliki, które już masz, aplikacja przegląda w tle po jednym, od tytułów oglądanych ostatnio. Czeka, gdy coś oglądasz w Kinomacie. Obraz, dźwięk i czasy zostają bez zmian. Na ekranie „Napisy” widać postęp, przycisk „Wstrzymaj” i listę „Co usunięto”. Napisy sprzed zmiany są w folderze danych aplikacji, w `napisy_przed_czyszczeniem`. W plikach innych niż MKV czyszczone są tylko osobne napisy obok filmu, a znaków będących częścią obrazu nie da się usunąć.
 
-**Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” przy filmie albo odcinku. Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
+**Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” (przy odcinku jest w menu „⋯”). Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
 
 ### Odtwarzacz
 
@@ -190,7 +192,7 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 - **Galeria zrzutów** jest w Bibliotece, w zakładce „Zrzuty”. Z każdego urządzenia możesz je tam obejrzeć, pobrać, skopiować albo usunąć. Gdy Jellyfin jest podłączony i działa na tym samym komputerze, przy pierwszym zrzucie powstaje w nim biblioteka zdjęć „Zrzuty ekranu”.
 - **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
 - **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
-- **Streść poprzednio:** przycisk przy każdym odcinku, w Bibliotece i w spisie odcinków w odtwarzaczu (w trybie telewizorowym jeden, dla wybranego odcinka). Dopiero po kliknięciu powstaje kilka zdań o poprzednim odcinku albo o całym sezonie do tego miejsca. Pisze je Gemini z napisów, na tym samym kluczu co [tłumaczenie anime](#tłumaczenie-anime-z-angielskiego), ale na osobnym limicie. Dostaje tylko wcześniejsze odcinki, a gdy któryś nie jest oznaczony jako obejrzany, aplikacja najpierw zapyta. Tekst napisów obejrzanych odcinków zostaje na komputerze, więc streszczenie powstanie też po skasowaniu pliku. Gdy napisów nie ma, zostaje opis z katalogu. Gotowe streszczenia są zapamiętywane. Do Google trafia tytuł, opis i tekst napisów tych odcinków.
+- **Podsumowanie:** przycisk przy odcinkach (od drugiego), w Bibliotece i w spisie odcinków w odtwarzaczu (w trybie telewizorowym jeden, dla wybranego odcinka). Dopiero po kliknięciu powstaje kilka zdań o poprzednim odcinku albo o całym sezonie do tego miejsca. Pisze je Gemini z napisów, na tym samym kluczu co [tłumaczenie anime](#tłumaczenie-anime-z-angielskiego), ale na osobnym limicie. Dostaje tylko wcześniejsze odcinki, a gdy któryś nie jest oznaczony jako obejrzany, aplikacja najpierw zapyta. Tekst napisów obejrzanych odcinków zostaje na komputerze, więc streszczenie powstanie też po skasowaniu pliku. Gdy napisów nie ma, zostaje opis z katalogu. Gotowe streszczenia są zapamiętywane. Do Google trafia tytuł, opis i tekst napisów tych odcinków.
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Z robi zrzut ekranu, G i H przesuwają napisy, Esc wraca.
 - **Ustawienia** w odtwarzaczu (koło zębate): ścieżka dźwiękowa, o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka i wysokość napisów, prędkość oraz wyłączniki trzech automatów powyżej.
 
@@ -268,7 +270,7 @@ Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co
 
 Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internetu. Kinomat robi z niego osobny plik MP4 z polskimi napisami, a oryginał zostaje bez zmian.
 
-1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo odcinku. „Cały sezon na iPada lub Maca” przygotuje wszystkie pobrane odcinki sezonu.
+1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo ikonę pobierania (strzałkę w dół) przy odcinku. „Cały sezon” nad odcinkami przygotuje wszystkie pobrane odcinki sezonu.
 2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Postęp widać na ekranie „Pobieranie”.
 3. Na iPadzie albo Macu otwórz Kinomat przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane.
 

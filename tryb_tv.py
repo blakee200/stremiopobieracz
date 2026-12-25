@@ -79,7 +79,7 @@ async function item(k){await ODT.left;full_.delete(k);const[m,rec]=await Promise
    return el('button',{type:'button',className:'tc w',disabled:!f.there,onclick:play(f),onfocus:()=>{rec_(f);info(m.name,t+(f.minutes?'  ·  '+f.minutes+' min':''),e.overview||m.description)}},th,el('b',{textContent:t+off(f)}))}))));
   const i=l.indexOf(next);if(at&&i>0){const c=$('tvr').querySelectorAll('.tc')[i];c.parentNode.scrollLeft=c.offsetLeft-c.parentNode.offsetLeft-60}pol(s)};
  let cat=[];const had=new Set,pol=async s=>{if(!st.tmdb||!m.id||!cat.length||had.has(s))return;had.add(s);try{for(const[n,d,t]of await api(`opisy?season=${s}&id=`+encodeURIComponent(m.id))){const e=cat.find(e=>e.season===s&&e.episode===n);if(e?.released&&Math.abs(Date.parse(e.released)-Date.parse(d))<=2*864e5)e.overview=t}}catch{}};
- let rf=null;const rb=b('',()=>NOTKA.dialog(rf.path).catch(e=>msg(e.message,1))),rec_=f=>{rf=f;rb.textContent=`Streść poprzednio (przed odcinkiem ${f.episode})`;rb.hidden=!NOTKA.has(f)||!f.there};if(next)rec_(next);
+ let rf=null;const rb=b('',()=>NOTKA.dialog(rf.path).catch(e=>msg(e.message,1))),rec_=f=>{rf=f;rb.textContent=`Podsumowanie (przed odcinkiem ${f.episode})`;rb.hidden=!NOTKA.has(f)||!f.there};if(next)rec_(next);
  $('tvb_').replaceChildren(...(next?[b(start(next)+(next.season?`: sezon ${next.season}, odcinek ${next.episode}`:''),play(next),'main'),rb]:[]),...(S.length>1?[el('i'),...S.map(s=>b(nm(s),()=>show(s),'chip'))]:[]));
  const s0=item.s?.[0]===k&&S.includes(item.s[1])?item.s[1]:next?next.season:S[0];show(s0,true);
  if(m.id)api('episodes?id='+encodeURIComponent(m.id)).then(l=>{cat=l;if(l.length&&key_()===k&&TV()&&!PL())show(item.s[1],true)}).catch(()=>{})}

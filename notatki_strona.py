@@ -1,4 +1,4 @@
-"""Notatki „Streść poprzednio”: style i skrypt wstawiane do PAGE. Ta sama treść jest w odtwarzaczu, w Bibliotece i w trybie telewizorowym."""
+"""Notatki „Podsumowanie”: style i skrypt wstawiane do PAGE. Ta sama treść jest w odtwarzaczu, w Bibliotece i w trybie telewizorowym."""
 
 CSS = r"""
 #odre{position:absolute;z-index:2;inset:0;margin:auto;width:min(640px,calc(100% - 32px));height:fit-content;max-height:calc(100% - 32px);overflow:auto;background:#1b1926fa;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 16px 60px #000c;user-select:text;-webkit-user-select:text}

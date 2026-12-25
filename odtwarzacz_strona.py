@@ -21,7 +21,7 @@ body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
 #odf{position:absolute;top:18%;left:50%;transform:translateX(-50%);background:#000b;padding:8px 18px;border-radius:22px;font-size:18px;font-weight:600;pointer-events:none}
 #odc{position:absolute;right:26px;bottom:130px;max-width:min(420px,calc(100% - 52px));background:#1b1926f2;border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;box-shadow:0 12px 40px #000a}#odc b{overflow-wrap:anywhere}
 #odp{position:absolute;right:22px;bottom:118px;width:min(370px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;box-shadow:0 16px 40px #000a;user-select:none}#odp .fld{grid-template-columns:1fr auto;align-items:center}#odp input[type=range]{grid-column:1/-1;width:100%;padding:0;height:22px;accent-color:var(--acc2);background:none;border:0}#odp #oda,#odp #odqs{grid-column:1/-1;width:100%;min-width:0}#odp input[type=color]{width:60px;padding:3px}#odp output{font-variant-numeric:tabular-nums}
-#odzk{position:absolute;top:76px;right:22px;width:min(300px,calc(100% - 44px));background:#1b1926f2;border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px;box-shadow:0 12px 40px #000a;font-size:14px}#odzk[hidden]{display:none}#odzk img{display:block;width:100%;max-height:200px;object-fit:contain;border-radius:8px;background:#000}#odzk .dim{overflow-wrap:anywhere}#odb.tv #odzr{display:none}
+#odzk{position:absolute;top:76px;right:22px;width:min(300px,calc(100% - 44px));background:#1b1926f2;border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px;box-shadow:0 12px 40px #000a;font-size:14px}#odzk[hidden]{display:none}body.tv #odzk .gal{display:none}#odzk canvas{display:block;width:100%;max-height:200px;object-fit:contain;border-radius:8px;background:#000}#odzk .dim{overflow-wrap:anywhere}#odb.tv #odzr{display:none}
 #odi{position:absolute;top:0;right:0;bottom:0;width:min(540px,100%);background:#12101bf7;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:12px;padding:18px 0 0 18px;box-shadow:-16px 0 40px #000a}#odi .row{padding-right:18px;flex-wrap:nowrap}#odi h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#odi .l{flex:1;overflow:auto;display:grid;gap:6px;align-content:start;padding:3px 14px 18px 3px;scrollbar-width:thin}
 .oi{height:auto;display:grid;grid-template-columns:168px minmax(0,1fr);gap:14px;align-items:start;text-align:left;white-space:normal;font-weight:400;font-size:14px;padding:9px;background:none}.oi:hover{background:var(--up)}.oi[aria-current]{background:var(--up);border-color:var(--acc2)}.oi:disabled{opacity:1}.oi:disabled:hover{background:none}.oi:disabled .th{opacity:.4}.oi:disabled b{color:var(--dim)}.oi b{font-size:15px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.oi .tx{display:grid;gap:3px}.oi .ds{line-height:1.4;color:var(--dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.oi progress{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0}
 #odtv{position:absolute;right:22px;bottom:118px;width:min(370px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;box-shadow:0 16px 40px #000a}#odtl{display:grid;gap:6px}#odtl button{height:auto;min-height:48px;padding:8px 14px;text-align:left;white-space:normal;background:var(--up)}#odtl button:hover{background:#343047}#odtl small{display:block;font-size:13px;font-weight:400;color:var(--dim)}#odt4[aria-pressed=true]{color:var(--acc2)}#odb.tv~#odp label:has(#odqs){display:none}
@@ -254,24 +254,20 @@ $('odk').onchange=e=>{subI=e.target.value;shiftSet(F.delays[subI]||0);state();S.
 function panel(on){if(on!==undefined){$('odp').hidden=!on;$('ode').setAttribute('aria-expanded',on);shown='';draw();wake()}
  for(const i of $('odp').querySelectorAll('[data-k]')){const k=i.dataset.k,x=S[k],o=i.parentNode.querySelector('output');if(i.type==='checkbox')i.checked=x;else i.value=x;if(o)o.textContent=k==='size'||k==='pos'?x+'%':dec(x)+' s'}}
 for(const i of $('odp').querySelectorAll('[data-k]'))i.oninput=()=>{const k=i.dataset.k,x=i.type==='checkbox'?i.checked:i.type==='range'||k==='rate'?+i.value:i.value;S[k]=x;keep();clock();if(tv&&['op','ed','next'].includes(k))tvDo('options',{[k]:x});if(k==='rate')v.playbackRate=v.defaultPlaybackRate=x;panel();shown='';draw();look()};
-// ---- zrzuty ekranu: sama klatka filmu, bez paska i napisow ----
-let shotT=0,shotU='',shotOn=false;
-function shotCard(...c){clearTimeout(shotT);const k=$('odzk');if(!c.length&&k.contains(document.activeElement))document.activeElement.blur();k.hidden=!c.length;k.replaceChildren(...c);if(shotU){URL.revokeObjectURL(shotU);shotU=''}if(c.length)shotT=setTimeout(shotHide,8000)}
+// ---- zrzuty ekranu: sama klatka filmu, bez paska i napisow, zawsze na komputerze z aplikacja ----
+let shotT=0,shotOn=false,shown_=-1;
+// dokladny czas klatki, ktora jest na ekranie; currentTime wskazuje tylko gdzies w jej trakcie
+{const f=(_,m)=>{shown_=m.mediaTime;v.requestVideoFrameCallback(f)};v.requestVideoFrameCallback?.(f)}
+function shotCard(...c){clearTimeout(shotT);const k=$('odzk');if(!c.length&&k.contains(document.activeElement))document.activeElement.blur();k.hidden=!c.length;k.replaceChildren(...c);if(c.length)shotT=setTimeout(shotHide,8000)}
 const shotHide=()=>{const k=$('odzk');if(k.matches(':hover')||k.contains(document.activeElement))shotT=setTimeout(shotHide,2000);else shotCard()};
-const b64=b=>new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result.split(',')[1]);r.onerror=()=>no(Error('Nie udało się zrobić zrzutu.'));r.readAsDataURL(b)});
 async function shot(){if(!F||shotOn)return;if(tv)return flash('Zrzut zrobisz, gdy film gra tutaj');if(target!==null||v.readyState<2||!v.videoWidth)return flash('Poczekaj, aż film się wczyta');
- shotOn=true;const f=F,p=cur,t=v.currentTime;
- try{const c=el('canvas',{width:v.videoWidth,height:v.videoHeight});c.getContext('2d').drawImage(v,0,0,c.width,c.height);flash('Robię zrzut…');let b=null;
-  // przy nizszej jakosci albo przekodowaniu klatke w pelnej rozdzielczosci daje aplikacja, prosto z pliku
-  if(mode==='h264')try{const r=await fetch('/api/odtwarzacz/klatka?'+new URLSearchParams({path:p,t}),{headers:{'X-Picker':'1'}});if(r.ok)b=await r.blob()}catch{}
-  b=b||await new Promise(r=>c.toBlob(r,'image/png'));if(!b)throw Error('Nie udało się zrobić zrzutu.');
-  const name=(f.name+(f.kind==='series'?` S${String(f.season).padStart(2,'0')}E${String(f.episode).padStart(2,'0')}`:'')+' '+hms(t).replace(/:/g,'.')).replace(/[<>:"/\\|?*]/g,' ')+'.png';
-  let r=null,share=null;if(!DALEKO)r=await api('zrzut',{path:p,t,png:await b64(b)});else{const x=new File([b],name,{type:'image/png'});if(matchMedia('(hover:none)').matches&&navigator.canShare?.({files:[x]}))share=x}
-  if(cur!==p)return;const url=URL.createObjectURL(b),load=()=>{const a=el('a',{href:url,download:name});box.append(a);a.click();a.remove()};if(DALEKO&&!share)load();
-  shotCard(el('img',{src:url,alt:'Zrzut ekranu'}),el('b',{textContent:share?'Zrzut gotowy':r?'Zapisano zrzut':'Pobrano zrzut na to urządzenie'}),...(r?[el('span',{className:'dim s',title:r.folder,textContent:r.file})]:[]),
-   el('div',{className:'row'},...(share?[btn('Zapisz',()=>navigator.share({files:[share]}).catch(e=>{if(e.name!=='AbortError')load()}),'main')]:[]),
-    ...(window.ClipboardItem&&navigator.clipboard?.write?[btn('Kopiuj',()=>navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(()=>flash('Skopiowano'),()=>flash('Przeglądarka nie pozwoliła skopiować')))]:[]),
-    ...(r?[btn('Pokaż w folderze',()=>api('zrzut/pokaz',{file:r.file}).catch(e=>flash(e.message)),'dom')]:[])));shotU=url;$('odf').hidden=true}
+ shotOn=true;const p=cur,t=Math.abs(shown_-v.currentTime)<.5?shown_:v.currentTime;
+ try{const c=el('canvas',{width:v.videoWidth,height:v.videoHeight});c.getContext('2d').drawImage(v,0,0,c.width,c.height);flash('Robię zrzut…');
+  const png=()=>c.toDataURL('image/png').split(',')[1],send=b=>api('zrzut',{path:p,t,...(b?{png:b}:{})});let r;
+  // przy nizszej jakosci i przez dostep zdalny aplikacja bierze te sama klatke prosto z pliku, w pelnej rozdzielczosci
+  if(mode==='h264'||DALEKO)try{r=await send()}catch{r=await send(png())}else r=await send(png());
+  if(cur!==p)return;shotCard(c,el('b',{textContent:'Zapisano zrzut'}),el('span',{className:'dim s',title:r.folder,textContent:r.file.replace('/',' / ')}),
+   el('div',{className:'row'},...(ZRZ.CAN?[btn('Kopiuj',()=>ZRZ.copy(r.file).then(()=>flash('Skopiowano'),()=>flash('Przeglądarka nie pozwoliła skopiować')))]:[]),btn('Wszystkie zrzuty',()=>location.hash='#zrzuty','gal')));$('odf').hidden=true}
  catch(e){if(cur===p)flash(e.message)}finally{shotOn=false}}
 $('odzr').onclick=shot;
 // ---- telewizor: Samsung i Android TV ----

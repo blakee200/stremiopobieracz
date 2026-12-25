@@ -66,6 +66,7 @@ import wydajnosc
 import wydajnosc_strona
 import zdalny
 import zrzuty
+import zrzuty_strona
 
 MAC = sys.platform == "darwin"
 if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
@@ -241,7 +242,8 @@ def load_config():
     cfg.setdefault("tlumacz", False)    # anime bez polskich napisow: tlumaczenie z angielskiego
     cfg.setdefault("tv_dir", "")
     cfg.setdefault("tv_auto", False)
-    cfg.setdefault("shot_dir", "")      # zrzuty z odtwarzacza; puste = Obrazy/Kinomat
+    cfg.setdefault("shot_dir", "")      # zrzuty z odtwarzacza; puste = „Zrzuty ekranu” obok folderow z filmami
+    cfg.setdefault("shot_jf", "")       # folder na zrzuty dodany juz do Jellyfina
     cfg.setdefault("parallel", 2)       # ile plikow pobierac naraz
     cfg.setdefault("sub_src", list(napisy.DOMYSLNE))
     cfg.setdefault("movie_dir", str(jelly / "Filmy" if use_jelly else home))
@@ -438,16 +440,63 @@ def player_open(body):
 
 
 # ---------- zrzuty z odtwarzacza (zrzuty.py) ----------
+SHOTS = threading.Lock()     # Jellyfin: jedna zmiana biblioteki naraz
+
+
 def shot_dir():
-    return load_config()["shot_dir"] or zrzuty.domyslny()
+    cfg = load_config()
+    return cfg["shot_dir"] or default_shots(cfg)
+
+
+def default_shots(cfg):
+    return zrzuty.domyslny([cfg[k] for k in DIRS.values()])
 
 
 def shot_save(body):
-    path, t = player_file(body.get("path")), max(0, int(float(body.get("t") or 0)))
+    path, at = player_file(body.get("path")), max(0.0, float(body.get("t") or 0))
+    # bez obrazu ze strony bierzemy te sama klatke z pliku, zeby przez slabe lacze nie wysylac jej z powrotem
+    t, png = int(at), body.get("png") or base64.b64encode(odtwarzacz.klatka(path, at)).decode()
     x = odtwarzacz.nazwa(path)
     what = f" S{x['season'] or 0:02d}E{x['episode'] or 0:02d}" if x["kind"] == "series" else f" ({x['year']})" if x["year"] else ""
     folder = shot_dir()
-    return {"file": zrzuty.zapisz(folder, clean(x["name"]) + what + f" {t // 3600:02d}.{t // 60 % 60:02d}.{t % 60:02d}", body.get("png")), "folder": folder}
+    name = clean(x["name"])
+    file = zrzuty.zapisz(folder, name + (what if x["kind"] == "movie" else ""), name + what + f" {t // 3600:02d}.{t // 60 % 60:02d}.{t % 60:02d}", png)
+    threading.Thread(target=shot_jellyfin, args=(folder, file, "Created"), daemon=True).start()
+    return {"file": file, "folder": folder}
+
+
+def shot_jellyfin(folder, file, what):
+    """Folder ze zrzutami jako biblioteka zdjec w Jellyfin. Usunietej tam przez uzytkownika nie dodajemy drugi raz."""
+    cfg = load_config()
+    if not cfg["jellyfin"].get("url"):
+        return
+    try:
+        with SHOTS:
+            if jellyfin.zrzuty(cfg["jellyfin"], folder, os.path.join(folder, file), what, load_config()["shot_jf"] != folder):
+                with LOCK:
+                    cfg = load_config()
+                    if cfg["shot_jf"] != folder:
+                        cfg["shot_jf"] = folder
+                        save_config(cfg)
+    except Exception as e:      # zrzut jest juz zapisany, a Jellyfin sprobujemy przy nastepnym
+        print("Zrzuty w Jellyfin:", explain(e))
+
+
+def shot_image(a):
+    path = zrzuty.sciezka(shot_dir(), a.get("file"))
+    if a.get("mini") and odtwarzacz.programy():
+        small = zrzuty.miniatura(CONFIG.with_name("miniatury"), path, lambda src: odtwarzacz.wynik(
+            [odtwarzacz.programy()[0], "-v", "error", "-nostdin", "-i", src, "-vf", "scale='min(640,iw)':-2", "-q:v", "4", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"], 30))
+        if small:
+            return small, "image/jpeg"
+    return Path(path).read_bytes(), "image/png"
+
+
+def shot_delete(body):
+    folder, file = shot_dir(), str(body.get("file"))
+    zrzuty.usun(folder, file)
+    threading.Thread(target=shot_jellyfin, args=(folder, file, "Deleted"), daemon=True).start()
+    return {}
 
 
 def shot_config(body):
@@ -457,7 +506,7 @@ def shot_config(body):
         zrzuty.przygotuj(folder)
     with LOCK:
         cfg = load_config()
-        cfg["shot_dir"] = "" if folder == zrzuty.domyslny() else folder
+        cfg["shot_dir"] = "" if folder == default_shots(cfg) else folder
         save_config(cfg)
     return {"dir": shot_dir()}
 
@@ -3358,7 +3407,7 @@ PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce")
            ("GET", "/api/wydajnosc"), ("POST", "/api/wydajnosc/strona")}     # o to strona pyta sama
 
 # okna i programy otwieraja sie na komputerze z aplikacja, a wylaczenie z daleka odcieloby dostep
-ONLY_HERE = {"/api/open", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/zrzut", "/api/zrzut/pokaz"}
+ONLY_HERE = {"/api/open", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/zrzut/pokaz"}
 
 # nie mierzymy samych pomiarow ani okna wyboru folderu, ktore czeka na czlowieka
 UNTIMED = {"/api/wydajnosc", "/api/wydajnosc/strona", "/api/wydajnosc/raport", "/api/folder", "/api/quit"}
@@ -3405,8 +3454,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_film(a)
             if self.command == "GET" and u.path == "/api/odtwarzacz/napisy":
                 return self.send_subs(a)
-            if self.command == "GET" and u.path == "/api/odtwarzacz/klatka":
-                self.send(200, odtwarzacz.klatka(player_file(a.get("path")), max(0.0, float(a.get("t") or 0))), "image/png")
+            if self.command == "GET" and u.path == "/api/zrzuty/plik":
+                self.send(200, *shot_image(a))
                 failed = False
                 return
             if u.path == "/api/wydajnosc/strona":
@@ -3484,7 +3533,7 @@ class Handler(BaseHTTPRequestHandler):
             # adresy dodatkow moga zawierac prywatne klucze, wiec UI dostaje same nazwy
             return {"addons": [x["name"] for x in cfg["addons"]], "movie_dir": cfg["movie_dir"],
                     "series_dir": cfg["series_dir"], "anime_dir": cfg["anime_dir"], "warn": cfg.get("warn", ""), "sub_lang": cfg["sub_lang"],
-                    "sub_mode": cfg["sub_mode"], "sub_src": cfg["sub_src"], "tv_dir": cfg["tv_dir"], "tv_auto": cfg["tv_auto"], "shot_dir": cfg["shot_dir"] or zrzuty.domyslny(),
+                    "sub_mode": cfg["sub_mode"], "sub_src": cfg["sub_src"], "tv_dir": cfg["tv_dir"], "tv_auto": cfg["tv_auto"], "shot_dir": cfg["shot_dir"] or default_shots(cfg),
                     "parallel": cfg["parallel"], "info": info, "notify": cfg["notify"] if powiadomienia.DOSTEPNE else None, "background": skrot.W_TLE,
                     "sub_have": [k for k in SUB_FIELDS if cfg["napisy"].get(k)], "sub_ready": subs_ready(cfg), "tlumacz": cfg["tlumacz"],
                     "jellyfin": cfg["jellyfin"].get("url", ""), "tmdb": bool(cfg["tmdb"].get("klucz")),
@@ -3588,6 +3637,10 @@ class Handler(BaseHTTPRequestHandler):
             return show_file(body)
         if key == ("POST", "/api/zrzut"):
             return shot_save(body)
+        if key == ("GET", "/api/zrzuty"):
+            return {"items": zrzuty.lista(shot_dir())}
+        if key == ("POST", "/api/zrzut/usun"):
+            return shot_delete(body)
         if key == ("POST", "/api/zrzut/pokaz"):
             biblioteka.odslon(zrzuty.sciezka(shot_dir(), body.get("file")), True)
             return {}
@@ -3821,11 +3874,11 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div id="osh" class="stack" style="padding-top:16px"></div></div>
 <div class="act" id="ogo" hidden></div><!--KALENDARZ--></section>
 
-<section class="view" id="lib" hidden aria-label="Biblioteka"><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button></span><button type="button" id="ltb" aria-controls="ltg">Filtry</button><input class="grow" id="lq" style="flex-basis:90px;min-width:0" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj"><select id="lgr" aria-label="Podział na rzędy"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select><select id="ls" aria-label="Kolejność"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select>
+<section class="view" id="lib" hidden aria-label="Biblioteka"><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><button type="button" id="ltb" aria-controls="ltg">Filtry</button><input class="grow" id="lq" style="flex-basis:90px;min-width:0" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj"><select id="lgr" aria-label="Podział na rzędy"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select><select id="ls" aria-label="Kolejność"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select>
 <details id="lf"><summary>Foldery</summary><div class="pop stack" style="width:380px"><h2>Foldery biblioteki</h2><div class="stack s" id="lfl"></div><button id="lfa" class="dom" type="button">Dodaj folder</button><p class="dim s">Foldery, do których pobiera aplikacja, dodają się same. Usunięcie folderu z tej listy nie kasuje plików.</p></div></details><button id="knb" type="button" title="Sprawdź i napraw napisy w całej bibliotece">Napisy</button><button id="lr" type="button">Odśwież</button></div>
 <div id="lb"><aside id="ltg" aria-label="Filtry"></aside><div class="fill" id="lc"><p class="dim s" id="lm" role="status"></p><div id="lo" hidden></div><div class="row" id="cln" hidden></div><div class="grid" id="lg"></div></div></div></div><div id="li" hidden style="display:contents"></div></section>
 
-<section class="view" id="hi" hidden aria-label="Historia oglądania"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="true" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button></span><input class="grow" id="hq" type="search" aria-label="Szukaj w historii" placeholder="Szukaj w historii"><select id="hk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option></select><button type="button" id="hr">Odśwież</button></div>
+<section class="view" id="hi" hidden aria-label="Historia oglądania"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="false" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="true" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><input class="grow" id="hq" type="search" aria-label="Szukaj w historii" placeholder="Szukaj w historii"><select id="hk" aria-label="Rodzaj"><option value="">Filmy i seriale</option><option value="movie">Filmy</option><option value="series">Seriale</option></select><button type="button" id="hr">Odśwież</button></div>
 <p class="dim s" id="hm" role="status"></p><div class="fill"><div id="ht"></div><p style="padding-top:12px"><button type="button" id="hmore" hidden></button></p></div></section>
 <!--PODSUMOWANIE-->
 
@@ -3848,8 +3901,8 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" class="dom" id="tb">Wybierz dysk</button></div>
 <label class="ln"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><div><button class="main">Zapisz</button></div><p class="dim s">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></form>
 <form class="stack" id="zrf"><h2>Zrzuty ekranu</h2><p class="dim s">Ikona aparatu albo klawisz Z w odtwarzaczu zapisuje samą klatkę filmu w pełnej rozdzielczości: bez paska, przycisków i napisów, jako plik PNG.</p>
-<label class="fld" for="zrd">Folder na zrzuty</label><div class="row"><input class="grow" id="zrd" placeholder="Obrazy, folder Kinomat"><button type="button" class="dom" id="zrb">Wybierz folder</button></div><div class="row"><button class="main">Zapisz</button><button type="button" id="zrx">Przywróć domyślny</button></div>
-<p class="dim s">Gdy oglądasz na innym urządzeniu przez dostęp zdalny, zrzut trafia na to urządzenie, a nie do tego folderu.</p></form>
+<label class="fld" for="zrd">Folder na zrzuty</label><div class="row"><input class="grow" id="zrd" required><button type="button" class="dom" id="zrb">Wybierz folder</button></div><div class="row"><button class="main">Zapisz</button><button type="button" id="zrx">Przywróć domyślny</button></div>
+<p class="dim s">Każda seria i każdy film ma w nim swój podfolder. Zrzuty z iPada i innych komputerów też trafiają tutaj. Obejrzysz je i pobierzesz z dowolnego urządzenia w <a href="#zrzuty">Bibliotece, w „Zrzuty”</a>. Jeśli masz podłączony Jellyfin na tym komputerze, pokażą się też w nim, w bibliotece „Zrzuty ekranu”.</p></form>
 <div class="stack" id="p_watchlista"><h2>Watchlista z Letterboxd</h2><form class="row" id="wf"><input class="grow" id="wu" type="password" autocomplete="off" aria-label="Link do watchlisty" placeholder="Link ze Stremboxd: https://…/manifest.json" required><button class="main">Połącz</button><button type="button" id="wx" hidden>Odłącz</button></form>
 <p class="dim s">Pokazuje filmy z Twojej watchlisty Letterboxd. Na <a href="https://stremboxd.com/configure" target="_blank" rel="noreferrer">stremboxd.com</a> podaj swoją nazwę użytkownika i włącz „Watchlist”. Jeśli masz już ten dodatek w Stremio: Dodatki → przy Stremboxd „Udostępnij” → skopiuj link. Link jest zapisywany w postaci zaszyfrowanej.</p>
 <form class="stack" id="alf" style="margin-top:16px"><h2>Watchlista z AniList</h2><p class="dim s">Pokazuje anime, które oglądasz albo planujesz obejrzeć. Aplikacja tylko odczytuje listę, a profil musi być publiczny. Pusta nazwa odłącza listę.</p>
@@ -4458,12 +4511,12 @@ function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!
  else if(v==='seriale')oload(old).catch(ERR);
  else{histLoad(old).catch(v==='historia'?ERR:()=>{});if(old&&v==='biblioteka')api('biblioteka/odswiez',{}).then(libLoad).catch(ERR)}}
 document.addEventListener('visibilitychange',()=>{const[v,k]=location.hash.slice(1).split('/');if(!document.hidden)enter(v,k)});
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','podsumowanie','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
- for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
- for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','podsumowanie','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','historia','podsumowanie','zrzuty','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
+ for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['zr',v==='zrzuty'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
+ for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -4482,7 +4535,7 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
-                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + zrzuty_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + zrzuty_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 

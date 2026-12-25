@@ -249,14 +249,14 @@ def film(sciezka, od, dzwiek, przekoduj, jakosc=0):
 
 
 def klatka(sciezka, t):
-    """Jedna klatka z oryginalnego pliku jako PNG w pełnej rozdzielczości, bez napisów. t = sekunda na pasku odtwarzacza."""
+    """Jedna klatka z oryginalnego pliku jako PNG w pełnej rozdzielczości, bez napisów. t = czas tej klatki, liczony jak na pasku odtwarzacza."""
     v = obraz(sonda(sciezka))
     if not v:
         raise BladOdtwarzacza("W tym pliku nie ma obrazu.")
     ff = programy()[0]
     a, _, b = str(v.get("avg_frame_rate") or "").partition("/")
     klatki = liczba(a) / (liczba(b) or 1)
-    od = max(0.0, t - (1 / klatki - .002 if klatki > 0 else 0))      # na ekranie jest ostatnia klatka sprzed t, a nie pierwsza po nim
+    od = max(0.0, t - (.5 / klatki if klatki > 0 else .01))      # pół klatki zapasu na zaokrąglenia czasu
     f = filtr_obrazu(ff, v, 99999).removesuffix(",format=yuv420p")
     # bez opisu kolorów ffmpeg liczy jak dla SD, a przeglądarka dla HD przyjmuje BT.709
     nieznane = v.get("color_space") in (None, "unknown") and int(v.get("height") or 0) >= 720

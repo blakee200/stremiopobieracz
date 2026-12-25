@@ -95,7 +95,7 @@ const text=e=>e.id||e.textContent.slice(0,80)+(e.dataset.k||'')+(e.closest('.tvs
 function focus(e){if(!e)return false;e.focus({preventScroll:true});const s=e.closest('.tvs');if(s){const x=e.parentNode,a=x.getBoundingClientRect(),b=e.getBoundingClientRect(),z=a.width/x.clientWidth;s.scrollIntoView({block:'start',behavior:'smooth'});if(b.left<a.left+50*z||b.right>a.right-50*z)x.scrollTo({left:e.offsetLeft-x.offsetLeft-(x.clientWidth-e.offsetWidth)/2,behavior:'smooth'})}else e.scrollIntoView({block:'nearest',inline:'nearest'});
  last={t:text(e),i:cands(scope()).indexOf(e)};mem.set(where(),last);return true}
 const same=(l,m)=>m&&l.filter(e=>text(e)===m.t).sort((a,b)=>Math.abs(l.indexOf(a)-m.i)-Math.abs(l.indexOf(b)-m.i))[0];
-const FIRST={pk:['[aria-current]','button'],odi:['.oi[aria-current]','.oi'],odtv:['#odtl button'],odp:['input'],odmn:['[aria-checked=true]'],tvm:['#tvb_ .main','.tc']};
+const FIRST={pk:['[aria-current]','button'],odi:['.oi[aria-current]','.oi'],odtv:['#odtl button'],odp:['select'],odmn:['[aria-checked=true]'],tvm:['#tvb_ .main','.tc']};
 function land(any){const s=scope(),l=cands(s);if(s.id==='od')return true;if(focus(same(l,mem.get(where()))))return true;for(const q of FIRST[s.id]||['button']){const e=l.find(e=>e.matches(q));if(e)return focus(e)}if(any)focus(l[0]);return false}
 // ekrany doczytuja sie i przerysowuja same, wiec podswietlony element potrafi zniknac albo dopiero sie pojawic
 function keep(){if(!TV())return;const k=where(),a=document.activeElement;if(k!==key){key=k;last=null;landT=performance.now();soft=true}if(scope().id==='od'){soft=false;return}

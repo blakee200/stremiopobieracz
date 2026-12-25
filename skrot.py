@@ -8,6 +8,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import okno
+
 TU = Path(__file__).resolve().parent
 APKA = TU / "stremio_picker.py"
 BEZ_OKNA = 0x08000000       # CREATE_NO_WINDOW
@@ -59,13 +61,14 @@ def przejdz_w_tlo(url):
 def autostart(wlacz):
     """Wpis w rejestrze bieżącego użytkownika. Wyłączenie w Menedżerze zadań Windows trzyma osobno i też działa."""
     import winreg
-    cel = Path(sys.executable).with_name("pythonw.exe")
+    cel = okno.PROGRAM if okno.JEST else Path(sys.executable).with_name("pythonw.exe")
+    polecenie = f'"{cel}" --start' if okno.JEST else f'"{cel}" "{APKA}" --start'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
         if wlacz and cel.exists():
-            winreg.SetValueEx(k, "StremioPicker", 0, winreg.REG_SZ, f'"{cel}" "{APKA}" --start')
+            winreg.SetValueEx(k, okno.ID, 0, winreg.REG_SZ, polecenie)
         else:
             try:
-                winreg.DeleteValue(k, "StremioPicker")
+                winreg.DeleteValue(k, okno.ID)
             except FileNotFoundError:
                 pass
 
@@ -79,29 +82,32 @@ def powershell(kod, **zmienne):
     return p.stdout.strip()
 
 
-# Do grudnia 2026 aplikacja nazywała się Stremio Picker. Ścieżki w poleceniach: $n = nowa ikona, $s = stara.
+# W grudniu 2026 aplikacja nazywała się kolejno Stremio Picker, Kinomat i Komado. W poleceniach: $n = nowa ikona, $s = stare.
 PULPIT = ("$ErrorActionPreference='Stop';$p=[Environment]::GetFolderPath('Desktop');"
-          "$n=Join-Path $p 'Kinomat.lnk';$s=Join-Path $p 'Stremio Picker.lnk';")
+          "$n=Join-Path $p 'Komado.lnk';"
+          "$s=@('Kinomat.lnk','Stremio Picker.lnk'|%{Join-Path $p $_}|?{Test-Path -LiteralPath $_});")
 
 
 def zrob_ikone(folder):
     """Ikona na pulpicie, raz dla danego położenia aplikacji i Pythona: usuniętej nie przywraca.
     -> "nowa", "nazwa" (stara ikona dostała nową nazwę) albo "" (bez zmian)"""
     cel = Path(sys.executable).with_name("pythonw.exe")
+    if okno.JEST:       # ikonę Komado.exe zakłada instalator
+        return ""
     znak, stary = folder / "ikona.txt", f"{cel}\n{APKA}"
-    opis = stary + "\nKinomat"
+    opis = stary + "\nKomado"
     bylo = znak.read_text("utf-8") if znak.exists() else ""
     if not cel.exists() or bylo == opis:
         return ""
-    if bylo == stary:       # to samo miejsce, zmienia się tylko nazwa
-        jest = powershell(PULPIT + "if(Test-Path -LiteralPath $s){Move-Item -LiteralPath $s -Destination $n -Force;'tak'}")
+    if bylo in (stary, stary + "\nKinomat"):       # to samo miejsce, zmienia się tylko nazwa
+        jest = powershell(PULPIT + "if($s){Move-Item -LiteralPath $s[0] -Destination $n -Force;'tak'}")
         znak.write_text(opis, "utf-8")
         return "nazwa" if jest == "tak" else ""
     ico = folder / "ikona.ico"
     ico.write_bytes(IKONA)
     powershell(PULPIT + "$k=(New-Object -ComObject WScript.Shell).CreateShortcut($n);"
                "$k.TargetPath=$env:SP_CEL;$k.Arguments='\"'+$env:SP_APKA+'\"';$k.WorkingDirectory=$env:SP_TU;"
-               "$k.IconLocation=$env:SP_ICO+',0';$k.Save();if(Test-Path -LiteralPath $s){Remove-Item -LiteralPath $s}",
+               "$k.IconLocation=$env:SP_ICO+',0';$k.Save();if($s){Remove-Item -LiteralPath $s}",
                SP_CEL=str(cel), SP_APKA=str(APKA), SP_TU=str(TU), SP_ICO=str(ico))
     znak.write_text(opis, "utf-8")
     return "nowa"

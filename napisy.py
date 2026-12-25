@@ -18,6 +18,7 @@ Oryginał zostaje nietknięty. --bez-eksportu tworzy sam plik .srt.
 import argparse
 import contextlib
 import datetime
+import functools
 import getpass
 import hashlib
 import html
@@ -124,7 +125,8 @@ def uruchom(cmd, ruch=None, limit=None, stop=None, srod=None):
     koniec = stop or przerwano
     p = subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", env=srod,
-                         start_new_session=os.name != "nt")
+                         start_new_session=os.name != "nt",
+                         creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))      # nie zabieramy mocy odtwarzaczowi
     # liczymy własne tyknięcia, a nie zegar, żeby uśpienie komputera nie wyglądało na zawieszenie
     trwa, kontrola, slad = 0.0, CZUWAJ_S, ruch and ruch()
     while True:
@@ -192,9 +194,20 @@ def znajdz_pythona():
     raise BladApi("Synchronizacja wymaga Pythona 3.10-3.14 (64-bit). Zainstaluj 3.13 z python.org i spróbuj ponownie.")
 
 
+def silnik_gotowy():
+    """Silnik korzysta z Pythona, z którego powstał. Gdy ktoś go odinstaluje, trzeba zainstalować silnik od nowa."""
+    if not ((SILNIK / "gotowe.txt").exists() and assy().exists()):
+        return False
+    try:
+        dom = re.search(r"(?m)^home\s*=\s*(.+?)\s*$", (SILNIK / "pyvenv.cfg").read_text("utf-8", "replace"))
+    except OSError:
+        return False
+    return not dom or os.path.isdir(dom[1])
+
+
 def przygotuj_silnik():
     gotowy = SILNIK / "gotowe.txt"
-    if gotowy.exists() and assy().exists():
+    if silnik_gotowy():
         return
     mow("Instaluję AutoSubSync (tylko za pierwszym razem, kilka minut)...")
     r = uruchom(znajdz_pythona() + ["-m", "venv", "--clear", SILNIK])
@@ -231,6 +244,7 @@ def wczytaj_konfig():
 
 # ---------- rozpoznawanie plików ----------
 
+@functools.lru_cache(maxsize=1 << 15)      # te same tytuły wracają przy każdym spisie biblioteki
 def norm(s):
     s = s.replace("ł", "l").replace("Ł", "L")
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
@@ -597,7 +611,11 @@ class Baza:
 
     def __init__(self, k):
         self.k = k
-        self.siec = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    @functools.cached_property
+    def siec(self):
+        """Dopiero przy pierwszym zapytaniu, bo wczytanie certyfikatów trwa, a często pytamy tylko, czy baza ma klucz."""
+        return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def dotyczy(self, i):
         """Czy w tej bazie w ogóle może być taki tytuł."""
@@ -1061,7 +1079,7 @@ def do_ponowienia(raport):
 
 W_FILMIE = {"niepewne": "w filmie są już napisy w tym języku, ale nie ma pewności, że pasują", "obce": "w filmie są już napisy w tym języku, ale nie pasują do dźwięku",
             "niepelne": "w filmie są już napisy w tym języku, ale niepełne",
-            "obrazkowe": "w filmie są już napisy w tym języku, ale jako obrazki, których odtwarzacz Kinomatu nie pokaże"}
+            "obrazkowe": "w filmie są już napisy w tym języku, ale jako obrazki, których odtwarzacz Komado nie pokaże"}
 
 
 def uzupelnij(i):

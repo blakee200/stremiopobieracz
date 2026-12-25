@@ -60,7 +60,7 @@ function table(){const l=d.items,n={},f=document.activeElement?.dataset?.k;for(c
 const focus=f=>{if(f)[...$('kn').querySelectorAll('[data-k]')].find(b=>b.dataset.k===f)?.focus({preventScroll:true})};
 // filmy, ktorym aplikacja sama poszuka napisow po odnowieniu limitu
 function waiting(act){const l=d.later,free=l.filter(x=>!x.waiting);
- $('knt').replaceChildren(el('p',{className:'dim s',style:'padding:4px 0 8px',textContent:'Tych napisów nie udało się dodać z przejściowego powodu, np. przez dzienny limit bazy. Kinomat sam spróbuje jeszcze raz, gdy będzie włączony, i wbuduje napisy, które pasują.'}),
+ $('knt').replaceChildren(el('p',{className:'dim s',style:'padding:4px 0 8px',textContent:'Tych napisów nie udało się dodać z przejściowego powodu, np. przez dzienny limit bazy. Komado sam spróbuje jeszcze raz, gdy będzie włączony, i wbuduje napisy, które pasują.'}),
   el('table',{},el('thead',{},el('tr',{},el('th',{style:'width:30%',textContent:'Tytuł'}),el('th',{textContent:'Czemu nie ma napisów'}),el('th',{style:'width:150px',textContent:'Następna próba'}),el('th'))),
   el('tbody',{},...l.slice(0,max).map(x=>el('tr',{},el('td',{title:x.path},el('label',{},...thumb(x.poster),el('span',{textContent:title(x)}))),el('td',{className:'s',textContent:x.why}),el('td',{textContent:x.waiting?'Teraz, w kolejce':again(x.at).replace(/^./,c=>c.toUpperCase())}),
    el('td',{},...(x.waiting?[]:[act(x,'Spróbuj teraz',async()=>{await order('teraz',[x.path]);await load()}),' ',act(x,'Nie szukaj',async()=>{await order('odpusc',[x.path]);await load()})])))))),

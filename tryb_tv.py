@@ -26,7 +26,7 @@ body.tv.pad #odc button:first-of-type::after{content:var(--px);display:inline-bl
 NAV = ('<button type="button" data-v="tv"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" '
        'aria-hidden="true"><rect x="2" y="3.5" width="16" height="10.5" rx="1.5"/><path d="M7 17h6"/></svg>Tryb telewizorowy</button>')
 
-HTML = r"""<div id="tvm" hidden><img id="tvbg" alt=""><div id="tvh"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div><span class="gap"></span><button type="button" id="tvg" hidden></button><button type="button" id="tvk">Sterowanie</button><button type="button" id="tve">Wyjdź</button><time id="tvc"></time></div>
+HTML = r"""<div id="tvm" hidden><img id="tvbg" alt=""><div id="tvh"><div class="logo"><img src="/favicon.ico" alt="">Komado</div><span class="gap"></span><button type="button" id="tvg" hidden></button><button type="button" id="tvk">Sterowanie</button><button type="button" id="tve">Wyjdź</button><time id="tvc"></time></div>
 <div id="tvi" aria-live="polite"></div><div id="tvb_"></div><div id="tvr"></div><div id="tvf" aria-hidden="true"></div></div>
 <dialog id="pk"></dialog>"""
 
@@ -146,6 +146,7 @@ function tick(t){const{s,d,sy,id,n}=read();if(!n){loop=0;return}loop=requestAnim
  // gdy okno jest w tle, pad steruje gra, a nie aplikacja; po powrocie najpierw trzeba puscic przyciski
  if(!document.hasFocus()){mute=true;return}if(mute){if(d||MAP.some(k=>s[k]))return;mute=false;was={};held=null}
  const hit=MAP.filter(k=>s[k]&&!was[k]),first=d&&d!==held;was=s;if(d!==held){held=d;run=0;nextT=t+(d?380:0)}
+ if(B.dataset.v==='czytaj'){CZY.pad(hit,first?d:null,d);return}
  try{if(hit.length||first){names(id);drift=0;
    if(!TV()){if(!hit.length)return;B.classList.add('pad');if(PL())set(true);else{location.hash='#tv';wide();return}}B.classList.add('pad')}
   if(!TV())return;for(const k of hit)act(k);if(first)dir(d);else if(d&&t>=nextT){run++;nextT=t+(run>6?80:120);dir(d)}

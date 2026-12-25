@@ -1,0 +1,55 @@
+# Buduje instalator dla Windows i sprawdza go na czystym Windowsie. Gotowy plik jest w „Artifacts” przebiegu.
+# Zwykłe zmiany w .py trafiają do Komado przez aktualizacje w aplikacji, więc na main budujemy tylko po zmianie samego instalatora.
+name: Instalator
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['instalator/**', '.github/workflows/instalator.yml']
+  pull_request:
+    paths: ['**.py', 'instalator/**', '.github/workflows/instalator.yml']
+permissions:
+  contents: read
+concurrency:
+  group: instalator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  buduj:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - name: Buduj
+        shell: pwsh
+        run: |
+          instalator/zbuduj.ps1 -Python $env:pythonLocation -Test
+          instalator/zbuduj.ps1 -Python $env:pythonLocation
+      - uses: actions/upload-artifact@v4
+        with: {name: Komado-instalator, path: instalator/Komado-instalator.exe}
+      - uses: actions/upload-artifact@v4
+        with: {name: Komado-Test, path: instalator/Komado-Test-instalator.exe}
+  sprawdz:
+    needs: buduj
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - test_windows.py instalator/Komado-Test-instalator.exe zrzuty
+          - test_przejscia.py instalator/Komado-instalator.exe zrzuty instalator/Komado-Test-instalator.exe
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - uses: actions/download-artifact@v4
+        with: {path: instalator, merge-multiple: true}
+      - name: Sprawdź
+        shell: pwsh
+        env: {PYTHONUTF8: '1'}
+        run: |
+          pip install playwright
+          python instalator/${{ matrix.test }}

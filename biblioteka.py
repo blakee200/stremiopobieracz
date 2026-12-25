@@ -489,7 +489,7 @@ def uzupelnij_opisy():
 def ffprobe():
     """Tylko jeśli już jest; biblioteka niczego nie instaluje."""
     try:
-        if napisy._FFMPEG or shutil.which("ffprobe") or (napisy.SILNIK / "gotowe.txt").exists():
+        if napisy._FFMPEG or shutil.which("ffprobe") or napisy.silnik_gotowy():
             return napisy.ffmpeg()[1]
     except Exception:
         pass

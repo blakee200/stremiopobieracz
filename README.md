@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/kinomat.webp" alt="Kinomat: filmy, seriale i anime na Twoim komputerze" width="100%"></p>
+<p align="center"><img src="docs/komado.webp" alt="Komado: filmy, seriale i anime na Twoim komputerze" width="100%"></p>
 
 <p align="center">
 <a href="https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip"><b>Pobierz</b></a>
@@ -8,12 +8,12 @@
 <a href="docs/instrukcja.md">Instrukcja</a>
 </p>
 
-<p align="center">Wyszukuje w Twoich dodatkach Stremio, pobiera razem z napisami i odtwarza.<br>Działa w przeglądarce, na Windows i macOS.</p>
+<p align="center">Wyszukuje w Twoich dodatkach Stremio, pobiera razem z napisami i odtwarza.<br>Na Windows i macOS.</p>
 
 <br>
 
 <h3 align="center">Cały sezon jednym kliknięciem</h3>
-<p align="center">Kinomat sam dobiera źródła, a polskie napisy dopasowuje do dźwięku.</p>
+<p align="center">Komado samo dobiera źródła, a polskie napisy dopasowuje do dźwięku.</p>
 
 <p align="center"><img src="docs/serial.webp" alt="Strona serialu z sezonami i odcinkami" width="100%"></p>
 
@@ -53,17 +53,17 @@
 ### Uruchomienie
 
 1. Zainstaluj [Pythona 3.14](https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe) przyciskiem „Install Now”.
-2. [Pobierz Kinomat](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip) i wyodrębnij ZIP do folderu, w którym ma zostać na stałe.
+2. [Pobierz Komado](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip) i wyodrębnij ZIP do folderu, w którym ma zostać na stałe.
 3. Kliknij dwukrotnie `start.bat`. W Ustawieniach, w „Dodatki”, wklej link do manifestu dodatku ze Stremio.
 
-Potem wystarczy ikona **Kinomat** na pulpicie. Aplikacja startuje razem z Windowsem i działa w tle.
+Potem wystarczy ikona **Komado** na pulpicie. Aplikacja startuje razem z Windowsem i działa w tle.
 
 <details>
 <summary><b>macOS</b></summary>
 <br>
 
 1. Zainstaluj [Pythona 3.14](https://www.python.org/ftp/python/3.14.11/python-3.14.11-macos11.pkg).
-2. [Pobierz Kinomat](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip) i rozpakuj ZIP.
+2. [Pobierz Komado](https://github.com/blakee200/stremiopobieracz/archive/refs/heads/main.zip) i rozpakuj ZIP.
 3. Otwórz Terminal, wpisz `bash ` (ze spacją), przeciągnij do okna plik `start.command` i naciśnij Enter. Tak samo uruchamiasz aplikację na co dzień.
 
 Dwukrotne kliknięcie pliku pobranego z internetu macOS zwykle blokuje. Możesz je odblokować w Ustawieniach systemowych → Prywatność i ochrona → „Otwórz mimo to”.

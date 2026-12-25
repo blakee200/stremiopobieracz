@@ -21,19 +21,24 @@ HTML = r"""<section class="view" id="rek" hidden aria-label="Rekomendacje"><div 
 JS = r"""
 // ---------- rekomendacje i quizy ----------
 const REK=(()=>{
-const SEC={film:['Filmy','film','filmy','filmów'],serial:['Seriale','serial','seriale','seriali'],anime:['Anime','tytuł','tytuły','tytułów']},SRC_={odkrycia:'Odkrycia',biblioteka:'Z biblioteki',watchlista:'Z watchlisty',ebert:'Great Movies Eberta',czan:'Z 4chana'};
+const SEC={film:['Filmy','film','filmy','filmów'],serial:['Seriale','serial','seriale','seriali'],anime:['Anime','tytuł','tytuły','tytułów'],manga:['Mangi','tytuł','tytuły','tytułów']},SRC_={odkrycia:'Odkrycia',biblioteka:'Z biblioteki',watchlista:'Z watchlisty',ebert:'Great Movies Eberta',czan:'Z 4chana'};
 const data={},at={},box=$('rk'),saved=(k,o,d)=>o[localStorage[k]]?localStorage[k]:d;let sec=saved('rekSec',SEC,'film'),src=saved('rekSrc',SRC_,'odkrycia'),tab='',shown='',n=0,lt=0;
-const fit=k=>k==='ebert'?sec==='film':k!=='czan'||sec!=='serial',from=()=>fit(src)?src:'odkrycia';     // seriali z 4chana baza nie ma, a Ebert pisał o filmach
+const fit=k=>k==='ebert'?sec==='film':k!=='czan'||sec==='film'||sec==='anime',from=()=>fit(src)?src:'odkrycia';     // seriali i mang z 4chana baza nie ma, a Ebert pisał o filmach
+// przy mangach biblioteka to folder z mangami, a watchlista to planowane z AniList
+const srcs=()=>Object.fromEntries(Object.entries({...SRC_,...(sec==='manga'?{biblioteka:'Z dysku',watchlista:'Z planowanych'}:{})}).filter(([k])=>fit(k)));
 const call=(s,ids)=>api(`rekomendacje?section=${sec}&source=${s}`+(ids?'&ids='+ids.map(encodeURIComponent).join(','):'')),say=(t,e)=>{$('rm').textContent=t||'';$('rm').className=e?'err s':'dim s'};
 const count=x=>many(x,...SEC[sec].slice(1)),min=m=>m>=60?Math.floor(m/60)+' godz.'+(m%60?' '+m%60+' min':''):m+' min';
 // ile sezonow i odcinkow: zawsze przy serialu, na karcie i na kafelku
-const size=f=>f.kind!=='series'?'':[f.seasons&&many(f.seasons,'sezon','sezony','sezonów'),f.episodes&&many(f.episodes,'odcinek','odcinki','odcinków')].filter(Boolean).join(', ');
+const LAND={J:'Manga',K:'Manhwa z Korei',C:'Manhua'},STATE={'':'wciąż wychodzi',H:'ma przerwę',X:'przerwana'};
+const size=f=>f.kind==='manga'?[LAND[f.region],f.oneshot?'jeden rozdział':[f.volumes&&many(f.volumes,'tom','tomy','tomów'),f.chapters&&many(f.chapters,'rozdział','rozdziały','rozdziałów')].filter(Boolean).join(', '),STATE[f.status]].filter(Boolean).join(', '):f.kind!=='series'?'':[f.seasons&&many(f.seasons,'sezon','sezony','sezonów'),f.episodes&&many(f.episodes,'odcinek','odcinki','odcinków')].filter(Boolean).join(', ');
 const link=(t,h)=>el('a',{href:h,textContent:t}),btn=(t,f,c='')=>el('button',{type:'button',className:c,textContent:t,onclick:guard(f)});
 const clear=()=>{n++;shown='';box.hidden=true;$('rq').hidden=true;$('rl').hidden=true;$('ra').replaceChildren();clearTimeout(lt)};
 const note=(...c)=>{box.hidden=true;shown='';$('ra').replaceChildren(el('div',{className:'row'},...c))};
 async function load(s,force){const k=sec+s;if(!data[k]||force||Date.now()-at[k]>3e5){say(sec==='film'?'Sprawdzam oceny na Letterboxd…':'Wybieram tytuły…');data[k]=await call(s);at[k]=Date.now()}say(data[k].error);return data[k]}
 // ---- karta: tytul, powody i przyciski ----
-function action(m){const get=()=>pick(m.kind,{id:m.id,name:m.name,year:m.year,poster:m.poster,runtime:m.minutes});
+function plan(m){const b=btn('Dodaj do planowanych',async()=>{b.disabled=true;try{await api('rekomendacje/planowane',{key:m.key})}catch(e){b.disabled=false;throw e}b.textContent='Dodano do planowanych';for(const k in data)for(const f of data[k].items)if(f.key===m.key)f.wanted=true},'main');return b}
+function action(m){if(m.kind==='manga')return m.local?btn('Czytaj',()=>location.hash='#mangi/'+encodeURIComponent(m.folder),'main'):m.can_plan&&!m.wanted?plan(m):'';
+ const get=()=>pick(m.kind,{id:m.id,name:m.name,year:m.year,poster:m.poster,runtime:m.minutes});
  if(m.local)return m.kind==='series'?btn('Wybierz odcinek',()=>location.hash='#biblioteka/'+encodeURIComponent(m.key),'main'):btn(m.pos>5?'Wznów od '+hms(m.pos):'Oglądaj',()=>watch(m.path),'main');
  return m.state==='busy'?btn('Pobiera się',()=>location.hash='#pobieranie','main'):btn('Pobierz',get,'main')}
 async function card(f,more,fits=[]){const me=++n,m=await api(`rekomendacje/film?section=${sec}&key=`+encodeURIComponent(f.key));if(me!==n)return;shown=f.key;
@@ -42,17 +47,19 @@ async function card(f,more,fits=[]){const me=++n,m=await api(`rekomendacje/film?
  if(m.lists.length)why.push(['Jest na listach: ',...m.lists.flatMap((l,i)=>[i?', ':'',l.url?el('a',{href:l.url,target:'_blank',rel:'noreferrer',textContent:l.name}):l.name]),'.']);
  if(end)why.push([`Trwa ${min(m.minutes)}. ${m.local?'Włączony':'Gdyby zacząć'} teraz${m.local?' skończy':', skończy'} się około ${end}.`]);
  const bg=[];if(/^https?:/.test(m.background)){const i=el('img',{className:'bg',src:m.background,alt:''});i.onerror=()=>i.remove();bg.push(i)}
- const who=sec==='anime'?'':'reż. ';
+ const who=sec==='anime'||sec==='manga'?'':'reż. ';
  box.replaceChildren(...bg,pic(m),el('div',{className:'stack'},el('div',{},el('h2',{textContent:m.name}),...(size(m)?[el('b',{textContent:size(m)+(m.minutes?', po '+min(m.minutes):'')})]:[]),el('p',{className:'dim',textContent:[m.year,m.genres.slice(0,3).map(gatPl).join(', '),m.director.length&&who+m.director.slice(0,2).join(', '),m.cast.length&&'grają: '+m.cast.join(', ')].filter(Boolean).join('  ·  ')})),
   ...(m.description?[el('p',{textContent:m.description})]:[]),...(why.length?[el('b',{textContent:'Dlaczego warto'}),el('ul',{},...why.map(c=>el('li',{},el('span',{},...c))))]:[]),
   ...(m.warning?[el('p',{},el('b',{textContent:'Uwaga: '}),m.warning)]:[]),
   ...(m.reviews.length?[el('b',{textContent:'Popularne opinie z Letterboxd'}),...m.reviews.map(r=>el('blockquote',{lang:'en'},r.text,el('footer',{textContent:r.author+(r.stars?' '+r.stars:'')})))]:[]),
   el('div',{className:'row'},action(m),...more,...(m.local&&m.kind==='movie'?[btn('Szczegóły',()=>location.hash='#biblioteka/'+encodeURIComponent(m.key),'bare')]:[]),
+  ...(m.url&&m.kind==='manga'?[el('a',{href:m.url,target:'_blank',rel:'noreferrer',textContent:'Zobacz na AniList'})]:[]),
   ...(m.essay?[el('a',{href:m.essay,target:'_blank',rel:'noreferrer',textContent:'Recenzja Rogera Eberta (po angielsku)'})]:[]),
   ...(m.kind==='movie'&&/^tt\d+$/.test(m.id)?[el('a',{href:'https://letterboxd.com/imdb/'+m.id+'/',target:'_blank',rel:'noreferrer',textContent:'Zobacz na Letterboxd'})]:[]))));box.hidden=false}
 const row=(t,l,open)=>$('ra').replaceChildren(...(l.length?[el('h2',{textContent:t}),el('div',{className:'grid'},...l.map(f=>el('button',{type:'button',className:'tile',onclick:guard(async()=>{await open(f);box.scrollIntoView({block:'nearest'})})},pic(f),el('b',{textContent:f.name}),...(size(f)?[el('span',{className:'dim',textContent:size(f)})]:[]),el('span',{className:'dim',textContent:[f.year,f.lb?'★\u00a0'+dec(f.lb)+' Letterboxd':f.rating&&'★\u00a0'+dec(f.rating)+' '+f.by].filter(Boolean).join(', ')}))))]:[]));
 // ---- propozycja: tytul na ekranie nie zmienia sie sam ----
 async function offer(f){const at_=from(),r=data[sec+at_],l=r.items.filter(x=>!x.skipped),again=()=>offer();
+ if(!r.items.length&&sec==='manga')return at_==='biblioteka'?note('Na dysku nie ma nieprzeczytanych mang.'):at_==='watchlista'&&!r.linked?note('Połącz AniList, a zaproponuję coś z planowanych.',link('Połącz','#ustawienia/watchlista')):note('Na liście planowanych nie ma tu nic nowego.');
  if(!r.items.length)return at_==='czan'||at_==='ebert'?note('Wszystko z tych list jest już obejrzane albo w bibliotece.'):at_==='watchlista'?r.linked?note('Na watchliście nie ma tu nic, czego jeszcze nie masz.'):note('Połącz watchlistę, a zaproponuję coś z niej.',link('Połącz','#ustawienia/watchlista')):note(r.watched?'Wszystko z tego działu biblioteki jest już obejrzane.':'W tym dziale biblioteki nie ma jeszcze nic.');
  f=f||l.find(x=>x.key===shown)||l[0];if(!f)return note('To już wszystkie propozycje na ten tydzień.',btn('Pokaż je od nowa',async()=>{await api('rekomendacje/pomin',{});await load(at_,true);await offer()},'main'));
  if(shown!==f.key)await card(f,l.length>1?[btn('Zaproponuj coś innego',async()=>{await api('rekomendacje/pomin',{key:f.key});f.skipped=true;await offer()})]:[]);
@@ -75,11 +82,18 @@ const QUIZ={film:{p:[MOOD,['Ile masz czasu?',['Krótko','do 1 godz. 40 min',f=>f
    ['Ile tego ma być?',['Film','na jeden wieczór',f=>f.kind==='movie'],['Krótka seria','do 13 odcinków',f=>LEN(f)>0&&LEN(f)<=13],['Średnia seria','od 14 do 50 odcinków',f=>LEN(f)>13&&LEN(f)<=50],['Długa seria','ponad 50 odcinków',f=>LEN(f)>50]],
    ['W jakim świecie?',['Szkoła','',or(tag('School'))],['Magia i inne światy','fantasy i isekai',or(has('Fantasy','Supernatural','Mahou Shoujo'),tag('Isekai'))],['Przyszłość','science fiction, kosmos, roboty',or(has('Sci-Fi','Mecha'),tag('Space','Cyberpunk','Post-Apocalyptic'))],['Dawne czasy','historyczne i wojskowe',tag('Historical','Military')]]],
   r:[['Jak ciężkie może być?',['Lekkie','bez tragedii, krwi i horroru',not(or(has('Horror'),tag('Tragedy','Gore')))],['Może zaboleć','z tragedią w tle',tag('Tragedy')],['Mroczne i brutalne','horror albo dużo krwi',or(has('Horror'),tag('Gore'))]],['Dla kogo pisane?',['Shounen','przygoda, przyjaźń, walka',tag('Shounen')],['Seinen','dla dorosłych widzów',tag('Seinen')],['Shoujo i josei','relacje i uczucia',tag('Shoujo','Josei')]],YEARS,['Czego dziś nie chcesz?',['Szkoły','',not(tag('School'))],['Romansu','',not(has('Romance'))],['Robotów','bez mecha',not(has('Mecha'))],['Fanserwisu','bez ecchi',not(has('Ecchi'))]]]}};
+// dlugosc mangi w tomach; przy webtoonach tom to umownie 10 rozdzialow, a seria, ktora wciaz wychodzi, liczy sie jako dluga
+const VOL=f=>f.oneshot?1:f.volumes||(f.chapters?Math.ceil(f.chapters/10):f.status===''?99:0);
+QUIZ.manga={p:[['Jaki klimat?',...QUIZ.anime.p[0].slice(1)],['Ile tego ma być?',['Na jeden wieczór','jeden tom albo pojedynczy rozdział',f=>VOL(f)===1],['Krótka','do 5 tomów albo 50 rozdziałów',f=>VOL(f)>1&&VOL(f)<=5],['Średnia','do 15 tomów albo 150 rozdziałów',f=>VOL(f)>5&&VOL(f)<=15],['Długa','dłuższa albo wciąż wychodzi',f=>VOL(f)>15]],
+   ['Skąd?',['Japonia','mangi',f=>f.region==='J'],['Korea','manhwy i webtoony',f=>f.region==='K'],['Chiny i Tajwan','manhuy',f=>f.region==='C']]],
+  r:[QUIZ.anime.p[2],['Zamknięta historia?',['Tylko skończone','wiadomo, że jest finał',f=>f.status==='F'],['Może jeszcze wychodzić','nowe rozdziały mogą dojść',f=>!f.status]],QUIZ.anime.r[0],
+   ['Dla kogo pisana?',['Shounen','przygoda, przyjaźń, walka',tag('Shounen')],['Seinen','dla dorosłych czytelników',tag('Seinen')],['Shoujo i josei','relacje i uczucia',tag('Shoujo','Josei')]],YEARS,
+   ['Kogo dziś słuchamy?',['Jury nagród','laureaci nagród dla mang',null,f=>f.critics*2.5],['Czytelników','oceny z AniList',null,f=>(parseFloat(f.rating)||7)-7],['Mojego gustu','to, co zwykle Ci się podoba',null,f=>f.gust*3]]]};
 const SCOPE={wszystko:['Wszystko',()=>true],odkrycia:['Tylko odkrycia',f=>!f.local&&!f.wanted],biblioteka:['Tylko biblioteka',f=>f.local],watchlista:['Tylko watchlista',f=>f.wanted],ebert:['Tylko Great Movies Eberta',f=>f.ebert],czan:['Tylko z 4chana',f=>f.chan]};
 let Q=[],mode='',all=[],hist=[],scope='wszystko';     // hist: [numer pytania, odpowiedz albo null]
 const left=()=>hist.reduce((l,[,a])=>a&&a[2]?l.filter(a[2]):l,all);
 async function quiz(){clear();const me=n,r=await load('wszystko');if(me!==n)return;hist=[];mode='';const cnt=k=>r.items.filter(SCOPE[k][1]).length;if(!fit(scope)||!cnt(scope))scope='wszystko';if(!r.items.length)return note('Nie ma tu jeszcze nic do wyboru.');
- const chips=el('span',{className:'chips'},...Object.entries(SCOPE).filter(([k])=>fit(k)).map(([k,[t]])=>{const b=btn(`${t} (${cnt(k)})`,()=>{scope=k;for(const x of chips.children)x.setAttribute('aria-pressed',x===b)},'chip');b.disabled=!cnt(k);b.setAttribute('aria-pressed',k===scope);return b}));
+ const names=sec==='manga'?{biblioteka:'Tylko z dysku',watchlista:'Tylko planowane'}:{},chips=el('span',{className:'chips'},...Object.entries(SCOPE).filter(([k])=>fit(k)).map(([k,[t]])=>{const b=btn(`${names[k]||t} (${cnt(k)})`,()=>{scope=k;for(const x of chips.children)x.setAttribute('aria-pressed',x===b)},'chip');b.disabled=!cnt(k);b.setAttribute('aria-pressed',k===scope);return b}));
  const start=(m,t,d)=>{const q=QUIZ[sec],l=m==='r'?[...q.p,...q.r,SURE]:[...q.p,SURE];return el('button',{type:'button',onclick:guard(()=>{mode=m;Q=l;all=r.items.filter(SCOPE[scope][1]);return ask(0)})},t,el('small',{textContent:`${many(l.length,'pytanie','pytania','pytań')}, ${d}`}))};
  $('rq').replaceChildren(el('h2',{textContent:'Kilka pytań i zostaje jeden tytuł'}),el('p',{className:'dim',textContent:'Z czego wybierać?'}),chips,el('div',{className:'o'},start('p','Prosty quiz','na szybki wybór'),start('r','Rozbudowany quiz','gdy masz chwilę na dokładny wybór')));$('rq').hidden=false}
 function ask(i){const l=left();while(i<Q.length&&!Q[i].slice(1).some(a=>!a[2]||(c=>c&&c<l.length)(l.filter(a[2]).length)))i++;if(i>=Q.length||l.length<2)return result();
@@ -91,12 +105,12 @@ function ask(i){const l=left();while(i<Q.length&&!Q[i].slice(1).some(a=>!a[2]||(
 async function result(){const ans=hist.map(x=>x[1]).filter(Boolean),pts=f=>f.score+ans.reduce((s,a)=>s+(a[3]?a[3](f):0),0),by=l=>[...l].sort((a,b)=>pts(b)-pts(a)),me=(clear(),n);say('Wybieram…');
  let l=by(left()).slice(0,12);if(sec==='film'||l.some(f=>!f.local)){const r=await call('wszystko',l.map(f=>f.id||f.key));if(me!==n)return;data[sec+'wszystko']=r;at[sec+'wszystko']=Date.now();const keys=new Set(l.map(f=>f.key));l=by(r.items.filter(f=>keys.has(f.key)));say(r.error)}else say('');
  if(!l.length)return note('Wszystkie pasujące tytuły masz już w Jellyfinie.',btn('Powtórz quiz',quiz,'main'));
- const fits=ans.filter(a=>a[2]).map(a=>WHERE.includes(a)?a[0]:a[0].toLowerCase()),show=async f=>{const next=l[(l.indexOf(f)+1)%l.length];await card(f,[...(l.length>1?[btn('Następny pasujący',()=>show(next))]:[]),btn('Powtórz quiz',quiz)],fits);if(shown===f.key)row('Też pasują',l.filter(x=>x!==f).slice(0,8),show)};await show(l[0])}
+ const fits=ans.filter(a=>a[2]).map(a=>WHERE.includes(a)||QUIZ.manga.p[2].includes(a)?a[0]:a[0].toLowerCase()),show=async f=>{const next=l[(l.indexOf(f)+1)%l.length];await card(f,[...(l.length>1?[btn('Następny pasujący',()=>show(next))]:[]),btn('Powtórz quiz',quiz)],fits);if(shown===f.key)row('Też pasują',l.filter(x=>x!==f).slice(0,8),show)};await show(l[0])}
 // ---- listy ----
 async function lists(r){const old=$('rl').querySelector('textarea'),me=n;r=r||await api('rekomendacje/listy');if(me!==n||tab!=='listy')return;clearTimeout(lt);
  const li=(t,c,...x)=>el('li',{},el('span',{},t),el('span',{className:'row'},el('span',{className:'dim',textContent:c}),...x)),num=c=>many(c,'tytuł','tytuły','tytułów');
  const mine=el('ul',{},...r.mine.map(x=>li(el('span',{},el('b',{textContent:x.name}),...(x.unknown.length?[el('span',{className:'dim s',textContent:' Nie rozpoznano: '+x.unknown.join(', ')})]:[])),num(x.count)+(x.left?`, jeszcze ${x.left}`:''),btn('Usuń',async()=>{const a=await api('rekomendacje/listy',{remove:x.id});for(const k in data)delete data[k];await lists(a)},'bare sm'))));
- const info=el('div',{className:'stack'},el('h2',{textContent:'Skąd biorą się propozycje'}),el('ul',{},li('Baza filmów: klasyka, nagrody, hity i polskie kino',num(r.base.film)),li('Baza seriali, oceny z IMDb',num(r.base.serial)),li('Baza anime, oceny z AniList',num(r.base.anime)),...r.kanon.map(k=>li(el('a',{href:k.url,target:'_blank',rel:'noreferrer',textContent:k.name}),num(k.count))),...r.letterboxd.map(k=>li(k.name,num(k.count)))),
+ const info=el('div',{className:'stack'},el('h2',{textContent:'Skąd biorą się propozycje'}),el('ul',{},li('Baza filmów: klasyka, nagrody, hity i polskie kino',num(r.base.film)),li('Baza seriali, oceny z IMDb',num(r.base.serial)),li('Baza anime, oceny z AniList',num(r.base.anime)),li('Baza mang i webtoonów, oceny z AniList',num(r.base.manga)),...r.kanon.map(k=>li(el('a',{href:k.url,target:'_blank',rel:'noreferrer',textContent:k.name}),num(k.count))),...r.letterboxd.map(k=>li(k.name,num(k.count)))),
   ...(r.linked?[]:[el('p',{className:'dim'},'Po połączeniu watchlisty z Letterboxd dojdą też Twoje listy i oceny widzów. ',link('Połącz','#ustawienia/watchlista'))]));
  const mineBox=[el('h2',{textContent:'Twoje listy'}),...(r.mine.length?[mine]:[el('p',{className:'dim',textContent:'Wklej tytuły z dowolnej listy, a trafią do propozycji i quizów.'})])];
  if(old){$('rl').firstChild.firstChild.replaceChildren(...mineBox);$('rl').lastChild.replaceWith(info)}
@@ -106,7 +120,7 @@ async function lists(r){const old=$('rl').querySelector('textarea'),me=n;r=r||aw
 // ---- wejscie na ekran ----
 const chip=(o,on,set)=>Object.entries(o).map(([k,t])=>{const b=btn(Array.isArray(t)?t[0]:t,async()=>{if(on===k)return;set(k);await enter()},'chip');b.setAttribute('aria-pressed',k===on);return b});
 const enter=async k=>{const t=k===undefined?tab:['quiz','listy','premiery'].includes(k)?k:'',moved=k===undefined||t!==tab;tab=t;$('rs_').hidden=t==='listy';$('rz').hidden=t!=='';
- $('rd').replaceChildren(...chip(SEC,sec,x=>{localStorage.rekSec=sec=x}));$('rz').replaceChildren(...chip(Object.fromEntries(Object.entries(SRC_).filter(([k])=>fit(k))),from(),x=>{localStorage.rekSrc=src=x}));for(const b of $('rek').querySelectorAll('[data-r]'))b.setAttribute('aria-selected',b.dataset.r===t);
+ $('rd').replaceChildren(...chip(SEC,sec,x=>{localStorage.rekSec=sec=x}));$('rz').replaceChildren(...chip(srcs(),from(),x=>{localStorage.rekSrc=src=x}));for(const b of $('rek').querySelectorAll('[data-r]'))b.setAttribute('aria-selected',b.dataset.r===t);
  if(moved)clear();if(t==='premiery'){$('rd').replaceChildren();return PREM.enter()}PREM.leave();try{if(t==='listy'){say('');return await lists()}if(t){if(moved)await quiz();return}const key=sec+from();await load(from());if(tab===t&&sec+from()===key)await offer()}catch(e){say('');throw e}};
 for(const b of $('rek').querySelectorAll('[data-r]'))b.onclick=()=>{const h='#rekomendacje'+(b.dataset.r?'/'+b.dataset.r:'');if(location.hash===h)guard(enter)();else location.hash=h};
 return{enter:guard(k=>enter(k||''))}})();

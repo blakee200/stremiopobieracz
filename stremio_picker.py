@@ -39,6 +39,7 @@ import grupy
 import ikony_strona
 import historia
 import jellyfin
+import manga
 import kontrola
 import kontrola_strona
 import kanon
@@ -1436,13 +1437,90 @@ def match_titles(films=()):
                            {f["id"]: f["kind"] for f in films if not f["region"] and biblioteka.IMDB.fullmatch(f["id"])})
 
 
-SECTIONS = ("film", "serial", "anime")
+SECTIONS = ("film", "serial", "anime", "manga")
+
+
+# ---------- mangi w rekomendacjach: baza mangi_baza.py, serie z dysku i lista z AniList ----------
+MANGA_ABOUT = {}        # numer AniList -> opis
+
+
+def anilist_account(cfg):
+    """-> (nazwa profilu, token). Token tylko wtedy, gdy nalezy do tego profilu."""
+    acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
+    return name, acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else ""
+
+
+def manga_pool(source):
+    """-> (tytuly do zaproponowania, wpisy z AniList, blad). Zaczete, przeczytane i porzucone odpadaja."""
+    name, token = anilist_account(load_config())
+    mine, disk, error = {}, manga.na_dysku(), ""
+    if name:
+        try:
+            mine = manga.listy(token, name)
+        except anime.BladAnime as e:
+            error = str(e)
+    out, base = [], kanon.BAZA["manga"]
+    extra = {f"anilist:{n}": {"name": m["title"], "poster": m["cover"], "chapters": m["chapters"] or 0} for n, m in mine.items()}
+    extra.update({f"anilist:{n}": {"name": d["name"]} for n, d in disk.items() if f"anilist:{n}" not in extra})
+    blank = {"kind": "manga", "year": "", "director": [], "genres": [], "rating": "", "region": "", "oneshot": False, "volumes": 0, "chapters": 0,
+             "status": "?", "tags": [], "poster": "", "lists": {}}
+    for vid, m in {**{k: {**blank, "id": k, **v} for k, v in extra.items()}, **base}.items():
+        entry, files = mine.get(int(vid[8:])), disk.get(int(vid[8:]))
+        if entry and entry["status"] != "PLANNING" or files and files["done"] >= files["count"]:
+            continue
+        local, wanted = bool(files), bool(entry)
+        if source == "wszystko" or (local if source == "biblioteka" else wanted and not local if source == "watchlista" else not local and vid in base):
+            out.append({**m, "key": vid, "local": local, "wanted": wanted, "folder": files["name"] if files else "", "by": "AniList"})
+    return out, mine, error
+
+
+def recommend_manga(source):
+    films, mine, error = manga_pool(source)
+    ranked = rekomendacje.ocen(films, [], premiery.profil("manga", []))
+    name, token = anilist_account(load_config())
+    return {"items": [{k: v for k, v in f.items() if k not in ("director", "lists")} for f in ranked], "linked": bool(name), "error": error, "watched": len(mine)}
+
+
+def persuade_manga(key):
+    films, mine, _ = manga_pool("wszystko")
+    m = next((f for f in films if f["key"] == key), None)
+    if not m:
+        raise AppError("Tego tytułu nie ma już na liście.")
+    nr = int(key[8:])
+    if nr not in MANGA_ABOUT:
+        try:
+            MANGA_ABOUT[nr] = anime.pytaj("query($n: Int) { Media(id: $n, type: MANGA) { description(asHtml: false) bannerImage coverImage { extraLarge } } }",
+                                          n=nr).get("Media") or {}
+        except anime.BladAnime:     # zostaje to, co jest w bazie
+            pass
+    more, known = MANGA_ABOUT.get(nr, {}), {}
+    for n, x in sorted(mine.items(), key=lambda x: x[1]["score"]):
+        if x["score"] >= 70:
+            for author in kanon.BAZA["manga"].get(f"anilist:{n}", {}).get("director", ()):
+                known[rekomendacje.osoba(author)] = (x["title"], x["score"] / 10)
+    return {**m, **rekomendacje.powody_mangi(m, premiery.profil("manga", []), known), "cast": [], "description": anime.czysty_opis(more),
+            "background": more.get("bannerImage") or "", "poster": (more.get("coverImage") or {}).get("extraLarge") or m["poster"],
+            "url": f"https://anilist.co/manga/{nr}", "can_plan": bool(anilist_account(load_config())[1])}
+
+
+def plan_manga(key):
+    """Dopisuje do planowanych na AniList. Wpisu, ktory juz tam jest, nie zmienia."""
+    name, token = anilist_account(load_config())
+    if not token:
+        raise AppError("Zaloguj się do AniList w Ustawieniach, w „Obejrzane”.")
+    if key not in kanon.BAZA["manga"]:
+        raise AppError("Tego tytułu nie ma w bazie.")
+    if int(key[8:]) not in manga.listy(token, name):
+        manga.zapisz_wpis(token, int(key[8:]), status="PLANNING")
+    return {}
 
 
 def recommend(section, source, ids=()):
     """Lista od najlepszego. ids = o tych filmach dowiedz sie wiecej (wynik quizu), inaczej o pierwszych z listy."""
     if section not in SECTIONS:
         raise AppError("Nieznany dział rekomendacji.")
+    if section == "manga":
+        return recommend_manga(source)
     ask_letterboxd([])      # najpierw gust i dziennik, bo od nich zalezy, kto jest pierwszy
     films, watched = title_pool(section, source)
     match_titles(films)
@@ -1459,6 +1537,8 @@ def recommend(section, source, ids=()):
 
 
 def persuade(section, key):
+    if section == "manga":
+        return persuade_manga(key)
     films, watched = title_pool(section, "wszystko")
     film = next((f for f in films if key in (f["key"], f["id"])), None)
     if not film:
@@ -1510,9 +1590,7 @@ def collect_premieres():
         shows.setdefault(vid, {})
     shows = [{"id": vid} for vid in shows if biblioteka.IMDB.fullmatch(vid) and not anime.to_anime(vid, ())]
     ask_letterboxd([])
-    acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
-    premiery.zbierz(cfg["tmdb"].get("klucz", ""), shows[:80], name,
-                    acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else "")
+    premiery.zbierz(cfg["tmdb"].get("klucz", ""), shows[:80], *anilist_account(cfg))
 
 
 def watch_premieres():
@@ -3815,6 +3893,8 @@ class Handler(BaseHTTPRequestHandler):
             return title_lists()
         if key == ("POST", "/api/rekomendacje/listy"):
             return title_lists(body)
+        if key == ("POST", "/api/rekomendacje/planowane"):
+            return plan_manga(str(body.get("key") or ""))
         if key == ("POST", "/api/rekomendacje/pomin"):
             rekomendacje.pomin(str(body["key"]) if body.get("key") else None)
             return {}

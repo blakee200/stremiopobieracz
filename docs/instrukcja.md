@@ -251,7 +251,7 @@ Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki po
 
 ## Rekomendacje
 
-W „Rekomendacjach” są cztery zakładki. „Propozycja” i „Quiz” mają działy Filmy, Seriale i Anime.
+W „Rekomendacjach” są cztery zakładki. „Propozycja” i „Quiz” mają działy Filmy, Seriale, Anime i Mangi.
 
 - **Propozycja:** jeden tytuł z powodami, dla których warto go obejrzeć. „Zaproponuj coś innego” odkłada go na tydzień. Tytuły pochodzą z odkryć, z biblioteki, z watchlisty, z „Great Movies” Rogera Eberta albo z list z 4chana.
 - **Quiz:** prosty (4 pytania) albo rozbudowany (8-9 pytań). Przy odpowiedziach, które zawężają wybór, widać, ile tytułów zostanie.
@@ -268,7 +268,9 @@ Odkrycia to baza 1260 filmów (w tym 130 polskich), 412 seriali i 497 anime oraz
 
 „Z 4chana” to 187 filmów z list działu /tv/ i 234 anime z grafik polecających działu /a/. Przy tytule widać, z której listy pochodzi. Seriali z 4chana nie ma, ale taką listę możesz wkleić sam w „Listach”.
 
-Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co watchlista. Włącz w nim „Top 500”, „Popular” i swoje listy, a trafią do odkryć. Gdy dodatek nie poda oceny, widać ocenę z IMDb. Seriale mają oceny z IMDb, a anime z AniList.
+Dział „Mangi” to baza 1026 tytułów: mangi z Japonii, manhwy i webtoony z Korei oraz manhuy z Chin i Tajwanu. 273 z nich to laureaci nagród, między innymi Tezuki, Manga Taishō i Eisnera, a resztę wybrały oceny czytelników na AniList. Po połączeniu z AniList odpadają mangi zaczęte, przeczytane i porzucone, a „Dodaj do planowanych” dopisuje tytuł do Twojej listy. „Czytaj” pojawia się, gdy masz serię w zakładce „Mangi”.
+
+Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co watchlista. Włącz w nim „Top 500”, „Popular” i swoje listy, a trafią do odkryć. Gdy dodatek nie poda oceny, widać ocenę z IMDb. Seriale mają oceny z IMDb, a anime i mangi z AniList.
 
 ## Na iPada i Maca, bez internetu
 

@@ -206,14 +206,18 @@ def odcinki(m):
     return out
 
 
-def na_opis(m):
-    """Wpis w takim samym kształcie, w jakim biblioteka trzyma opisy z Cinemeta."""
+def czysty_opis(m):
     t = re.sub(r"(?i)<br\s*/?>", "\n", str(m.get("description") or ""))
     t = html.unescape(re.sub(r"<[^>]+>", "", t))
     t = re.sub(r"(?is)\n\s*(?:\(source:.*?\)|\[written by .*?\]|notes?:.*)", "", "\n" + t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def na_opis(m):
+    """Wpis w takim samym kształcie, w jakim biblioteka trzyma opisy z Cinemeta."""
     return {"kind": "movie" if film(m) else "series", "name": (tytuly(m) or ["?"])[0], "year": str((m.get("startDate") or {}).get("year") or ""),
             "poster": (m.get("coverImage") or {}).get("extraLarge") or "", "background": m.get("bannerImage") or "",
-            "description": re.sub(r"\s+", " ", t).strip(), "genres": ["Anime", *(m.get("genres") or [])][:8], "cast": [], "director": [],
+            "description": czysty_opis(m), "genres": ["Anime", *(m.get("genres") or [])][:8], "cast": [], "director": [],
             "runtime": f"{m['duration']} min" if m.get("duration") else "",
             "rating": f"{m['averageScore'] / 10:.1f}" if m.get("averageScore") else "",
             "episodes": [] if film(m) else odcinki(m), "czas": time.time()}

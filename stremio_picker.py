@@ -44,6 +44,9 @@ import jellyfin
 import kontrola
 import kontrola_strona
 import kanon
+import manga
+import manga_czytnik
+import manga_strona
 import napisy
 import notatki
 import notatki_strona
@@ -275,6 +278,7 @@ def load_config():
     cfg.setdefault("tv_auto", False)
     cfg.setdefault("shot_dir", "")      # zrzuty z odtwarzacza; puste = „Zrzuty ekranu” obok folderow z filmami
     cfg.setdefault("shot_jf", "")       # folder na zrzuty dodany juz do Jellyfina
+    cfg.setdefault("manga_dir", "")     # puste = „Mangi” obok folderow z filmami
     cfg.setdefault("parallel", 2)       # ile plikow pobierac naraz
     cfg.setdefault("sub_src", list(napisy.DOMYSLNE))
     cfg.setdefault("movie_dir", str(jelly / "Filmy" if use_jelly else home))
@@ -613,6 +617,116 @@ def shot_config(body):
         cfg["shot_dir"] = "" if folder == default_shots(cfg) else folder
         save_config(cfg)
     return {"dir": shot_dir()}
+
+
+# ---------- mangi i webtoony (manga.py) ----------
+manga.otworz(CONFIG.with_name("manga.json"))
+
+
+def manga_dir():
+    cfg = load_config()
+    return cfg["manga_dir"] or zrzuty.domyslny([cfg[k] for k in DIRS.values()], "Mangi")
+
+
+def manga_config(body):
+    folder = str(body.get("dir") or "").strip().strip('"')
+    if folder:
+        folder = os.path.normpath(folder)
+        zrzuty.przygotuj(folder)
+        new = Path(folder).resolve()
+        for f in library_dirs():        # okladki filmow wygladalyby tam jak rozdzialy
+            old = Path(f).resolve()
+            if new == old or new in old.parents or old in new.parents:
+                raise AppError("Wybierz osobny folder na mangi, a nie ten z filmami albo serialami.")
+    with LOCK:
+        cfg = load_config()
+        cfg["manga_dir"] = folder
+        save_config(cfg)
+    manga.RUCH.set()
+    return {"dir": manga_dir()}
+
+
+def manga_jpeg(raw, w, h, channels):
+    """Strona PDF-a jako JPEG; bez ffmpeg zostaje wiekszy PNG."""
+    if not odtwarzacz.programy():
+        return b""
+    try:
+        return subprocess.run([str(odtwarzacz.programy()[0]), "-v", "error", "-f", "rawvideo", "-pix_fmt", {1: "gray", 3: "rgb24", 4: "rgba"}[channels], "-s", f"{w}x{h}", "-i", "pipe:0",
+                               "-pix_fmt", "yuvj444p", "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"], input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return b""
+
+
+def manga_page(a):
+    path, n = manga.sciezka(manga_dir(), a.get("file")), int(a.get("n") or 0)
+    if not a.get("mini"):
+        return manga.strona(path, n, manga_jpeg)
+
+    def small(_):
+        data, _ = manga.strona(path, n, manga_jpeg, 400)
+        if not odtwarzacz.programy():
+            return b""
+        try:
+            return subprocess.run([str(odtwarzacz.programy()[0]), "-v", "error", "-i", "pipe:0", "-vf", "scale='min(400,iw)':-2,crop=iw:'min(ih,iw*1.6)':0:0", "-frames:v", "1", "-pix_fmt", "yuvj420p", "-q:v", "4",
+                                   "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"], input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return b""
+
+    data = zrzuty.miniatura(CONFIG.with_name("miniatury"), path, small, f"|{n}")
+    return (data, "image/jpeg") if data else manga.strona(path, n, manga_jpeg, 400)
+
+
+def manga_account():
+    """-> (token, nazwa konta, czy synchronizowac). Bez logowania zostaje sama nazwa z watchlisty, do publicznych list."""
+    cfg = load_config()
+    acc = cfg["postep"]
+    return acc.get("anilist_token", ""), (acc.get("anilist_nazwa") if acc.get("anilist_token") else "") or cfg["anime"].get("anilist", ""), bool(acc.get("mangi"))
+
+
+def manga_list():
+    names, (token, name, sync) = manga.lista(manga_dir()), manga_account()
+    if manga.brakuje([x["name"] for x in names]) and not manga.SZUKA["trwa"] and not manga.SZUKA["blad"]:
+        manga.RUCH.set()
+    return {"dir": manga_dir(), "items": names, "busy": manga.SZUKA["trwa"], "anilist": name, "login": bool(token), "sync": sync and bool(token)}
+
+
+def manga_lists(refresh):
+    """Listy mang z AniList, z zaznaczeniem tego, co jest na dysku."""
+    token, name, _ = manga_account()
+    have = manga.na_dysku()
+    return {"items": [{"id": nr, **x, "name": have.get(nr, {}).get("name", "")} for nr, x in manga.listy(token, name, refresh).items()], "anilist": name}
+
+
+def manga_action(body):
+    do, folder = body.get("do"), manga_dir()
+    files = [str(x) for x in body.get("files") or []]
+    if do == "progress":
+        manga.sciezka(folder, body.get("file"))
+        x = manga.zapisz_postep(str(body["file"]), int(body["page"]), float(body.get("frac") or 0), max(1, int(body["pages"])), bool(body.get("done")))
+        return {"at": x["at"]}
+    if do == "mark":
+        for f in files:
+            manga.sciezka(folder, f)
+        manga.oznacz(files, bool(body.get("done")))
+        return {}
+    if do == "bookmark":
+        manga.sciezka(folder, body.get("file"))
+        return {"marks": manga.zakladka(str(body["file"]), int(body["page"]))}
+    if do == "set":
+        return {"set": manga.ustaw(str(body["series"]), dict(body.get("set") or {}))}
+    if do == "anilist":
+        manga.powiaz(str(body["series"]), int(body.get("id") or 0))
+        return {}
+    if do == "sync":
+        if body.get("on") and not manga_account()[0]:
+            raise AppError("Najpierw połącz konto AniList w Ustawieniach, w „Obejrzane”.")
+        sync_account({"mangi": bool(body.get("on"))})
+        manga.RUCH.set()
+        return {}
+    if do == "delete":
+        return {"errors": manga.usun(folder, files)}
+    raise AppError("Nieznana operacja")
 
 
 def library_fix(body):
@@ -1457,13 +1571,83 @@ def match_titles(films=()):
                            {f["id"]: f["kind"] for f in films if not f["region"] and biblioteka.IMDB.fullmatch(f["id"])})
 
 
-SECTIONS = ("film", "serial", "anime")
+SECTIONS = ("film", "serial", "anime", "manga")
+
+
+# ---------- mangi w rekomendacjach: baza mangi_baza.py, serie z dysku i lista z AniList ----------
+MANGA_ABOUT = {}        # numer AniList -> opis
+
+
+def manga_pool(source):
+    """-> (tytuly do zaproponowania, wpisy z AniList, blad). Zaczete, przeczytane i porzucone odpadaja."""
+    token, name, _ = manga_account()
+    mine, disk, error = {}, manga.na_dysku(), ""
+    if name:
+        try:
+            mine = manga.listy(token, name)
+        except anime.BladAnime as e:
+            error = str(e)
+    out, base = [], kanon.BAZA["manga"]
+    extra = {f"anilist:{n}": {"name": m["title"], "poster": m["cover"], "chapters": m["chapters"] or 0} for n, m in mine.items()}
+    extra.update({f"anilist:{n}": {"name": d["name"]} for n, d in disk.items() if f"anilist:{n}" not in extra})
+    blank = {"kind": "manga", "year": "", "director": [], "genres": [], "rating": "", "region": "", "oneshot": False, "volumes": 0, "chapters": 0,
+             "status": "?", "tags": [], "poster": "", "lists": {}}
+    for vid, m in {**{k: {**blank, "id": k, **v} for k, v in extra.items()}, **base}.items():
+        entry, files = mine.get(int(vid[8:])), disk.get(int(vid[8:]))
+        if entry and entry["status"] != "PLANNING" or files and files["done"] >= files["count"]:
+            continue
+        local, wanted = bool(files), bool(entry)
+        if source == "wszystko" or (local if source == "biblioteka" else wanted and not local if source == "watchlista" else not local and vid in base):
+            out.append({**m, "key": vid, "local": local, "wanted": wanted, "folder": files["name"] if files else "", "by": "AniList"})
+    return out, mine, error
+
+
+def recommend_manga(source):
+    films, mine, error = manga_pool(source)
+    ranked = rekomendacje.ocen(films, [], premiery.profil("manga", []))
+    return {"items": [{k: v for k, v in f.items() if k not in ("director", "lists")} for f in ranked], "linked": bool(manga_account()[1]), "error": error, "watched": len(mine)}
+
+
+def persuade_manga(key):
+    films, mine, _ = manga_pool("wszystko")
+    m = next((f for f in films if f["key"] == key), None)
+    if not m:
+        raise AppError("Tego tytułu nie ma już na liście.")
+    nr = int(key[8:])
+    if nr not in MANGA_ABOUT:
+        try:
+            MANGA_ABOUT[nr] = anime.pytaj("query($n: Int) { Media(id: $n, type: MANGA) { description(asHtml: false) bannerImage coverImage { extraLarge } } }",
+                                          n=nr).get("Media") or {}
+        except anime.BladAnime:     # zostaje to, co jest w bazie
+            pass
+    more, known = MANGA_ABOUT.get(nr, {}), {}
+    for n, x in sorted(mine.items(), key=lambda x: x[1]["score"]):
+        if x["score"] >= 70:
+            for author in kanon.BAZA["manga"].get(f"anilist:{n}", {}).get("director", ()):
+                known[rekomendacje.osoba(author)] = (x["title"], x["score"] / 10)
+    return {**m, **rekomendacje.powody_mangi(m, premiery.profil("manga", []), known), "cast": [], "description": anime.czysty_opis(more),
+            "background": more.get("bannerImage") or "", "poster": (more.get("coverImage") or {}).get("extraLarge") or m["poster"],
+            "url": f"https://anilist.co/manga/{nr}", "can_plan": bool(manga_account()[0])}
+
+
+def plan_manga(key):
+    """Dopisuje do planowanych na AniList. Wpisu, ktory juz tam jest, nie zmienia."""
+    token, name, _ = manga_account()
+    if not token:
+        raise AppError("Zaloguj się do AniList w Ustawieniach, w „Obejrzane”.")
+    if key not in kanon.BAZA["manga"]:
+        raise AppError("Tego tytułu nie ma w bazie.")
+    if int(key[8:]) not in manga.listy(token, name):
+        manga.zapisz_wpis(token, int(key[8:]), status="PLANNING")
+    return {}
 
 
 def recommend(section, source, ids=()):
     """Lista od najlepszego. ids = o tych filmach dowiedz sie wiecej (wynik quizu), inaczej o pierwszych z listy."""
     if section not in SECTIONS:
         raise AppError("Nieznany dział rekomendacji.")
+    if section == "manga":
+        return recommend_manga(source)
     ask_letterboxd([])      # najpierw gust i dziennik, bo od nich zalezy, kto jest pierwszy
     films, watched = title_pool(section, source)
     match_titles(films)
@@ -1480,6 +1664,8 @@ def recommend(section, source, ids=()):
 
 
 def persuade(section, key):
+    if section == "manga":
+        return persuade_manga(key)
     films, watched = title_pool(section, "wszystko")
     film = next((f for f in films if key in (f["key"], f["id"])), None)
     if not film:
@@ -3596,10 +3782,10 @@ def pick_folder(initial):
 # ---------- HTTP ----------
 PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
            ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan"), ("GET", "/api/kontrola"), ("GET", "/api/kontrola/pliki"), ("GET", "/api/offline"),
-           ("GET", "/api/wydajnosc"), ("POST", "/api/wydajnosc/strona")}     # o to strona pyta sama
+           ("GET", "/api/manga"), ("GET", "/api/wydajnosc"), ("POST", "/api/wydajnosc/strona")}     # o to strona pyta sama
 
 # okna i programy otwieraja sie na komputerze z aplikacja, a wylaczenie z daleka odcieloby dostep
-ONLY_HERE = {"/api/open", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/zrzut/pokaz"}
+ONLY_HERE = {"/api/open", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/zrzut/pokaz", "/api/manga/pokaz"}
 
 # nie mierzymy samych pomiarow ani okna wyboru folderu, ktore czeka na czlowieka
 UNTIMED = {"/api/wydajnosc", "/api/wydajnosc/strona", "/api/wydajnosc/raport", "/api/folder", "/api/quit"}
@@ -3658,12 +3844,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, *shot_image(a))
                 failed = False
                 return
+            if self.command == "GET" and u.path == "/api/manga/strona":
+                self.send(200, *manga_page(a))
+                failed = False
+                return
+            if self.command == "POST" and u.path == "/api/manga/plik":
+                self.send(200, self.receive_manga(a))
+                return
             if u.path == "/api/wydajnosc/strona":
                 wydajnosc.strona(body, remote)
                 return self.send(200, {})
             self.send(200, self.route(self.command, u.path, a, body))
             failed = False
-        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, zrzuty.BladZrzutu, offline.BladOffline, notatki.Blad) as e:
+        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, zrzuty.BladZrzutu, offline.BladOffline, notatki.Blad, manga.BladMangi, anime.BladAnime) as e:
             self.send(400, {"error": str(e)})
         except (OSError, ValueError) as e:
             failed = True
@@ -3682,6 +3875,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
+
+    def receive_manga(self, a):
+        """Plik przychodzi jako sama tresc zadania i idzie od razu na dysk, bo tom potrafi miec kilkaset MB."""
+        size = int(self.headers.get("Content-Length") or 0)
+        left = [size]
+        self.connection.settimeout(120)
+
+        def read(n):
+            data = self.rfile.read(n)
+            left[0] -= len(data)
+            return data
+        try:
+            path, had = manga.przyjmij(manga.pozycja(manga_dir(), a, clean), read, size)
+        finally:        # bez odebrania reszty przegladarka zamiast komunikatu pokazalaby zerwane polaczenie
+            try:
+                while left[0] > 0 and read(min(1 << 20, left[0])):
+                    pass
+            except OSError:
+                pass
+        manga.RUCH.set()
+        rel = path.relative_to(manga_dir()).as_posix()
+        return {"file": rel, "series": rel.split("/")[0], "had": had}
 
     def send_film(self, a):
         """Strumien bez konca znanego z gory. Gdy strona przestaje czytac, ffmpeg czeka, a gdy sie rozlaczy, znika."""
@@ -3843,6 +4058,8 @@ class Handler(BaseHTTPRequestHandler):
             return title_lists()
         if key == ("POST", "/api/rekomendacje/listy"):
             return title_lists(body)
+        if key == ("POST", "/api/rekomendacje/planowane"):
+            return plan_manga(str(body.get("key") or ""))
         if key == ("POST", "/api/rekomendacje/pomin"):
             rekomendacje.pomin(str(body["key"]) if body.get("key") else None)
             return {}
@@ -3877,6 +4094,28 @@ class Handler(BaseHTTPRequestHandler):
             return library_delete(body)
         if key == ("POST", "/api/biblioteka/pokaz"):
             return show_file(body)
+        if key == ("GET", "/api/manga"):
+            return manga_list()
+        if key == ("GET", "/api/manga/seria"):
+            return manga.seria(manga_dir(), a.get("name"))
+        if key == ("GET", "/api/manga/tom"):
+            return manga.otwarty(manga_dir(), a.get("file"))
+        if key == ("GET", "/api/manga/postep"):
+            x = manga.DANE["postep"].get(a.get("file")) or {}
+            return {"page": x.get("p", 0), "frac": x.get("f", 0), "at": x.get("at", 0)}
+        if key == ("GET", "/api/manga/anilist"):
+            return manga_lists(a.get("refresh") == "1")
+        if key == ("GET", "/api/manga/szukaj"):
+            return {"items": [manga.skrot(m) for m in manga.szukaj(str(a.get("q") or ""))]}
+        if key == ("POST", "/api/manga/nazwy"):
+            return {"names": [manga.nazwa_serii(os.path.splitext(str(x))[0]) for x in body.get("names") or []]}
+        if key == ("POST", "/api/manga"):
+            return manga_action(body)
+        if key == ("POST", "/api/manga/folder"):
+            return manga_config(body)
+        if key == ("POST", "/api/manga/pokaz"):
+            biblioteka.odslon(str(manga.sciezka(manga_dir(), body.get("file"))), True)
+            return {}
         if key == ("POST", "/api/zrzut"):
             return shot_save(body)
         if key == ("GET", "/api/zrzuty"):
@@ -4014,6 +4253,8 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_req({})
 
     def do_POST(self):
+        if self.path.split("?")[0] == "/api/manga/plik":       # tresc czyta receive_manga, po sprawdzeniu dostepu
+            return self.handle_req({})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         except ValueError:
@@ -4095,6 +4336,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <button type="button" data-v="biblioteka"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3v14M7.5 3v14M12 3.5l4.5 13"/></svg>Biblioteka</button>
 <button type="button" data-v="seriale"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="6" width="15" height="11" rx="2"/><path d="M6.5 2.5L10 6l3.5-3.5"/></svg>Seriale<i id="on"></i></button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
+<!--MANGA_MENU-->
 <button class="grp" type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <!--REK_MENU-->
 <button class="grp" type="button" data-v="pobieranie"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2.5v10M5.5 8.5l4.5 4.5 4.5-4.5M3 17h14"/></svg>Pobieranie<i id="jn"></i></button>
@@ -4773,6 +5015,7 @@ async function libItem(key,sea){const[m,rec]=await Promise.all([api('biblioteka/
 //PODGLAD
 //PODSUMOWANIE
 //SAGI
+//MANGA
 $('fix').onclose=()=>document.body.append($('msg'));
 const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',zrzuty:'zrf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',wydajnosc:'wy',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
@@ -4783,12 +5026,12 @@ function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!
  else if(v==='seriale')oload(old).catch(ERR);
  else{histLoad(old).catch(v==='historia'?ERR:()=>{});if(old&&v==='biblioteka')api('biblioteka/odswiez',{}).then(libLoad).catch(ERR)}}
 document.addEventListener('visibilitychange',()=>{const[v,k]=location.hash.slice(1).split('/');if(!document.hidden)enter(v,k)});
-function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','kolekcje','historia','podsumowanie','zrzuty','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
- for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['sag',v==='kolekcje'],['zr',v==='zrzuty'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
- for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['kolekcje','obejrzane','napisy','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
+function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','watchlista','seriale','biblioteka','kolekcje','historia','podsumowanie','zrzuty','mangi','czytaj','rekomendacje','obejrzane','napisy','pobieranie','ustawienia','ogladaj','tv'].includes(v))v='';const key=v==='biblioteka'?libKey():'';POM.ekran(v==='przegladaj'||!v&&!serial?'szukaj':!v?'tytul':key?'pozycja':v);document.body.dataset.v=v==='przegladaj'?'':v;playerRoute(v==='ogladaj'?decodeURIComponent(location.hash.slice(9)):'');
+ for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['sag',v==='kolekcje'],['zr',v==='zrzuty'],['mg',v==='mangi'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
+ for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['kolekcje','obejrzane','napisy','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='czytaj'?'mangi':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else if(v==='kolekcje')$('sgh').insertBefore($('pf'),$('sgf'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale'||v==='kolekcje';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='kolekcje')SAG.enter();else SAG.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return KADR.clear();$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='kolekcje')SAG.enter();else SAG.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='mangi')MAN.enter();else MAN.leave();CZY.route(v==='czytaj');if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return KADR.clear();$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -4803,11 +5046,11 @@ setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()
 //TRYB_TV
 </script></body></html>"""
 for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
-                    ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//NOTATKI", notatki_strona.JS), ("//IKONY", ikony_strona.JS), ("/*IKONY*/", ikony_strona.CSS), ("<!--KADR-->", kadr_strona.HTML), ("/*KADR*/", kadr_strona.CSS), ("//KADR", kadr_strona.JS), ("//SERIAL", serial_strona.JS), ("/*SERIAL*/", serial_strona.CSS), ("/*NOTATKI*/", notatki_strona.CSS), ("//ODTWARZACZ", odtwarzacz_strona.JS),
+                    ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("//NOTATKI", notatki_strona.JS), ("//IKONY", ikony_strona.JS), ("/*IKONY*/", ikony_strona.CSS), ("<!--KADR-->", kadr_strona.HTML), ("/*KADR*/", kadr_strona.CSS), ("//KADR", kadr_strona.JS), ("//SERIAL", serial_strona.JS), ("/*SERIAL*/", serial_strona.CSS), ("/*NOTATKI*/", notatki_strona.CSS), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
-                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("//SAGI", sagi_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + sagi_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + sagi_strona.HTML + zrzuty_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("//SAGI", sagi_strona.JS), ("<!--MANGA_MENU-->", manga_strona.NAV), ("//MANGA", manga_strona.JS + manga_czytnik.JS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML + manga_czytnik.HTML), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + sagi_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS + manga_strona.CSS + manga_czytnik.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + sagi_strona.HTML + zrzuty_strona.HTML + manga_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 
@@ -4909,6 +5152,7 @@ def main():
     for work in () if okno.TEST else (watch_progress, watch_subs, watch_marks):     # zapisuja we wspolnych plikach i na kontach
         threading.Thread(target=work, daemon=True).start()
     threading.Thread(target=watch_premieres, daemon=True).start()
+    threading.Thread(target=manga.pilnuj, args=(lambda: UPDATE["restart"], manga_dir, manga_account), daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:

@@ -251,7 +251,7 @@ Lista pomija ulubione z Jellyfin, tytuły oglądane właśnie od nowa i pliki po
 
 ## Rekomendacje
 
-W „Rekomendacjach” są cztery zakładki. „Propozycja” i „Quiz” mają działy Filmy, Seriale i Anime.
+W „Rekomendacjach” są cztery zakładki. „Propozycja” i „Quiz” mają działy Filmy, Seriale, Anime i Mangi.
 
 - **Propozycja:** jeden tytuł z powodami, dla których warto go obejrzeć. „Zaproponuj coś innego” odkłada go na tydzień. Tytuły pochodzą z odkryć, z biblioteki, z watchlisty, z „Great Movies” Rogera Eberta albo z list z 4chana.
 - **Quiz:** prosty (4 pytania) albo rozbudowany (8-9 pytań). Przy odpowiedziach, które zawężają wybór, widać, ile tytułów zostanie.
@@ -268,7 +268,20 @@ Odkrycia to baza 1260 filmów (w tym 130 polskich), 412 seriali i 497 anime oraz
 
 „Z 4chana” to 187 filmów z list działu /tv/ i 234 anime z grafik polecających działu /a/. Przy tytule widać, z której listy pochodzi. Seriali z 4chana nie ma, ale taką listę możesz wkleić sam w „Listach”.
 
-Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co watchlista. Włącz w nim „Top 500”, „Popular” i swoje listy, a trafią do odkryć. Gdy dodatek nie poda oceny, widać ocenę z IMDb. Seriale mają oceny z IMDb, a anime z AniList.
+Dział „Mangi” to baza 1026 tytułów: mangi z Japonii, manhwy i webtoony z Korei oraz manhuy z Chin i Tajwanu. 273 z nich to laureaci nagród, między innymi Tezuki, Manga Taishō i Eisnera, a resztę wybrały oceny czytelników na AniList. Po połączeniu z AniList odpadają mangi zaczęte, przeczytane i porzucone, a „Dodaj do planowanych” dopisuje tytuł do Twojej listy. „Czytaj” pojawia się, gdy masz serię w zakładce „Mangi”.
+
+Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co watchlista. Włącz w nim „Top 500”, „Popular” i swoje listy, a trafią do odkryć. Gdy dodatek nie poda oceny, widać ocenę z IMDb. Seriale mają oceny z IMDb, a anime i mangi z AniList.
+
+## Mangi i webtoony
+
+W „Mangach” czytasz własne pliki: CBZ, CBR, ZIP, EPUB, PDF i foldery z obrazkami. Kinomat sam niczego tu nie pobiera.
+
+- **Dodawanie:** kliknij „Dodaj plik” albo przeciągnij pliki lub cały folder na stronę. Działa to też na iPadzie i MacBooku przez [dostęp zdalny](#dostęp-zdalny-z-laptopa). Aplikacja rozpoznaje serię, tom i rozdział z nazwy. Pliki leżą w folderze „Mangi” obok folderów z filmami, każda seria w swoim podfolderze, więc możesz je tam też wrzucać ręcznie. Inny folder wybierzesz w menu „⋯”, w „Gdzie leżą mangi”.
+- **Układ:** webtoony (wysokie paski) otwierają się jako ciągłe przewijanie, a mangi stronami od prawej do lewej. Na szerokim ekranie widać dwie strony obok siebie, a rozkładówki w całości. Układ, kierunek, dopasowanie i przycinanie marginesów zmienisz ikoną suwaków i aplikacja pamięta je osobno dla serii.
+- **Sterowanie:** boki ekranu i przesunięcie palcem zmieniają stronę, środek pokazuje paski, a dwa palce powiększają. Na klawiaturze działają strzałki i spacja, N i P (rozdziały), B (zakładka), M (miniatury), F (pełny ekran). Pełna lista jest w ustawieniach czytnika, w „Sterowanie”. Działa też pad.
+- **Postęp** zapisuje się na komputerze z aplikacją, więc na każdym urządzeniu czytasz od tego samego miejsca. Po ostatniej stronie otwiera się następny rozdział.
+- **AniList:** okładki i opisy pojawiają się same, a złe dopasowanie poprawisz w menu „⋯” serii. „Synchronizuj z AniList” w menu „⋯” zapisuje przeczytane rozdziały na Twoim koncie i oznacza tutaj te przeczytane tam. Postęp na AniList nigdy się nie cofa. W zakładce „AniList” widać Twoje listy mang.
+- **PDF:** przy pierwszym pliku PDF aplikacja pobiera mały dodatek (ok. 4 MB) z pypi.org. Pliki CBR i CB7 rozpakowuje program „tar” wbudowany w Windows i macOS. Książek z samym tekstem i plików z zabezpieczeniem sklepu (DRM) czytnik nie otwiera.
 
 ## Na iPada i Maca, bez internetu
 

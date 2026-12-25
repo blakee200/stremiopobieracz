@@ -146,6 +146,7 @@ function tick(t){const{s,d,sy,id,n}=read();if(!n){loop=0;return}loop=requestAnim
  // gdy okno jest w tle, pad steruje gra, a nie aplikacja; po powrocie najpierw trzeba puscic przyciski
  if(!document.hasFocus()){mute=true;return}if(mute){if(d||MAP.some(k=>s[k]))return;mute=false;was={};held=null}
  const hit=MAP.filter(k=>s[k]&&!was[k]),first=d&&d!==held;was=s;if(d!==held){held=d;run=0;nextT=t+(d?380:0)}
+ if(B.dataset.v==='czytaj'){CZY.pad(hit,first?d:null,d);return}
  try{if(hit.length||first){names(id);drift=0;
    if(!TV()){if(!hit.length)return;B.classList.add('pad');if(PL())set(true);else{location.hash='#tv';wide();return}}B.classList.add('pad')}
   if(!TV())return;for(const k of hit)act(k);if(first)dir(d);else if(d&&t>=nextT){run++;nextT=t+(run>6?80:120);dir(d)}

@@ -335,6 +335,9 @@ def uzupelnij(f):
 
 
 # ---------- dobór ----------
+CENIONE = {"palma", "lew", "ebert", "tezuka", "taisho", "eisner", "harvey"}
+
+
 def lubi(f):
     return f["moja"] >= 4 or f["serce"] and not f["moja"]
 
@@ -390,6 +393,8 @@ def przeplec(filmy, ile=60):
     def kara(f):
         k = 3 * (f["show"] and any(x["show"] for x in wynik[-2:])) + 1.5 * any(tworcy[id(f)] & tworcy[id(x)] for x in wynik[-5:])
         if wynik:
+            # nagrody dostają głównie mangi z Japonii, więc bez tego webtoony byłyby daleko w kolejce
+            k += 2.5 * (f["kind"] == "manga" and len(wynik) > 1 and all(x["region"] == f["region"] for x in wynik[-2:]))
             k += 0.8 * (f["year"][:3] == wynik[-1]["year"][:3]) + 0.6 * bool(f["region"] and f["region"] == wynik[-1]["region"])
         return k
     while reszta and len(wynik) < ile:
@@ -399,10 +404,10 @@ def przeplec(filmy, ile=60):
     return wynik + reszta
 
 
-def ocen(filmy, obejrzane):
-    """Tytuły z oceną dopasowania, od najlepszego. Podstawą jest ocena widzów, a krytycy, listy i gust ją przesuwają."""
+def ocen(filmy, obejrzane, smak=None):
+    """Tytuły z oceną dopasowania, od najlepszego. Podstawą jest ocena widzów, a krytycy, listy i gust ją przesuwają. smak: gatunek -> 0-1"""
     with LOCK:
-        smak, znani, teraz, wynik = profil(obejrzane), rezyserzy(), time.time(), []
+        smak, znani, teraz, wynik = profil(obejrzane) if smak is None else smak, rezyserzy(), time.time(), []
         moje = {f["id"] for x in DANE["listy"].values() for f in x["films"]} | {
             k for n, z in DANE["gust"]["listy"].items() if n not in (TOP, POPULARNE) for k in z}
         for f in filmy:
@@ -411,7 +416,7 @@ def ocen(filmy, obejrzane):
             gust = sum(g) / len(g) if g else 0
             czan, uznanie = z_4chana(f["id"]), set((z_bazy(f["id"]) or {"lists": {}})["lists"]) - kanon.CZAN
             klasyka = "Klasyka" in f["tags"]
-            krytycy = 1 if "ss" in uznanie else 0.6 if {"palma", "lew", "ebert"} & uznanie else 0.3 if uznanie else 0
+            krytycy = 1 if "ss" in uznanie else 0.6 if CENIONE & uznanie else 0.3 if uznanie else 0
             punkty = lb * 2 if lb else liczba(f["rating"]) - 0.4 if f["rating"] else 6.5
             punkty += krytycy + 0.3 * czan + 0.7 * klasyka + 0.9 * (f["id"] in moje) + 1.2 * gust + 0.8 * bool(f.get("wanted"))
             punkty += any(x["id"] != f["id"] for r in f["director"] for x in znani.get(osoba(r), ()))
@@ -449,6 +454,23 @@ def powody(film, obejrzane):
         return {"lb": lb, "reasons": wynik, "likes": ulubione, "lists": skad(film["id"]),
                 "essay": ebert.ADRES + ebert.RECENZJE[film["id"]] if z_eberta(film["id"]) else "", "warning": ebert.UWAGI.get(film["id"], ""),
                 "reviews": (f.get("opinie") or []) if film["kind"] == "movie" else []}
+
+
+
+def powody_mangi(m, smak, znane):
+    """Jak powody(), ale o komiksie. znane: autor -> (tytuł, ocena 0-10) z przeczytanych na AniList"""
+    wynik = [f"Ocena na AniList: {m['rating'].replace('.', ',')} na 10."] if m["rating"] else []
+    for r in m["director"]:
+        if osoba(r) in znane:
+            tytul, ocena = znane[osoba(r)]
+            wynik.append(f"{r}: „{tytul}” tego samego autorstwa ma u Ciebie ocenę {ocena:g} na 10.")
+            break
+    if m["wanted"]:
+        wynik.append("Jest na Twojej liście planowanych" + (", a masz ją już na dysku." if m["local"] else "."))
+    if m["status"] == "F":
+        wynik.append("Historia jest skończona, więc nie trzeba czekać na dalszy ciąg.")
+    return {"lb": 0, "reasons": wynik, "likes": [g for g in m["genres"] if smak.get(g, 0) >= 0.5], "lists": skad(m["id"]), "essay": "", "reviews": [],
+            "warning": "Są tu sceny przemocy seksualnej." if "Sexual Violence" in m["tags"] else ""}
 
 
 def pomin(klucz):

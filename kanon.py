@@ -13,6 +13,7 @@ Filmy z „Great Movies” Rogera Eberta są w ebert.py.
 """
 
 import ebert
+import mangi_baza
 
 LISTY = {
     "ss": ("Ankieta krytyków Sight and Sound 2022", "https://www.bfi.org.uk/news/revealed-results-2022-sight-sound-greatest-films-all-time-poll"),
@@ -2061,6 +2062,9 @@ for _dzial, _wiersze in (("film", _4CHAN_FILMY), ("anime", _4CHAN_ANIME), ("film
 for _skrot, _numery in {**_4CHAN, "ebert": " ".join(ebert.RECENZJE)}.items():
     for _vid in _numery.split():
         next(d[_vid] for d in BAZA.values() if _vid in d)["lists"][_skrot] = 0
+
+BAZA["manga"] = mangi_baza.BAZA
+LISTY.update(mangi_baza.NAGRODY)
 
 
 def opis(skrot, liczba):

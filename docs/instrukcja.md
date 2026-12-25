@@ -14,6 +14,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Szukaj, Watchlista, Seriale, B
 - [Obserwowane seriale](#obserwowane-seriale)
 - [Jellyfin](#jellyfin)
 - [Biblioteka](#biblioteka)
+- [Na iPada i Maca, bez internetu](#na-ipada-i-maca-bez-internetu)
 - [Dostęp zdalny z laptopa](#dostęp-zdalny-z-laptopa)
 - [Miejsce na dysku](#miejsce-na-dysku)
 - [Przerwane pobieranie i niedziałające źródła](#przerwane-pobieranie-i-niedziałające-źródła)
@@ -177,7 +178,7 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 - **Galeria zrzutów** jest w Bibliotece, w zakładce „Zrzuty”. Z każdego urządzenia możesz je tam obejrzeć, pobrać, skopiować albo usunąć. Gdy Jellyfin jest podłączony i działa na tym samym komputerze, przy pierwszym zrzucie powstaje w nim biblioteka zdjęć „Zrzuty ekranu”.
 - **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
 - **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
-- **Co było ostatnio?** Krótka notatka o poprzednim odcinku albo o całym sezonie do tego miejsca. Gdy wracasz do serialu po co najmniej 3 dniach, odtwarzacz sam ją zaproponuje (wyłączysz to w ustawieniach odtwarzacza). W każdej chwili otworzysz ją też przyciskiem w spisie odcinków, na stronie serialu w Bibliotece i w trybie telewizorowym. Pisze ją Gemini z napisów, na tym samym kluczu co [tłumaczenie anime](#tłumaczenie-anime-z-angielskiego), ale na osobnym limicie. Dostaje tylko wcześniejsze odcinki, a gdy któryś nie jest oznaczony jako obejrzany, aplikacja najpierw zapyta. Tekst napisów obejrzanych odcinków zostaje na komputerze, więc notatka powstanie też po skasowaniu pliku. Gdy napisów nie ma, zostaje opis z katalogu. Gotowe notatki są zapamiętywane. Do Google trafia tytuł, opis i tekst napisów tych odcinków.
+- **Streść poprzednio:** przycisk przy każdym odcinku, w Bibliotece i w spisie odcinków w odtwarzaczu (w trybie telewizorowym jeden, dla wybranego odcinka). Dopiero po kliknięciu powstaje kilka zdań o poprzednim odcinku albo o całym sezonie do tego miejsca. Pisze je Gemini z napisów, na tym samym kluczu co [tłumaczenie anime](#tłumaczenie-anime-z-angielskiego), ale na osobnym limicie. Dostaje tylko wcześniejsze odcinki, a gdy któryś nie jest oznaczony jako obejrzany, aplikacja najpierw zapyta. Tekst napisów obejrzanych odcinków zostaje na komputerze, więc streszczenie powstanie też po skasowaniu pliku. Gdy napisów nie ma, zostaje opis z katalogu. Gotowe streszczenia są zapamiętywane. Do Google trafia tytuł, opis i tekst napisów tych odcinków.
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Z robi zrzut ekranu, G i H przesuwają napisy, Esc wraca.
 - **Ustawienia** w odtwarzaczu (koło zębate): ścieżka dźwiękowa, o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka i wysokość napisów, prędkość oraz wyłączniki trzech automatów powyżej.
 
@@ -250,6 +251,20 @@ Odkrycia to baza 1260 filmów (w tym 130 polskich), 412 seriali i 497 anime oraz
 „Z 4chana” to 187 filmów z list działu /tv/ i 234 anime z grafik polecających działu /a/. Przy tytule widać, z której listy pochodzi. Seriali z 4chana nie ma, ale taką listę możesz wkleić sam w „Listach”.
 
 Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co watchlista. Włącz w nim „Top 500”, „Popular” i swoje listy, a trafią do odkryć. Gdy dodatek nie poda oceny, widać ocenę z IMDb. Seriale mają oceny z IMDb, a anime z AniList.
+
+## Na iPada i Maca, bez internetu
+
+Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internetu. Kinomat robi z niego osobny plik MP4 z polskimi napisami, a oryginał zostaje bez zmian.
+
+1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo odcinku. „Sezon na iPada lub Maca” przygotuje wszystkie odcinki sezonu.
+2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Postęp widać na ekranie „Pobieranie”.
+3. Na iPadzie albo Macu otwórz Kinomat przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane.
+
+- **Napisy na stałe w obrazie** (domyślnie) widać w każdym odtwarzaczu, a w anime zostają ozdobne style. Obraz jest wtedy przeliczany do H.264, najwyżej 1080p, więc trwa to dłużej.
+- **Napisy do włączenia w odtwarzaczu** nie zmieniają obrazu i są gotowe szybciej, ale to odtwarzacz decyduje, czy je pokaże. Napisy zapisane jako obrazki (PGS, VobSub) da się dodać tylko na stałe.
+- Ręczne przesunięcie napisów z odtwarzacza obowiązuje też tutaj.
+- Gotowe pliki leżą w ukrytym folderze `.kinomat-offline` obok folderu z serialami i znikają same: dobę po pobraniu, a niepobrane po tygodniu. Plik na iPadzie albo Macu zostaje, dopóki go nie usuniesz.
+- Obejrzenie pobranego pliku nie zapisuje się w historii Kinomatu.
 
 ## Dostęp zdalny z laptopa
 

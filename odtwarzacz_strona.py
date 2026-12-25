@@ -48,6 +48,7 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><div class="o
 <div id="odtv" role="dialog" aria-label="Prześlij na telewizor" hidden><h2>Prześlij na telewizor</h2><p class="dim s" id="odts" role="status"></p><div id="odtl"></div><button type="button" id="odtr">Szukaj ponownie</button>
 <details><summary class="s">Nie widać telewizora?</summary><form id="odtf" class="stack" style="padding-top:12px"><p class="dim s">Telewizor musi być włączony i w tej samej sieci domowej co ten komputer. Możesz też wpisać jego adres IP z ustawień sieci w telewizorze.</p><div class="row"><input class="grow" id="odta" aria-label="Adres IP telewizora" placeholder="192.168.1.20" required><button class="main">Dodaj</button></div></form></details></div>
 <div id="odi" role="dialog" aria-label="Odcinki" hidden><div class="row"><h2 class="gap" id="odin"></h2><select id="odis" aria-label="Sezon"></select><button type="button" id="odix">Zamknij</button></div><div class="l" id="odil"></div></div>
+<div id="odre" role="dialog" aria-label="Streszczenie" hidden></div>
 <div id="odp" hidden><h2>Dźwięk</h2>
 <label class="fld">Ścieżka <select id="oda"></select></label>
 <h2>Wygląd napisów</h2>
@@ -155,6 +156,9 @@ function look(){for(const i of['ods1','ods2']){const d=$(i).style;d.fontSize=5*S
 async function findSegs(p){while(cur===p){try{const r=await api('odtwarzacz/segmenty?path='+encodeURIComponent(p));if(cur!==p)return;segs={op:r.op,ed:r.ed};marks();clock();if(!r.busy)return}catch{return}await sleep(3000)}}
 const marks=()=>$('odg').replaceChildren(...['op','ed'].filter(k=>segs[k]).map(k=>{const[a,b]=segs[k],i=el('i',{className:'seg',title:k==='op'?'Opening':'Ending'});i.style.left=a/F.dur*100+'%';i.style.width=(b-a)/F.dur*100+'%';return i}));
 function card(k='',...c){if(k===cardK)return;cardK=k;clearInterval(cardT);$('odc').hidden=!k;$('odc').replaceChildren(...c)}
+let recapPlay=false;
+function recap(path){const b=$('odre');if(!path){if(b.hidden)return;b.hidden=true;b.replaceChildren();if(recapPlay&&cur&&!tv)play();recapPlay=false;return wake()}
+ menu();openList(false);panel(false);tvPanel(false);if(!tv&&want){recapPlay=true;want=false;v.pause();ui()}b.hidden=false;NOTKA.fill(b,path,btn('Oglądaj dalej',()=>recap(),'main'));wake()}
 const btn=(t,f,c='')=>el('button',{type:'button',className:c,textContent:t,onclick:f});
 const past=k=>{const t=segs[k][1]-(k==='op'?.5:0);free[k]=true;seek(t,true)},tail=()=>F.dur-segs.ed[1]>8;
 function step(t){if(!F||target!==null)return;
@@ -174,7 +178,7 @@ async function save(leave){if(!F||!moved||tv)return;saved=Date.now();const t=now
  try{await fetch('/api/odtwarzacz/pozycja',{method:'POST',headers:{'X-Picker':'1'},body:JSON.stringify(b),keepalive:!!leave})}catch{}}
 addEventListener('pagehide',()=>{if(cur)save(true)});
 // ---- otwieranie i zamykanie ----
-function stop(){const s=save(true);shotCard();tvOff();gen++;ctrl?.abort();subC?.abort();clearTimeout(seekT);card();cur='';F=null;ms=sb=null;v.pause();v.removeAttribute('src');v.load();return s}
+function stop(){const s=save(true);shotCard();tvOff();gen++;ctrl?.abort();subC?.abort();clearTimeout(seekT);card();recapPlay=false;recap();cur='';F=null;ms=sb=null;v.pause();v.removeAttribute('src');v.load();return s}
 async function open_(p,at){cur=p;F=null;segs={};free={};stay=false;moved=false;want=true;tries=0;delay=0;target=null;subI='';cues=[];shown='';$('odp').hidden=$('odtv').hidden=true;menu();$('ode').setAttribute('aria-expanded',false);box.hidden=false;card();marks();$('odn').textContent='';$('odo').hidden=$('odj').hidden=true;$('oda').replaceChildren();$('odqs').replaceChildren();$('odi').hidden=true;$('odj').setAttribute('aria-expanded',false);have=[];showList.k='';ui();wake();note(true);
  try{let r,again=at!==undefined;for(;;){r=await api('odtwarzacz/otworz',{path:p,again});if(cur!==p)return;if(!r.prepare)break;again=false;note('Przygotowuję odtwarzacz. To jednorazowa instalacja i potrwa kilka minut…');await sleep(2500);if(cur!==p)return}
   F=r;$('odn').textContent=label(F);$('odo').hidden=!F.next;$('odj').hidden=F.kind!=='series';
@@ -197,10 +201,10 @@ async function polishList(l){if(!st.tmdb||!F.id||l.some(e=>e.pl))return;l.forEac
 function showList(){if($('odi').hidden||!F)return;const cat=CAT[F.id]||[],file=e=>have.find(h=>h.season===e.season&&h.episode===e.episode),all=[...cat,...have.filter(h=>!cat.some(e=>e.season===h.season&&e.episode===h.episode)).map(h=>({season:h.season,episode:h.episode,name:'Odcinek '+h.episode}))];
  const S_=[...new Set(all.map(e=>e.season))].sort((a,b)=>(a===0)-(b===0)||a-b),l=all.filter(e=>e.season===iSea).sort((a,b)=>a.episode-b.episode),today=new Date().toISOString().slice(0,10),hs=seen(F);
  $('odin').textContent=F.name;$('odis').hidden=S_.length<2;$('odis').replaceChildren(...S_.map(s=>el('option',{value:s,textContent:s?'Sezon '+s:'Specjalne',selected:s===iSea})));
- $('odil').replaceChildren(...l.map(e=>{const h=file(e),me=h?.path===cur,th=el('div',{className:'th',textContent:e.episode});if(/^https?:/.test(e.thumb)){const i=el('img',{src:e.thumb,alt:'',loading:'lazy'});i.onerror=()=>i.remove();th.append(i)}
+ $('odil').replaceChildren(...l.flatMap(e=>{const h=file(e),me=h?.path===cur,th=el('div',{className:'th',textContent:e.episode});if(/^https?:/.test(e.thumb)){const i=el('img',{src:e.thumb,alt:'',loading:'lazy'});i.onerror=()=>i.remove();th.append(i)}
   if(h?.pos>5&&h.dur)th.append(el('progress',{max:h.dur,value:h.pos}));const done=h?.done||epSeen(hs,e.season,e.episode),b=el('button',{type:'button',className:'oi',disabled:!h,onclick:()=>{if(me)openList(false);else location.replace('#ogladaj/'+encodeURIComponent(h.path))}},th,
   el('div',{className:'tx'},el('b',{textContent:e.episode+'. '+e.name}),el('span',{className:'dim s',textContent:[me&&'teraz oglądasz',e.runtime&&e.runtime+' min',!h&&(e.released>today||cat.length&&!e.released?'jeszcze nie wyszedł':'niepobrany')].filter(Boolean).join(', ')}),...(done?[el('span',{className:'own',textContent:'✓ obejrzany'})]:[]),...(e.overview?[el('span',{className:'ds',title:e.overview,textContent:e.overview})]:[])));
-  if(me)b.setAttribute('aria-current','true');return b}));
+  if(me)b.setAttribute('aria-current','true');return h&&NOTKA.has(e)?[b,el('button',{type:'button',className:'sm odsp',textContent:'Streść poprzednio',ariaLabel:'Streść, co było przed odcinkiem '+e.episode,onclick:()=>recap(h.path)})]:[b]}));
  const k=F.path+iSea+all.length;if(k!==showList.k){showList.k=k;const c=$('odil').querySelector('[aria-current]');$('odil').scrollTop=c?c.offsetTop-$('odil').offsetTop-90:0}polishList(cat.filter(e=>e.season===iSea))}
 $('odj').onclick=()=>openList($('odi').hidden);$('odix').onclick=()=>openList(false);$('odis').onchange=e=>{iSea=+e.target.value;e.target.blur();showList()};
 const quit=()=>{const k=F?.key,h=ODT.home?.();if(h){inside=false;location.hash=h}else if(inside){inside=false;history.back()}else location.hash='#biblioteka'+(k?'/'+encodeURIComponent(k):'')};
@@ -215,7 +219,7 @@ const icon=(id,h)=>{const b=$(id);if(b.ico!==h){b.ico=h;b.innerHTML=h}};
 function ui(){clock();const on=tv?tv.state!=='pauza':want&&!v.ended;const t=F?now():0,d=F?.dur||0,p=d?t/d*100:0,s=F&&!tv&&span(t);icon('ody',on?PAUSE:PLAY);$('ody').setAttribute('aria-label',on?'Pauza (spacja)':'Odtwarzaj (spacja)');$('odd').textContent=d?hms(t)+' / '+hms(d):'';const L=$('odpas');L.querySelector('.pos').style.width=p+'%';L.querySelector('.dot').style.left=p+'%';
  const b=L.querySelector('.buf');b.style.left=p+'%';b.style.width=s?(s[1]-t)/d*100+'%':0;L.setAttribute('aria-valuemax',Math.round(d));L.setAttribute('aria-valuenow',Math.round(t));L.setAttribute('aria-valuetext',hms(t));
  v.volume=S.vol;v.muted=S.mute;const l=tv?(tv.vol??0)/100:S.mute?0:S.vol;icon('odu',l>.5?VOL:l?LOW:MUTE);$('odu').setAttribute('aria-label',l?'Wycisz (M)':'Włącz dźwięk (M)');if(document.activeElement!==$('odv2'))$('odv2').value=l;$('odu').disabled=$('odv2').disabled=!!tv&&tv.vol==null}
-const open1=()=>['odi','odtv','odp','odmn'].map($).find(e=>!e.hidden),PAD=()=>document.body.classList.contains('pad');
+const open1=()=>['odre','odi','odtv','odp','odmn'].map($).find(e=>!e.hidden),PAD=()=>document.body.classList.contains('pad');
 let touch=false,hid=false;
 function wake(){box.classList.remove('idle');look();clearTimeout(idleT);idleT=setTimeout(()=>{if(want&&!v.paused&&!open1()&&(PAD()||!box.querySelector('select:focus,button:focus-visible'))){if(PAD()&&box.contains(document.activeElement))document.activeElement.blur();box.classList.add('idle');look()}},touch?4500:2800)}
 const toggle=()=>{if(!F)return;if(tv){if(!['gra','pauza'].includes(tv.state))return;const go=tv.state==='pauza';tv.pos=now();tvAt=Date.now();tv.state=go?'gra':'pauza';tvDo(go?'play':'pause');return tvUi()}if(v.ended){seek(0);play()}else if(want){want=false;v.pause();save()}else play();ui();wake()};
@@ -227,7 +231,7 @@ v.ontimeupdate=()=>{if(!F)return;ui();step(v.currentTime);if(Date.now()-saved>50
 v.onplaying=()=>{moved=true;note();ui();wake()};v.onwaiting=()=>{if(cur)note(true)};v.onseeked=()=>{if(target===null&&v.readyState>2)note();draw()};v.oncanplay=()=>{if(target===null)note()};
 v.onplay=()=>{want=true;ui()};v.onpause=()=>{const g=gen;setTimeout(()=>{if(g===gen&&cur&&v.paused&&!v.ended&&target===null){want=false;ui();wake()}},50)};
 v.onended=()=>{save();ui();wake();cardK==='next'||end(5)};
-v.onclick=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else if(touch&&want&&!v.paused){clearTimeout(idleT);box.classList.add('idle');look()}else toggle()};v.ondblclick=()=>{if(!touch)full()};$('ody').onclick=toggle;$('odo').onclick=go;$('odu').onclick=mute;$('odw').onclick=full;$('odq').onclick=quit;
+v.onclick=()=>{if(!$('odre').hidden)recap();else if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else if(touch&&want&&!v.paused){clearTimeout(idleT);box.classList.add('idle');look()}else toggle()};v.ondblclick=()=>{if(!touch)full()};$('ody').onclick=toggle;$('odo').onclick=go;$('odu').onclick=mute;$('odw').onclick=full;$('odq').onclick=quit;
 for(const n of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(n,()=>{const f=!!fsEl();$('odw').innerHTML=f?SMALL:FULL;$('odw').setAttribute('aria-label',(f?'Zamknij pełny ekran':'Pełny ekran')+' (F)')});$('odw').innerHTML=FULL;box.onpointermove=wake;
 // dotyk: pierwsze dotkniecie tylko pokazuje schowane przyciski, a kolejne w obraz je chowa. Mysz dziala jak dotad
 box.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';hid=touch&&box.classList.contains('idle')&&!!e.target.closest('#odv,#odb,#odt');if(hid)e.stopPropagation();wake()},true);
@@ -293,10 +297,10 @@ let pillT=0;async function pill(){clearTimeout(pillT);let r=null;try{r=await api
  pillT=setTimeout(pill,on?3000:20000)}
 pill();addEventListener('hashchange',()=>setTimeout(pill,300));
 $('ode').onclick=()=>{menu();tvPanel(false);openList(false);panel($('odp').hidden)};$('odr').onclick=()=>{Object.assign(S,LOOK);keep();panel();shown='';draw()};
-const esc=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else quit()},list_=()=>{if(F?.kind==='series')openList($('odi').hidden)},skip=()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)};
+const esc=()=>{if(!$('odre').hidden)recap();else if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else quit()},list_=()=>{if(F?.kind==='series')openList($('odi').hidden)},skip=()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)};
 document.addEventListener('keydown',e=>{if(!cur||$('pk').open||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key,t=e.target;
  if(k==='Escape'){e.preventDefault();if(!fsEl()||open1())esc();return}
- if(t.closest?.('#odp,#odtv,#odmn')||t.tagName==='SELECT'||(k===' '||k==='Enter')&&t.tagName==='BUTTON'&&t.matches(':focus-visible'))return;
+ if(t.closest?.('#odp,#odtv,#odmn,#odre')||t.tagName==='SELECT'||(k===' '||k==='Enter')&&t.tagName==='BUTTON'&&t.matches(':focus-visible'))return;
  const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:list_,s:skip,z:shot,g:()=>shift(e.shiftKey?-1:-.1),h:()=>shift(e.shiftKey?1:.1)}[k];
  if(!f)return;e.preventDefault();if(e.repeat&&!k.startsWith('Arrow')&&k!=='g'&&k!=='h')return;f();wake()},true);
 // ---- ostatnio ogladane ----

@@ -24,6 +24,7 @@ import urllib.request
 import uuid
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -40,6 +41,8 @@ import kontrola
 import kontrola_strona
 import kanon
 import napisy
+import notatki
+import notatki_strona
 import obejrzane
 import kalendarz
 import kalendarz_strona
@@ -440,6 +443,42 @@ def player_open(body):
     after = odtwarzacz.nastepny(path)
     return {**odtwarzacz.nazwa(path), **odtwarzacz.opis(odtwarzacz.sonda(path), path), "watch": odtwarzacz.pozycja(path), "delays": odtwarzacz.przesuniecia(path),
             "next": odtwarzacz.nazwa(after) if after else None, "sub_lang": load_config()["sub_lang"]}
+
+
+# ---------- notatki o poprzednich odcinkach (notatki.py) ----------
+notatki.otworz(CONFIG.with_name("notatki"))
+notatki.klucz = lambda: load_config()["napisy"].get("gemini", "")
+odtwarzacz.PO_OBEJRZENIU.append(lambda name, dur: notatki.RUCH.set())
+
+
+def recap_overviews(sid, season):
+    """Opisy odcinkow sezonu: numer -> tekst, po polsku, gdy TMDB ma ten sam odcinek."""
+    out, dates = {}, {}
+    for e in episodes(sid):
+        if e["season"] == season:
+            out[e["episode"]], dates[e["episode"]] = e["overview"], e["released"]
+    for n, day, text in polish_overviews(sid, season):
+        try:
+            if abs((date.fromisoformat(dates[n]) - date.fromisoformat(day)).days) <= 2:
+                out[n] = text
+        except (KeyError, ValueError):
+            pass
+    return out
+
+
+notatki.opisy = recap_overviews
+
+
+def watch_recaps():
+    """Teksty obejrzanych odcinkow zapisujemy, zanim ktos skasuje pliki."""
+    while not UPDATE["restart"]:
+        if notatki.RUCH.wait(300):
+            notatki.RUCH.clear()
+            time.sleep(20)      # nastepny odcinek ma pierwszenstwo do dysku
+        try:
+            notatki.zachowaj_obejrzane()
+        except Exception as e:
+            print("Notatki:", explain(e))
 
 
 # ---------- na iPada i Maca (offline.py) ----------
@@ -3505,7 +3544,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {})
             self.send(200, self.route(self.command, u.path, a, body))
             failed = False
-        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, zrzuty.BladZrzutu, offline.BladOffline) as e:
+        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, zrzuty.BladZrzutu, offline.BladOffline, notatki.Blad) as e:
             self.send(400, {"error": str(e)})
         except (OSError, ValueError) as e:
             failed = True
@@ -3732,6 +3771,10 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         if key == ("GET", "/api/odtwarzacz/odcinki"):       # tylko pobrane; tytuly i zdjecia strona bierze z /api/episodes
             return [{"season": s, "episode": e, "path": f, **odtwarzacz.pozycja(f)} for s, e, f in odtwarzacz.odcinki(player_file(a.get("path")))]
+        if key == ("GET", "/api/notatka"):
+            return notatki.info(player_file(a.get("path"))) or {}
+        if key == ("POST", "/api/notatka"):
+            return notatki.notatka(player_file(body.get("path")), str(body.get("co")), bool(body.get("ok")))
         if key == ("GET", "/api/odtwarzacz/segmenty"):
             return odtwarzacz.segmenty(player_file(a.get("path")))
         if key == ("POST", "/api/odtwarzacz/pozycja"):
@@ -3917,7 +3960,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
-/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KALENDARZ*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*PODSUMOWANIE*//*TRYB_TV*/</style></head><body>
+/*PRZEGLADANIE*//*ODTWARZACZ*//*NOTATKI*//*REKOMENDACJE*//*KALENDARZ*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*PODSUMOWANIE*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
@@ -3978,7 +4021,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
 <form class="stack" id="nf"><div class="row"><h2 class="grow">Napisy</h2><label class="ln">Język <input id="nl" size="4" maxlength="5" aria-label="Kod języka"></label><button class="main">Zapisz</button></div><p class="dim s">Zaznaczone źródła są sprawdzane po kolei, aż napisy będą pasować do dźwięku. Pełne napisy, które są już w pliku, mają zawsze pierwszeństwo.</p>
-<div id="srcs"></div><div id="tlum"></div><div id="tproba" hidden><button type="button" id="tpb">Wypróbuj na przykładowym dialogu</button><div id="tpw" class="s"></div></div><p class="dim s">Tłumaczy Gemini od Google: wiernie, bez zmieniania imion, „-san” i żartów na polskie. Klucz jest darmowy, z dziennym limitem. Gdy polskie napisy są, ale pod inną wersję odcinka, bierze ich tekst i ustawia go według angielskich. Do Google trafia tytuł i tekst napisów, a w darmowej wersji Google może ich używać do ulepszania swoich usług.</p><p class="dim s">Klucze i hasła są zapisywane w postaci zaszyfrowanej. Puste pole oznacza „bez zmian”. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></form>
+<div id="srcs"></div><div id="tlum"></div><div id="tproba" hidden><button type="button" id="tpb">Wypróbuj na przykładowym dialogu</button><div id="tpw" class="s"></div></div><p class="dim s">Tłumaczy Gemini od Google: wiernie, bez zmieniania imion, „-san” i żartów na polskie. Klucz jest darmowy, z dziennym limitem. Gdy polskie napisy są, ale pod inną wersję odcinka, bierze ich tekst i ustawia go według angielskich. Ten sam klucz pisze streszczenia („Streść poprzednio” przy odcinku), na osobnym limicie. Do Google trafia tytuł i tekst napisów, a w darmowej wersji Google może ich używać do ulepszania swoich usług.</p><p class="dim s">Klucze i hasła są zapisywane w postaci zaszyfrowanej. Puste pole oznacza „bez zmian”. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></form>
 <form class="stack" id="tf"><h2>Telewizor</h2><p class="dim s">Kopiuje gotowe filmy na pendrive albo dysk USB, z którego odtworzysz je bez komputera. Dźwięk DTS, TrueHD i FLAC, którego telewizory Samsung nie odtwarzają, zamienia na Dolby Digital Plus. Dysk sformatuj jako exFAT.</p>
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" class="dom" id="tb">Wybierz dysk</button></div>
 <label class="ln"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><div><button class="main">Zapisz</button></div><p class="dim s">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></form>
@@ -4559,7 +4602,7 @@ function clShow(){const l=cln.items,sum=x=>sz(x.reduce((a,i)=>a+i.size,0));clSel
 const clWhat=x=>clName(x)+(x.kind==='series'?`, odcinki ${spans(x.episodes)}`:'');
 $('clx').onclick=()=>location.hash='#biblioteka';$('clu').onchange=guard(async()=>{clSel=new Set;await clLoad({user:$('clu').value});await histLoad()});
 async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+encodeURIComponent(key));if(libKey()!==key)return;const ser=m.kind==='series',box=$('li'),hs=seen(m);
- const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:'main',type:'button',textContent:f.watch.pos>5?'Wznów od '+hms(f.watch.pos):'Oglądaj',disabled:!f.there,onclick:()=>watch(f.path)}),' ',el('button',{type:'button',className:'dom',title:'W odtwarzaczu na komputerze',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',className:'dom',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),' ',KON.ui(f)[0],' ',OFL.button([f]),...(ser||m.files.length>1?[' ',el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],ser?`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`:`„${f.name}”`,f.season)})]:[])];
+ const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:'main',type:'button',textContent:f.watch.pos>5?'Wznów od '+hms(f.watch.pos):'Oglądaj',disabled:!f.there,onclick:()=>watch(f.path)}),' ',...(ser&&NOTKA.has(f)?[el('button',{type:'button',textContent:'Streść poprzednio',title:'Co się działo przed tym odcinkiem',disabled:!f.there,onclick:guard(()=>NOTKA.dialog(f.path))}),' ']:[]),el('button',{type:'button',className:'dom',title:'W odtwarzaczu na komputerze',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',className:'dom',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),' ',KON.ui(f)[0],' ',OFL.button([f]),...(ser||m.files.length>1?[' ',el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],ser?`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`:`„${f.name}”`,f.season)})]:[])];
  const gone=f=>f.there?'':' (dysk odłączony)',dl=l=>el('dl',{},...l.filter(x=>x[1]).flatMap(([n,v])=>[el('dt',{textContent:n}),el('dd',{textContent:v})]));
  const parts=[...(hs?[el('p',{className:'own',textContent:'✓ '+(ser?'Ostatnio oglądane':'Obejrzane')+(hs.last?' '+hday(hs.last):'')+', '+hs.sources.join(' i ')})]:[]),el('p',{textContent:m.description||(m.id?'Brak opisu.':'Nie wiem na pewno, co to za tytuł. Wskaż go, a pobiorę plakat i opis.')}),dl([['Gatunek',m.genres.join(', ')],['Reżyseria',m.director.join(', ')],['Obsada',m.cast.slice(0,5).join(', ')]])];
  if(ser){const all=[...new Set(m.files.map(f=>f.season))],body=el('div',{className:'stack'}),name=s=>s?'Sezon '+s:'Specjalne';
@@ -4577,6 +4620,7 @@ async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+enco
  box.replaceChildren(el('div',{className:'row'},el('button',{type:'button',textContent:'Wróć',onclick:()=>location.hash='#biblioteka'}),el('h1',{style:'overflow-wrap:anywhere;flex:0 1 auto',textContent:m.name}),el('span',{className:'dim s',textContent:[m.year,!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)+' IMDb',sz(m.files.reduce((a,f)=>a+f.size,0))].filter(Boolean).join(', ')}),
   el('span',{className:'gap'}),...(ser&&m.id?obPair(m):[]),el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'main',onclick:fix}),el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)})),el('div',{className:'two'},pic(m),el('div',{className:'stack',style:'gap:16px'},...parts)));
  KON.watch(key,m.files,()=>libItem(key,libItem.sea))}
+//NOTATKI
 //ODTWARZACZ
 //REKOMENDACJE
 //KONTROLA
@@ -4613,7 +4657,7 @@ setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()
 //TRYB_TV
 </script></body></html>"""
 for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
-                    ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
+                    ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//NOTATKI", notatki_strona.JS), ("/*NOTATKI*/", notatki_strona.CSS), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
@@ -4702,6 +4746,7 @@ def main():
     threading.Thread(target=watch_updates, daemon=True).start()
     threading.Thread(target=watch_progress, daemon=True).start()
     threading.Thread(target=watch_watched, daemon=True).start()
+    threading.Thread(target=watch_recaps, daemon=True).start()
     threading.Thread(target=watch_batches, daemon=True).start()
     threading.Thread(target=watch_episodes, daemon=True).start()
     threading.Thread(target=watch_subs, daemon=True).start()

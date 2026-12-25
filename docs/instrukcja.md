@@ -14,6 +14,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Szukaj, Watchlista, Seriale, B
 - [Obserwowane seriale](#obserwowane-seriale)
 - [Jellyfin](#jellyfin)
 - [Biblioteka](#biblioteka)
+- [Na iPada i Maca, bez internetu](#na-ipada-i-maca-bez-internetu)
 - [Dostęp zdalny z laptopa](#dostęp-zdalny-z-laptopa)
 - [Miejsce na dysku](#miejsce-na-dysku)
 - [Przerwane pobieranie i niedziałające źródła](#przerwane-pobieranie-i-niedziałające-źródła)
@@ -250,6 +251,20 @@ Odkrycia to baza 1260 filmów (w tym 130 polskich), 412 seriali i 497 anime oraz
 „Z 4chana” to 187 filmów z list działu /tv/ i 234 anime z grafik polecających działu /a/. Przy tytule widać, z której listy pochodzi. Seriali z 4chana nie ma, ale taką listę możesz wkleić sam w „Listach”.
 
 Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co watchlista. Włącz w nim „Top 500”, „Popular” i swoje listy, a trafią do odkryć. Gdy dodatek nie poda oceny, widać ocenę z IMDb. Seriale mają oceny z IMDb, a anime z AniList.
+
+## Na iPada i Maca, bez internetu
+
+Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internetu. Kinomat robi z niego osobny plik MP4 z polskimi napisami, a oryginał zostaje bez zmian.
+
+1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo odcinku. „Sezon na iPada lub Maca” przygotuje wszystkie odcinki sezonu.
+2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Postęp widać na ekranie „Pobieranie”.
+3. Na iPadzie albo Macu otwórz Kinomat przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane.
+
+- **Napisy na stałe w obrazie** (domyślnie) widać w każdym odtwarzaczu, a w anime zostają ozdobne style. Obraz jest wtedy przeliczany do H.264, najwyżej 1080p, więc trwa to dłużej.
+- **Napisy do włączenia w odtwarzaczu** nie zmieniają obrazu i są gotowe szybciej, ale to odtwarzacz decyduje, czy je pokaże. Napisy zapisane jako obrazki (PGS, VobSub) da się dodać tylko na stałe.
+- Ręczne przesunięcie napisów z odtwarzacza obowiązuje też tutaj.
+- Gotowe pliki leżą w ukrytym folderze `.kinomat-offline` obok folderu z serialami i znikają same: dobę po pobraniu, a niepobrane po tygodniu. Plik na iPadzie albo Macu zostaje, dopóki go nie usuniesz.
+- Obejrzenie pobranego pliku nie zapisuje się w historii Kinomatu.
 
 ## Dostęp zdalny z laptopa
 

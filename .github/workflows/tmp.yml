@@ -1,0 +1,11 @@
+on: {push: {branches: [claude/project-thread-r73p2q]}}
+jobs:
+  t:
+    runs-on: windows-latest
+    env: {PYTHONUTF8: "1"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install static-ffmpeg
+      - run: python tmp_win.py

@@ -6,6 +6,7 @@ import ctypes
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -101,7 +102,7 @@ zdalnie = {"X-Forwarded-Host": KONTO["host"], "Tailscale-User-Login": KONTO["log
 # ---------- zwykły Kinomat, taki jak dziś u użytkownika ----------
 def zwykly():
     subprocess.run(["git", "-C", str(REPO), "archive", "--format=zip", "-o", "C:\\stary.zip", "origin/main"], check=True)
-    subprocess.run(["powershell", "-NoProfile", "-Command", "Expand-Archive C:\\stary.zip C:\\stary"], check=True)
+    shutil.unpack_archive("C:\\stary.zip", "C:\\stary")
     for d in ("Filmy", "Seriale", "Anime"):
         (FILMY / d).mkdir(parents=True)
     kod = ("import stremio_picker as s,json,sys;c=s.load_config();c.update(json.loads(sys.argv[1]));s.save_config(c);"

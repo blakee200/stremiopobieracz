@@ -30,6 +30,7 @@ dotnet build "$tu\okno\Kinomat.csproj" -c Release -o "$tu\wynik\okno" "-p:Test=$
 foreach ($f in 'Kinomat.exe', 'Kinomat.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll') { Copy-Item "$tu\wynik\okno\$f" $pliki }
 Copy-Item (Get-ChildItem "$tu\wynik\okno" -Recurse -Filter WebView2Loader.dll | Where-Object { $_.FullName -notmatch 'x86|arm64' } | Select-Object -First 1).FullName $pliki
 
+Get-ChildItem $pliki -Recurse -File | Sort-Object Length -Descending | Select-Object -First 15 | ForEach-Object { '{0,8:n1} MB  {1}' -f ($_.Length / 1MB), $_.FullName.Substring($pliki.Length) }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { choco install innosetup -y --no-progress; Sprawdz 'choco'; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 $opcje = @("/DWersja=$(Get-Date -Format yyyy.M.d)"); if ($Test) { $opcje += '/DTest' }

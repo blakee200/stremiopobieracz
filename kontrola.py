@@ -28,7 +28,7 @@ DLUGO_S = 20 * 3600                         # po takim czekaniu na bazę anime d
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
 OBRAZKI = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 DOBRE = ("dobre", "obrazkowe", "dubbing")   # film da się oglądać, więc obce języki są zbędne
-SILNIKI = 3                                 # ile silników brało udział w ocenie
+SILNIKI = 4                                 # wersja oceny: 3 = obce napisy z filmu, 4 = osobno scena przed openingiem
 SZUKAJ = ("brak", "obce", "niepewne", "niepelne")       # potrzebne są nowe napisy
 NAZWY = {"polski": "pl", "polskie": "pl", "polish": "pl", "english": "en", "angielski": "en", "angielskie": "en", "german": "de", "deutsch": "de",
          "french": "fr", "spanish": "es", "italian": "it", "czech": "cs"}
@@ -455,8 +455,9 @@ def folder_plikow(p, pamiec):
 
 
 def do_powtorki(e):
-    """Wynik sprzed trzeciego silnika, który może go teraz rozstrzygnąć, bo w filmie są napisy w innym języku."""
-    return e["ocena"] in ("niepewne", "obce") and e.get("silniki", 2) < SILNIKI and any(n["jezyk"] != e["jezyk"] and not n["wymuszone"] for n in e["napisy"])
+    """Wynik ze starszej wersji oceny, który może się teraz zmienić, bo w filmie są napisy w innym języku."""
+    stare = e.get("silniki", 2)
+    return (e["ocena"] in ("niepewne", "obce") and stare < 3 or e["ocena"] in ("dobre", "przesuniete") and stare < 4 and e["minuty"] < 70) and any(n["jezyk"] != e["jezyk"] and not n["wymuszone"] for n in e["napisy"])
 
 
 def aktualny(e, p, folder):

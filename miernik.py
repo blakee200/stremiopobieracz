@@ -81,3 +81,64 @@ def zmierz(kwestie, odcinki):
     ile = max(1, len(t) // CZESCI)
     czesci = [_wyraznie(t[i:i + ile]) > 1.5 for i in range(0, len(t) - ile // 2, ile)]
     return _wyraznie(t), sum(czesci) / len(czesci)
+
+
+# ---------- scena przed openingiem ----------
+WSTEP_S = 600           # opening zaczyna się najpóźniej w tej sekundzie
+WSTEP_ZAKRES_S = 30     # o tyle scena przed openingiem może być przesunięta względem reszty odcinka
+WSTEP_KROK_S = 0.1
+WSTEP_MIN_S = 0.45       # mniejszej różnicy i tak nie widać
+
+
+def _z(x):
+    """Ile odchyleń od średniej ma każdy wynik; None = tu napisów nie da się postawić."""
+    y = [v for v in x if v is not None]
+    m, s = statistics.fmean(y), statistics.pstdev(y) or 1.0
+    return [None if v is None else (v - m) / s for v in x]
+
+
+def wstep(kwestie, odcinki, przerwa):
+    """Napisy pasują do odcinka, ale scena przed openingiem może mieć inne przesunięcie, bo w innym wydaniu opening jest dłuższy,
+    krótszy albo poprzedzony planszą. Szuka miejsca podziału i przesunięcia, przy którym początek pasuje lepiej.
+    kwestie: już dopasowane do reszty odcinka, przerwa: najkrótsza cisza w napisach, w której może być podział.
+    -> (ile kwestii przesunąć, o ile sekund, jak wyraźnie wygrywa z każdym innym miejscem) albo None"""
+    w, n = Wzorzec(odcinki), sum(a < WSTEP_S for a, _ in kwestie)
+    if len(kwestie) < 30 or n < 4 or len(odcinki) < 10:
+        return None
+    ile = round(WSTEP_ZAKRES_S / WSTEP_KROK_S)
+    miejsca = [x * WSTEP_KROK_S for x in range(-ile, ile + 1)]
+
+    def poczatek(a):
+        i = bisect.bisect_left(w.starty, a)
+        return max(0.0, 1 - min((abs(a - x) for x in w.starty[max(0, i - 1):i + 1]), default=9) / ODCHYLENIE_S)
+
+    # dla każdego przesunięcia sumy po kolejnych kwestiach: ile w nich mowy i ile z nich zaczyna się razem z mową
+    sumy = []
+    for d in miejsca:
+        mowa, starty = [0.0], [0.0]
+        for a, b in kwestie[:n]:
+            mowa.append(mowa[-1] + w.zajete_do(b + d) - w.zajete_do(a + d))
+            starty.append(starty[-1] + poczatek(a + d))
+        sumy.append((mowa, starty))
+    najlepszy, koniec, dlugosc = None, 0.0, 0.0
+    for i in range(1, min(n, len(kwestie) - 1) + 1):
+        koniec, dlugosc = max(koniec, kwestie[i - 1][1]), dlugosc + kwestie[i - 1][1] - kwestie[i - 1][0]
+        wolne = kwestie[i][0] - koniec
+        if i < 4 or wolne < przerwa:
+            continue
+        od, do = kwestie[0][0] - 1, koniec + 1
+        gesto = min(1.0, dlugosc / (do - od))
+        # cisza między kwestiami też się liczy: tam nikt nie powinien mówić
+        mowa = [m[i] - gesto * (w.zajete_do(do + d) - w.zajete_do(od + d)) for d, (m, _) in zip(miejsca, sumy)]
+        starty = [s[i] for _, s in sumy]
+        mozna = [d <= wolne + 0.3 and kwestie[0][0] + d > -0.5 for d in miejsca]        # nie na dalszych kwestiach i nie przed początkiem
+        if sum(mozna) < ile // 2:
+            continue
+        razem = _z([None if a is None else a + b for a, b in zip(*(_z([v if t else None for v, t in zip(x, mozna)]) for x in (mowa, starty)))])
+        x = max((j for j, v in enumerate(razem) if v is not None and abs(miejsca[j]) >= WSTEP_MIN_S), key=lambda j: razem[j])
+        obok = max((v for j, v in enumerate(razem) if v is not None and abs(j - x) * WSTEP_KROK_S > 1.2), default=0.0)
+        teraz = max((v for v in razem[ile - 2:ile + 3] if v is not None), default=0.0)
+        surowy = mowa[x] - mowa[ile] + starty[x] - starty[ile]
+        if najlepszy is None or surowy > najlepszy[0]:
+            najlepszy = surowy, i, miejsca[x], min(razem[x] - obok, razem[x] - teraz)
+    return najlepszy and najlepszy[1:]

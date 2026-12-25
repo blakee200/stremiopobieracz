@@ -28,6 +28,7 @@ APKA = LOKALNE / "Programs" / "Komado Test"
 STARY, NOWY = "http://127.0.0.1:8765/", "http://127.0.0.1:8775/"
 KONTO = {"host": "dom.tail1234.ts.net", "login": "ktos@example.com"}
 FILMY = Path("C:/filmy test")
+STARA = "fce9d797ae19b95282c8ccabd5560b157a36ef03"       # ostatni Kinomat z ZIP-a, bez okna
 u32 = ctypes.windll.user32
 
 
@@ -125,7 +126,7 @@ zdalnie = {"X-Forwarded-Host": KONTO["host"], "Tailscale-User-Login": KONTO["log
 
 # ---------- zwykły Kinomat, taki jak dziś u użytkownika ----------
 def zwykly():
-    subprocess.run(["git", "-C", str(REPO), "archive", "--format=zip", "-o", "C:\\stary.zip", "origin/main"], check=True)
+    subprocess.run(["git", "-C", str(REPO), "archive", "--format=zip", "-o", "C:\\stary.zip", STARA], check=True)
     shutil.unpack_archive("C:\\stary.zip", "C:\\stary")
     for d in ("Filmy", "Seriale", "Anime"):
         (FILMY / d).mkdir(parents=True)
@@ -356,10 +357,15 @@ def main():
     print("WSZYSTKO DZIAŁA")
 
 
-try:
-    main()
-except Exception:
-    traceback.print_exc()
-    print(subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process|?{$_.Name -match 'webview|Kinomat'}|%{$_.CommandLine}"], capture_output=True, text=True).stdout[:3000])
-    print("okna:", okna())
-    ok("bez wyjątków", False)
+def uruchom(f):
+    try:
+        f()
+    except Exception:
+        traceback.print_exc()
+        print(subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process|?{$_.Name -match 'webview|Komado'}|%{$_.CommandLine}"], capture_output=True, text=True).stdout[:3000])
+        print("okna:", okna())
+        ok("bez wyjątków", False)
+
+
+if __name__ == "__main__":
+    uruchom(main)

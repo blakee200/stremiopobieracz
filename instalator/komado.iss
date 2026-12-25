@@ -114,7 +114,7 @@ Type: filesandordirs; Name: "{localappdata}\{#Dane}.kopia"
 #endif
 
 [Code]
-function Zapytaj(Metoda, Sciezka: String; var Kod: Integer; var Tresc: String): Boolean;
+function Zapytaj(Port, Metoda, Sciezka: String; var Kod: Integer; var Tresc: String): Boolean;
 var
   H: Variant;
 begin
@@ -123,7 +123,7 @@ begin
     H := CreateOleObject('WinHttp.WinHttpRequest.5.1');
     H.SetProxy(1);      { bez serwera proxy: pytamy ten komputer }
     H.SetTimeouts(2000, 2000, 5000, 15000);
-    H.Open(Metoda, 'http://127.0.0.1:{#Port}' + Sciezka, False);
+    H.Open(Metoda, 'http://127.0.0.1:' + Port + Sciezka, False);
     H.SetRequestHeader('X-Picker', '1');
     H.Send('');
     Kod := H.Status;
@@ -148,20 +148,20 @@ begin
 end;
 
 { Działająca kopia trzyma port i pliki. Prosimy ją o zamknięcie, a gdy coś pobiera, odmawia i podaje powód. -> '' = zamknięta }
-function Zamknij: String;
+function Zamknij(Port: String): String;
 var
   Kod, I: Integer;
   Tresc: String;
 begin
   Result := '';
-  if not Zapytaj('GET', '/api/update', Kod, Tresc) then
+  if not Zapytaj(Port, 'GET', '/api/update', Kod, Tresc) then
     Exit;
   if (Kod <> 200) or (Pos('"autostart"', Tresc) = 0) then
   begin
-    Result := 'Inny program zajmuje port {#Port}, którego używa Komado. Zamknij go i spróbuj ponownie.';
+    Result := 'Inny program zajmuje port ' + Port + ', którego używa Komado. Zamknij go i spróbuj ponownie.';
     Exit;
   end;
-  if not Zapytaj('POST', '/api/quit', Kod, Tresc) or (Kod <> 200) then
+  if not Zapytaj(Port, 'POST', '/api/quit', Kod, Tresc) or (Kod <> 200) then
   begin
     Result := Blad(Tresc);
     Exit;
@@ -169,7 +169,7 @@ begin
   for I := 1 to 60 do
   begin
     Sleep(500);
-    if not Zapytaj('GET', '/api/update', Kod, Tresc) then
+    if not Zapytaj(Port, 'GET', '/api/update', Kod, Tresc) then
     begin
       Sleep(2000);      { proces kończy się chwilę po zwolnieniu portu }
       Exit;
@@ -179,36 +179,78 @@ begin
 end;
 
 { Ikona w zasobniku trzyma Komado.exe }
-procedure ZamknijOkno;
+procedure ZamknijOkno(Id, Folder: String);
 var
   Kod, I: Integer;
 begin
-  if not CheckForMutexes('{#Id}-okno') then
+  if not CheckForMutexes(Id + '-okno') then
     Exit;
-  Exec(ExpandConstant('{localappdata}\Programs\{#Folder}\Komado.exe'), '--koniec', '', SW_HIDE, ewWaitUntilTerminated, Kod);
+  Exec(ExpandConstant('{localappdata}\Programs\') + Folder + '\Komado.exe', '--koniec', '', SW_HIDE, ewWaitUntilTerminated, Kod);
   for I := 1 to 20 do
   begin
     Sleep(500);
-    if not CheckForMutexes('{#Id}-okno') then
+    if not CheckForMutexes(Id + '-okno') then
       Exit;
   end;
 end;
 
+#ifndef Test
+{ Zwykła wersja zastępuje testową. Jej dane odkładamy dla aplikacji (okno.py, przejmij_testowa), a resztę usuwa jej własny
+  odinstalowujący. Ma to samo „Komado” na pulpicie, więc musi skończyć, zanim powstaną nowe ikony. }
+function UsunTestowa: String;
+var
+  Kod, I: Integer;
+  Folder, Dane, Odlozone: String;
+begin
+  Result := '';
+  Folder := ExpandConstant('{localappdata}\Programs\Komado Test');
+  if not FileExists(Folder + '\unins000.exe') then
+    Exit;
+  Result := Zamknij('8775');
+  if Result <> '' then
+    Exit;
+  ZamknijOkno('KomadoTest', 'Komado Test');
+  Dane := ExpandConstant('{localappdata}\Komado Test');
+  Odlozone := ExpandConstant('{localappdata}\{#Dane}\z-wersji-testowej');
+  ForceDirectories(ExtractFileDir(Odlozone));
+  if DirExists(Dane) then
+    for I := 1 to 20 do
+    begin
+      if RenameFile(Dane, Odlozone) then
+        Break;
+      Sleep(500);      { okno zwalnia swoje pliki chwilę po zamknięciu }
+    end;
+  if DirExists(Dane) then
+    Exit;      { bez kopii danych niczego nie usuwamy: wersja testowa zostaje obok }
+  Exec(Folder + '\unins000.exe', '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Kod);
+  for I := 1 to 60 do
+  begin
+    if not DirExists(Folder) then
+      Exit;
+    Sleep(500);
+  end;
+end;
+#endif
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  Result := Zamknij;
+  Result := Zamknij('{#Port}');
   if Result = '' then
-    ZamknijOkno;
+    ZamknijOkno('{#Id}', '{#Folder}');
+#ifndef Test
+  if Result = '' then
+    Result := UsunTestowa;
+#endif
 end;
 
 function InitializeUninstall: Boolean;
 var
   Powod: String;
 begin
-  Powod := Zamknij;
+  Powod := Zamknij('{#Port}');
   Result := Powod = '';
   if Result then
-    ZamknijOkno
+    ZamknijOkno('{#Id}', '{#Folder}')
   else
     SuppressibleMsgBox(Powod, mbError, MB_OK, IDOK);
 end;

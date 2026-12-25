@@ -1,5 +1,6 @@
 """Windows: własne okno i ikona w zasobniku (Komado.exe). Program okna uruchamia aplikację i podaje jej ustawienia
 przez zmienne środowiskowe; bez niego aplikacja działa jak dotąd, w przeglądarce. Źródło okna: instalator/okno/Komado.cs."""
+import json
 import os
 import shutil
 import subprocess
@@ -10,7 +11,6 @@ PROTOKOL = os.environ.get("PICKER_OKNO", "")    # np. „kinomat”: kinomat:pob
 JEST = bool(PROTOKOL)
 # Wersja testowa stoi obok zwykłej: ma własny port, folder i kopię ustawień, a do wspólnych plików i kont nie sięga sama
 TEST = "PICKER_TEST" in os.environ
-NAZWA = "Komado" if JEST else "Kinomat"
 ID = "KomadoTest" if TEST else "StremioPicker"     # wpisy w rejestrze; stara nazwa zostaje, bo zmiana zrobiłaby duplikaty
 # kolejkę i pliki na iPada prowadzi zwykły Kinomat, a kopie zapasowe napisów należą do niego
 # listy i plakaty z „Szukaj” pobiorą się same, a zwykły Kinomat może je właśnie podmieniać
@@ -51,6 +51,47 @@ def skopiuj_dane(cel):
     shutil.copytree(tmp, cel, dirs_exist_ok=True)
     os.replace(cel / "config.nowy", cel / "config.json")
     shutil.rmtree(tmp, ignore_errors=True)
+    return True
+
+
+def _json(plik):
+    try:
+        d = json.loads(plik.read_text("utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _zapisz(plik, dane):
+    tmp = plik.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dane, ensure_ascii=False), "utf-8")
+    os.replace(tmp, plik)
+
+
+def przejmij_testowa(cel):
+    """Instalator odkłada tu dane usuniętej wersji testowej. Bierzemy z nich to, czego zwykła nie ma (mangi, postęp czytania),
+    i nowsze miejsca w filmach. Ustawienia i klucze zostają zwykłe. Odłożony folder zostaje na dysku. -> czy coś było"""
+    skad, po = cel / "z-wersji-testowej", cel / "wersja-testowa-kopia"
+    if not skad.is_dir():
+        return False
+    for p in skad.glob("*.json"):
+        if p.name not in ("config.json", "kolejka.json", "offline.json") and not (cel / p.name).exists():
+            shutil.copy2(p, cel / p.name)
+    nowe, moje = _json(skad / "odtwarzacz.json"), _json(cel / "odtwarzacz.json")
+    for dzial, wpisy in nowe.items():
+        tu = moje.setdefault(dzial, {})
+        for k, v in wpisy.items():
+            if k not in tu or dzial == "pozycje" and v.get("at", 0) > tu[k].get("at", 0):
+                tu[k] = v
+    if nowe:
+        _zapisz(cel / "odtwarzacz.json", moje)
+    folder, cfg = _json(skad / "config.json").get("manga_dir"), _json(cel / "config.json")
+    if folder and cfg and not cfg.get("manga_dir"):
+        _zapisz(cel / "config.json", {**cfg, "manga_dir": folder})
+    for zbedne in ("okno", "plakaty", "katalog", "miniatury", "mangi-rozpakowane"):     # da się je pobrać albo zrobić od nowa
+        shutil.rmtree(skad / zbedne, ignore_errors=True)
+    shutil.rmtree(po, ignore_errors=True)
+    os.replace(skad, po)
     return True
 
 

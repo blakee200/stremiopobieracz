@@ -50,7 +50,7 @@ def zarejestruj(folder):
         folder.mkdir(parents=True, exist_ok=True)
         png.write_bytes(najwieksza_ikona())
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{ID}") as k:
-        winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, okno.NAZWA)
+        winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Komado")
         winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, str(png))
 
 

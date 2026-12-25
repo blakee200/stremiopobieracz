@@ -103,6 +103,11 @@ else:
     DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".config") / "stremiopobieracz"
 DATA_DIR = Path(os.environ.get("PICKER_DANE") or DATA_DIR)
 COPIED = okno.JEST and okno.skopiuj_dane(DATA_DIR)      # zanim moduly otworza swoje pliki
+if okno.JEST and not okno.TEST:
+    try:
+        okno.przejmij_testowa(DATA_DIR)
+    except Exception as e:      # wersja testowa nie moze zatrzymac zwyklej
+        print("Dane z wersji testowej:", e)
 CONFIG = Path(os.environ.get("PICKER_CONFIG", DATA_DIR / "config.json"))
 OLD_CONFIG = Path(__file__).resolve().parent / "config.json"
 UA = "Mozilla/5.0 (StremioPicker/1.0)"
@@ -5231,9 +5236,9 @@ def main():
             skrot.autostart(load_config()["autostart"])
             ikona = skrot.zrob_ikone(DATA_DIR)
             if ikona == "nazwa":
-                LIFE["info"] = "Aplikacja nazywa się teraz Kinomat, a jej ikona na pulpicie ma nową nazwę. Ustawienia i pobrane pliki zostają bez zmian."
+                LIFE["info"] = "Aplikacja nazywa się teraz Komado, a jej ikona na pulpicie ma nową nazwę. Ustawienia i pobrane pliki zostają bez zmian."
             elif ikona:
-                LIFE["info"] = "Na pulpicie jest teraz ikona „Kinomat”. Aplikacja włącza się też sama razem z Windowsem i daje znać o nowych wersjach."
+                LIFE["info"] = "Na pulpicie jest teraz ikona „Komado”. Aplikacja włącza się też sama razem z Windowsem i daje znać o nowych wersjach."
         except Exception as e:      # bez ikony zostaje start.bat
             print(e)
     try:

@@ -77,6 +77,7 @@ import wydajnosc
 import wydajnosc_strona
 import wyszukiwarka
 import zdalny
+import zgodnosc
 import zrzuty
 import zrzuty_strona
 
@@ -897,6 +898,7 @@ def anime_title(nr):
 
 
 NAMES = {}      # numer serialu -> (nazwa, rok) z katalogu
+anime.katalog_nazwa = lambda vid: (biblioteka.nazwa(vid) or NAMES.get(vid) or ("",))[0]
 
 
 def episodes(sid):
@@ -1735,7 +1737,7 @@ def auto_episode(show, e, info, folder, prefs, cfg):
             return (f"dodatki nie odpowiedziały ({'; '.join(r['errors'])})", 900) if r["errors"] else ("jeszcze nie ma źródeł", wait)
         good = [s for s in found if partie.pasuje(s, prefs)]
         if not good:
-            return "nie ma wydań grup fansubowych ani repacków" if all(s["other"] for s in found) else "żadne źródło nie spełnia warunków", wait
+            return partie.powod(found), wait
         wanted = min(partie.JAKOSC["1080p"], partie.JAKOSC.get(prefs["max"], 1))
         if age < AUTO_BETTER and max(partie.JAKOSC.get(s["quality"], 0) for s in good) < wanted:
             return "czekam na lepszą jakość", wait
@@ -1793,7 +1795,7 @@ def announce():
                 if nr in have or now - e["at"] > 14 * 86400:
                     done.append(nr)
                 elif (show["id"], *nr) not in active:
-                    if any(s["ok"] and not s["pack"] and not s["other"] for s in find_streams("series", e["id"])["streams"]):
+                    if any(s["ok"] and not s["pack"] and not s["other"] and not s["sezon"] for s in find_streams("series", e["id"])["streams"]):
                         done.append(nr)
                         ready.append({**e, "name": show["name"]})
                     else:           # pierwszego dnia co pol godziny, potem rzadziej
@@ -1859,10 +1861,19 @@ def in_library(items, cfg=None):
         return {"have": have, "error": str(e)}
 
 
+ASKED = {}      # „kitsu:…” -> kiedy ostatnio szukano mu miejsca w glownym tytule
+
+
 def whole_show(x):
     """Jeden tytul na caly serial. Listy (AniList, historia, Jellyfin) podaja czasem tytul samego sezonu albo inny jezyk,
     a z tytulu powstaje nazwa folderu. Sezon anime z wlasnym numerem dostaje miejsce w glownym tytule."""
     sid = str(x.get("id") or "")
+    if anime.KITSU.fullmatch(sid) and time.time() - ASKED.get(sid, 0) > 600:    # bez tego 2. sezon bylby osobnym serialem z S01
+        ASKED[sid] = time.time()
+        try:
+            anime.sprawdz_serie(sid)
+        except (anime.BladAnime, OSError, ValueError, TypeError, KeyError) as e:
+            print("Sezon anime:", explain(e))
     if x.get("season") is not None and x.get("episode") is not None:
         x["id"], x["season"], x["episode"] = anime.w_serialu(sid, int(x["season"]), int(x["episode"]))
     name, year = biblioteka.nazwa(x.get("id")) or NAMES.get(x.get("id")) or ("", "")
@@ -2116,6 +2127,41 @@ def anime_source(kind, vid):
     return ANIME_KIND[title]
 
 
+WANTED, COUNTS = {}, {}     # czego szukamy i ile odcinkow maja sezony: numer -> (czas, wynik)
+
+
+def wanted_episode(vid):
+    """Sezon i odcinek, ktory maja miec zrodla anime (zgodnosc.cel). None = nie wiadomo, wiec bez sprawdzania."""
+    if time.time() - WANTED.get(vid, (0,))[0] < 3600:
+        return WANTED[vid][1]
+    m = re.fullmatch(r"(kitsu:\d+):(\d+)|(tt\d+):(\d+):(\d+)", vid)
+    if not m:
+        return None
+    sid, season, number = (m[1], 1, int(m[2])) if m[1] else (m[3], int(m[4]), int(m[5]))
+    sure = True
+    try:
+        x = anime.do_zrodel(sid, season, number)
+    except (anime.BladAnime, OSError, ValueError, TypeError, KeyError) as e:
+        print("Sezon źródeł:", explain(e))
+        x, sure = {"id": sid, "sezon": season, "odcinek": number}, False
+    root, counts = x.pop("id"), {}
+    if not anime.KITSU.fullmatch(root):
+        try:
+            if time.time() - COUNTS.get(root, (0,))[0] > 3600:
+                for e in episodes(root):
+                    a, b = counts.get(e["season"], (e["episode"], e["episode"]))
+                    counts[e["season"]] = min(a, e["episode"]), max(b, e["episode"])
+                COUNTS[root] = time.time(), counts
+            counts = COUNTS[root][1]
+        except (AppError, anime.BladAnime, OSError, ValueError, TypeError, KeyError) as e:
+            print("Sezon źródeł:", explain(e))
+            counts, sure = {}, False
+    out = zgodnosc.cel(x.pop("sezon"), x.pop("odcinek"), counts, **x)
+    if sure:
+        WANTED[vid] = time.time(), out
+    return out
+
+
 def find_streams(kind, vid):
     addons = load_config()["addons"]
     if not addons:
@@ -2132,9 +2178,9 @@ def find_streams(kind, vid):
 
     out, errors = [], []
     with ThreadPoolExecutor(8) as ex:
-        asked = ex.submit(anime_source, kind, vid)
+        asked = ex.submit(lambda: (yes := anime_source(kind, vid), wanted_episode(vid) if yes and kind == "series" else None))
         found = list(ex.map(one, addons))
-        only_groups = asked.result()
+        only_groups, wanted = asked.result()
         for name, streams, err in found:
             if err:
                 errors.append(f"{name}: {err}")
@@ -2145,6 +2191,11 @@ def find_streams(kind, vid):
                 team = grupy.z_opisu(s) if only_groups else grupy.INNA
                 x = {"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team, "anime": only_groups,
                      "repack": only_groups and grupy.repack(s), "fav": only_groups and grupy.ulubiona(s)}
+                x["sezon"] = zgodnosc.ocen(wanted, x["filename"], str(s.get("title") or s.get("description") or "")) if wanted else ""
+                if x["sezon"]:
+                    x["note"] = zgodnosc.OPIS[x["sezon"]]
+                elif wanted:
+                    s["szukane"] = wanted       # przy pobieraniu sprawdzamy jeszcze nazwe z serwera
                 # other = anime spoza grup fansubowych: ukryte i nigdy nie wybierane samo, z wyjatkiem znanych repackow
                 out.append({**x, "other": only_groups and team == grupy.INNA and not x["repack"]})
     if only_groups:     # strona i partie.py wybieraja wedlug pos, wiec ta kolejnosc obowiazuje wszedzie
@@ -2343,6 +2394,20 @@ def check_placeholder(final_url):
     raise AppError("Real-Debrid odrzucił ten plik. Sprawdź konto albo wybierz inny stream.")
 
 
+class WrongEpisode(AppError):
+    """Serwer podal plik z innego sezonu albo odcinka."""
+
+
+def check_episode(s, resp):
+    """Serwer moze oddac z paczki inny plik niz obiecany w opisie. Sprawdzamy to przed zapisaniem pierwszego bajtu."""
+    if not s.get("szukane"):
+        return
+    names = [resp.headers.get_filename(), urllib.parse.unquote(urllib.parse.urlparse(resp.geturl()).path).rsplit("/", 1)[-1]]
+    name = next((n for n in names if os.path.splitext(n or "")[1].lower() in VIDEO_EXT and zgodnosc.odczyty(n)), "")
+    if name and zgodnosc.ocen(s["szukane"], name, str(s.get("title") or s.get("description") or "")) == zgodnosc.ZLY:
+        raise WrongEpisode(f"Serwer podał plik z innego sezonu lub odcinka: {name}. Wybierz inne źródło.")
+
+
 def fetch(job, url, headers, part):
     """Jedna proba pobrania; wznawia istniejacy plik .part."""
     have = part.stat().st_size if part.exists() else 0
@@ -2361,6 +2426,7 @@ def fetch(job, url, headers, part):
         raise
     with resp:
         check_placeholder(resp.geturl())
+        check_episode(job["stream"], resp)
         ctype = resp.headers.get_content_type()
         if ctype.startswith("text/") or "json" in ctype or "mpegurl" in ctype:
             raise AppError("Serwer nie zwrócił pliku wideo (link mógł wygasnąć). Wyszukaj streamy ponownie.")
@@ -2525,7 +2591,7 @@ def download(job):
             switch(job, "poprzednie stało w miejscu")
             fails, waits = 0, 0
         except AppError as e:
-            if not switch(job, "poprzednie nie działało"):
+            if not switch(job, "poprzednie było innym odcinkiem" if isinstance(e, WrongEpisode) else "poprzednie nie działało"):
                 raise e
             fails, waits = 0, 0
         except NotReady:
@@ -3331,7 +3397,7 @@ def new_batches(body):
     b = {"id": uuid.uuid4().hex, "info": {"kind": "series", "id": str(info["id"]), "title": str(info["title"]), "year": info.get("year") or ""},
          "season": int(body["season"]), "folder": folder, "sub": sub, "size": min(20, max(1, int(body["size"]))),
          "prefs": partie.ustawienia(body.get("prefs") or {}), "group": "", "ids": [], "now": "", "ok": 0, "skipped": [],
-         "model": {k: model[k] for k in ("torrent", "addon", "quality", "bytes", "text", "filename")} if model else None,
+         "model": {k: model[k] for k in ("torrent", "addon", "quality", "bytes", "text", "filename")} | {"sezon": str(model.get("sezon") or "")} if model else None,
          "state": "run", "step": "", "error": "", "tries": 0, "next": 0, "warn": [], "empty": 0}
     with LOCK:
         busy_now = active_episodes()
@@ -3489,7 +3555,7 @@ def batch_step(b):
                 need += s["bytes"]
             else:
                 skipped.append({"item": {**x, "stream": None, "alts": []},
-                                "why": ("nie ma wydań grup fansubowych ani repacków" if all(s["other"] for s in l) else "żadne źródło nie spełnia warunków") if l else f"dodatki nie odpowiedziały ({err})" if err else "brak źródeł"})
+                                "why": partie.powod(l) if l else f"dodatki nie odpowiedziały ({err})" if err else "brak źródeł"})
         chosen.sort(key=lambda c: c[0]["episode"])
         space = disk_space(b["folder"])
         if chosen and space["free"] - space["queue"] < need:
@@ -4359,9 +4425,9 @@ function rate(s,h,style){if(style==='stremio')return 1e4-s.pos;const gb=s.bytes/
  const seeds=s.ready?1:s.seeds_n===null?.3:Math.min(1,Math.log1p(s.seeds_n)/Math.log1p(100)),size=gb?1/(1+gb/4):.5,w=WAGI[style];
  return w[0]*pic+w[1]*seeds+w[2]*size+(s.team===2?.1:0)}
 // zapasowe zrodla na wypadek awarii: nie wieksza jakosc, a polski dzwiek i napisy zostaja, jesli byly
-const unfit=l=>l.every(s=>s.other)?'nie ma wydań grup fansubowych ani repacków':'nic nie spełnia warunków';
+const unfit=l=>l.every(s=>s.other)?'nie ma wydań grup fansubowych ani repacków':l.every(s=>s.other||s.sezon)?'żadne źródło nie potwierdza, że to ten sezon i odcinek':'nic nie spełnia warunków';
 const plDub=s=>/Polski/.test(s.audio);
-function spare(s,l,h,style){const rel=release(s);return l.filter(x=>x.id!==s.id&&x.ok&&!x.pack&&!x.other&&!(x.torrent&&x.torrent===s.torrent&&x.addon===s.addon)&&(!s.polish||x.polish)&&(!plDub(s)||plDub(x))&&(QP[x.quality]||0)<=(QP[s.quality]||1)&&(x.ready||x.seeds_n!==0))
+function spare(s,l,h,style){const rel=release(s);return l.filter(x=>x.id!==s.id&&x.ok&&!x.pack&&!x.other&&!x.sezon&&!(x.torrent&&x.torrent===s.torrent&&x.addon===s.addon)&&(!s.polish||x.polish)&&(!plDub(s)||plDub(x))&&(QP[x.quality]||0)<=(QP[s.quality]||1)&&(x.ready||x.seeds_n!==0))
  .map(x=>[rate(x,h,style)+(rel&&release(x)===rel?1:0),x]).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1].id)}
 // ---------- caly sezon ----------
 let sel=new Set,found={},own={},here=new Set,lib=new Set,wantQ=null,model=null,run=0,busy=new Set;
@@ -4382,7 +4448,7 @@ async function polishEps(l,id,s){if(!st.tmdb||!id||l.some(e=>e.pl))return false;
 async function polish(){const c=cur,s=sNo;if(await polishEps(season(),c.id,s)&&cur===c&&sNo===s)table()}
 const day_=d=>d?new Date(d+'T12:00').toLocaleDateString('pl',{day:'numeric',month:'short',year:'numeric'}):'';
 const free_=()=>season().filter(e=>!future(e)&&!here.has(e.id));
-const fits=(e,l=found[e.id]||[])=>l.filter(s=>s.ok&&!s.pack&&!s.other&&(!$('wl').checked||s.polish)&&(!$('wq').value||(QP[s.quality]||0)<=QP[$('wq').value])&&(s.ready||s.seeds_n===null||s.seeds_n>=+$('wm').value));
+const fits=(e,l=found[e.id]||[])=>l.filter(s=>s.ok&&!s.pack&&!s.other&&!s.sezon&&(!$('wl').checked||s.polish)&&(!$('wq').value||(QP[s.quality]||0)<=QP[$('wq').value])&&(s.ready||s.seeds_n===null||s.seeds_n>=+$('wm').value));
 // ---------- to samo wydanie w innych odcinkach ----------
 const EP=/\bs\d+[ ._]?e\d+(?:v\d)?\b|\b\d{1,2}x\d{2,3}\b|\bs\d+ - \d{1,4}(?:v\d)?\b|\s-\s\d{1,4}(?:v\d)?(?=[\s.[(]|$)|\be(?:p|pisode)?[ ._]?\d{1,4}(?:v\d)?\b/i;
 const TECH=/\b(?:\d{3,4}p|4k|web(?:-?dl|-?rip)?|blu-?ray|b[dr]-?rip|bd|hdtv|dvd(?:rip)?|amzn|nf|cr|dsnp|hmax|x26[45]|h[ .]?26[45]|hevc|multi|dual)\b/i;
@@ -4391,7 +4457,7 @@ const fileName=s=>(s.filename||s.text.split('\n').find(l=>EP.test(l))||'').repla
 function release(s){const n=fileName(s),m=EP.exec(n);if(!m)return'';const a=n.slice(m.index+m[0].length),i=a.search(TECH),c=x=>x.toLowerCase().replace(/\b(repack\d?|proper)\b/g,'').replace(/[^\p{L}\d]+/gu,' ').trim();
  const k=c(n.slice(0,m.index)),e=i<0?'':c(a.slice(i));return k&&(e||/^\[/.test(n))?k+'|'+e:''}
 const team=s=>{const n=fileName(s),m=/^\[([^\]]+)\]/.exec(n)||/-([a-z\d]{2,})(?:\s*[[(].*)?$/i.exec(n);return m&&!/^\d+$/.test(m[1])?m[1].toLowerCase():''};
-function same(e){if(!model)return null;const m=model,l=(found[e.id]||[]).filter(s=>s.ok&&!s.pack),near=l=>l.sort((a,b)=>(b.addon===m.addon)-(a.addon===m.addon)||Math.abs(a.bytes-m.bytes)-Math.abs(b.bytes-m.bytes))[0];
+function same(e){if(!model)return null;const m=model,l=(found[e.id]||[]).filter(s=>s.ok&&!s.pack&&(!s.sezon||s.sezon==='niepewny'&&m.sezon==='niepewny')),near=l=>l.sort((a,b)=>(b.addon===m.addon)-(a.addon===m.addon)||Math.abs(a.bytes-m.bytes)-Math.abs(b.bytes-m.bytes))[0];
  const rel=release(m),tm=team(m);
  return near(l.filter(s=>m.torrent&&s.torrent===m.torrent&&s.quality===m.quality))||near(l.filter(s=>rel&&release(s)===rel))||near(l.filter(s=>tm&&team(s)===tm&&s.quality===m.quality))||null}
 function follow(id,s){model=s;own={[id]:s.id};wantQ=null;sel.add(id);
@@ -4549,9 +4615,9 @@ async function ogo(folder,sub,seen){const os=ogot||ob.items.filter(o=>osel.has(o
  l.forEach(([o,s])=>{if(r.added.includes(s.id))osel.delete(o.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await oload()}
 $('or').onclick=guard(async()=>{orun++;osrc={};obusy=new Set;await oload(true)});
 $('omore').onclick=()=>{omax+=20;otable();ofind()};
-function draw(){const v=shown();$('so').options[0].textContent=list.some(s=>s.anime)?'Lekkie 1080p i repacki':'Jak w Stremio';if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też pliki bez znanej grupy (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych ani repacków.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
+function draw(){const v=shown();$('so').options[0].textContent=list.some(s=>s.anime)?'Lekkie 1080p i repacki':'Jak w Stremio';if(!v.some(s=>s.id===openId&&s.ok))openId=(v.find(s=>s.ok&&!s.sezon)||v.find(s=>s.ok))?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też pliki bez znanej grupy (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych ani repacków.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
  const rows=v.map(s=>{const name=s.filename||s.text.split('\n').find(l=>/\.\w{3}$/.test(l))||s.text.split('\n')[1]||s.text,b=el('button',{type:'button',className:'str',disabled:!s.ok,onclick:()=>{openId=s.id;show()}},el('b',{textContent:s.quality||'—'}),el('span',{className:'n',textContent:s.size||'—'}),el('span',{className:s.ready&&s.ok?'own':'',textContent:s.ready&&s.ok?'gotowy':s.seeds?s.seeds+' seedów':''}),
- el('span',{textContent:'Dźwięk: '+(s.audio||'nie podano')}),el('span',{textContent:'Napisy: '+(s.subs||'nie podano')}),el('span',{className:'f',textContent:[name,s.note||s.addon].join(', ')}),el('span',{className:'f t',textContent:s.text}));b.dataset.id=s.id;return b});
+ el('span',{textContent:'Dźwięk: '+(s.audio||'nie podano')}),el('span',{textContent:'Napisy: '+(s.subs||'nie podano')}),el('span',{className:'f'},name+', ',s.sezon?el('b',{className:'err',textContent:s.note}):s.note||s.addon),el('span',{className:'f t',textContent:s.text}));b.dataset.id=s.id;return b});
  const show=()=>{const s=list.find(s=>s.id===openId);for(const b of rows)b.setAttribute('aria-pressed',b.dataset.id===String(openId));$('dgo').hidden=!s;$('dgo').say?.(s?[s]:[]);if(s)$('dgb').textContent='Pobierz'+(s.bytes?` (${sz(s.bytes)})`:'')};
  $('streams').replaceChildren(...rows);show()}
 $('f').oninput=$('pl').onchange=$('so').onchange=draw;$('ot_').onchange=()=>{localStorage.zrodlaInne=$('ot_').checked?'1':'';draw()};

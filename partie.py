@@ -7,6 +7,8 @@ zmieniając jedną, zmień też drugą.
 import math
 import re
 
+import zgodnosc
+
 JAKOSC = {"2160p": 1, "1440p": .88, "1080p": .8, "720p": .55, "576p": .35, "480p": .3}
 POTRZEBA = {"2160p": 10, "1440p": 4, "1080p": 2, "720p": 1, "576p": .6, "480p": .5}    # GB na godzinę
 WAGI = {"mid": (.4, .3, .3), "pic": (.75, .2, .05), "small": (.2, .25, .55)}
@@ -48,6 +50,8 @@ def lekkie_najpierw(zrodla, film=False):
     prog = progi(film)
 
     def miejsce(s):
+        if s.get("sezon"):      # inny albo niepewny sezon na sam koniec
+            return 3 + (s["sezon"] == zgodnosc.ZLY), 0, 0, 0
         if s["quality"] != "1080p" or not s["ok"] or CAM.search(f"{s['text']} {s['filename']}"):
             return 2, 0, 0, 0
         mb = s["bytes"] / 2 ** 20
@@ -71,9 +75,18 @@ def ocena(s, godziny, styl):
 
 
 def pasuje(s, u):
-    return (s["ok"] and not s["pack"] and not s.get("other") and (not u["polskie"] or s["polish"])
+    return (s["ok"] and not s["pack"] and not s.get("other") and not s.get("sezon") and (not u["polskie"] or s["polish"])
             and (not u["max"] or JAKOSC.get(s["quality"], 0) <= JAKOSC[u["max"]])
             and (s["ready"] or s["seeds_n"] is None or s["seeds_n"] >= u["seedy"]))
+
+
+def powod(zrodla):
+    """Dlaczego żadne ze znalezionych źródeł nie wybrało się samo."""
+    if all(s.get("other") for s in zrodla):
+        return "nie ma wydań grup fansubowych ani repacków"
+    if all(s.get("other") or s.get("sezon") for s in zrodla):
+        return "żadne źródło nie potwierdza, że to ten sezon i odcinek"
+    return "żadne źródło nie spełnia warunków"
 
 
 def nazwa(s):
@@ -104,7 +117,8 @@ def grupa(s):
 
 def to_samo(zrodla, wzor):
     """Wydanie wskazane przez użytkownika: ten sam torrent, potem ta sama nazwa, potem ta sama grupa i jakość."""
-    dobre = [s for s in zrodla if s["ok"] and not s["pack"]]
+    # niepewny sezon tylko wtedy, gdy użytkownik sam wybrał takie wydanie
+    dobre = [s for s in zrodla if s["ok"] and not s["pack"] and (not s.get("sezon") or s["sezon"] == wzor.get("sezon") == zgodnosc.NIEPEWNY)]
     w, g = wydanie(wzor), grupa(wzor)
     for lista in ([s for s in dobre if wzor["torrent"] and s["torrent"] == wzor["torrent"] and s["quality"] == wzor["quality"]],
                   [s for s in dobre if w and wydanie(s) == w],

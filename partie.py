@@ -10,7 +10,9 @@ import re
 JAKOSC = {"2160p": 1, "1440p": .88, "1080p": .8, "720p": .55, "576p": .35, "480p": .3}
 POTRZEBA = {"2160p": 10, "1440p": 4, "1080p": 2, "720p": 1, "576p": .6, "480p": .5}    # GB na godzinę
 WAGI = {"mid": (.4, .3, .3), "pic": (.75, .2, .05), "small": (.2, .25, .55)}
-STYLE = ("stremio", *WAGI)      # stremio = kolejność z dodatku, bez oceny
+STYLE = ("stremio", *WAGI)      # stremio = kolejność z dodatku (przy anime po lekkie_najpierw), bez oceny
+LEKKIE = (150, 350, 600, 1000)  # MB na odcinek anime w 1080p: poniżej pierwszej liczby obraz jest już zbyt ściśnięty
+MALO_SEEDOW = 3
 CAM = re.compile(r"\b(hd)?cam(rip)?\b|telesync|\bhdts\b", re.I | re.A)
 X265 = re.compile(r"x265|h\.?265|hevc|\bav1\b", re.I | re.A)
 ODCINEK = re.compile(r"\bs\d+[ ._]?e\d+(?:v\d)?\b|\b\d{1,2}x\d{2,3}\b|\bs\d+ - \d{1,4}(?:v\d)?\b"
@@ -25,6 +27,23 @@ def ustawienia(d):
             "max": d.get("max") if d.get("max") in JAKOSC else "",
             "seedy": max(0, int(d.get("seeds") or 0)), "polskie": bool(d.get("polish")),
             "q": d.get("q") if d.get("q") in (*JAKOSC, "") else None}
+
+
+def lekkie_najpierw(zrodla, film=False):
+    """Kolejność źródeł anime: najpierw 1080p, a w nim lekkie pliki (ok. 250 MB na odcinek). Reszta zostaje jak w dodatku.
+
+    Rozmiar to preferencja, a nie limit: bez lekkiego wydania, które ktoś udostępnia, pierwsze jest większe 1080p.
+    O kolejności w tym samym przedziale rozmiaru decyduje dodatek, więc 260 MB nie wygrywa z 300 MB mającym więcej seedów."""
+    progi = [x * (4 if film else 1) for x in LEKKIE]        # film trwa tyle, co około cztery odcinki
+
+    def miejsce(s):
+        if s["quality"] != "1080p" or not s["ok"] or CAM.search(f"{s['text']} {s['filename']}"):
+            return 2, 0
+        mb = s["bytes"] / 2 ** 20
+        # paczka podaje rozmiar całości, więc o wielkości odcinka nic nie wiadomo
+        waga = len(progi) if s["pack"] or mb < progi[0] else sum(mb > x for x in progi[1:])
+        return int(not s["ready"] and s["seeds_n"] is not None and s["seeds_n"] < MALO_SEEDOW), waga
+    return sorted(zrodla, key=miejsce)
 
 
 def ocena(s, godziny, styl):

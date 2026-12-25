@@ -2076,8 +2076,12 @@ def find_streams(kind, vid):
                     STREAMS[sid] = s
                 team = grupy.z_opisu(s) if only_groups else grupy.INNA
                 # other = anime spoza grup fansubowych: ukryte i nigdy nie wybierane samo
-                out.append({"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team,
+                out.append({"id": sid, "pos": len(out), "torrent": tag, **describe(s, name), "team": team, "anime": only_groups,
                             "other": only_groups and team == grupy.INNA})
+    if only_groups:     # strona i partie.py wybieraja wedlug pos, wiec ta kolejnosc obowiazuje wszedzie
+        out = partie.lekkie_najpierw(out, kind == "movie")
+        for n, s in enumerate(out):
+            s["pos"] = n
     return {"streams": out, "errors": errors}
 
 
@@ -4003,7 +4007,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <section class="view" id="title" hidden><div class="row"><button id="back" data-ic="back" type="button">Wróć</button><h1 id="tn"></h1><span class="gap"></span><button type="button" id="tfo"></button><button type="button" data-ic="more" data-mnu="tmn" popovertarget="tmn">Więcej</button><div class="mnu" popover id="tmn"><button type="button" id="tau"></button><button type="button" class="dom" id="os">Otwórz w Stremio</button></div></div>
 <p class="dim" id="es" role="status"></p>
 <div class="stack" id="sn" hidden style="flex:1;overflow:hidden"><div class="row" id="stb"><span class="chips" id="season"></span><span class="gap"></span>
-<details id="pf"><summary id="ps"></summary><div class="pop stack"><h2>Jak dobierać źródła</h2><label class="fld">Wybieraj <select id="ws"><option value="stremio">jak w Stremio</option><option value="mid">złoty środek</option><option value="pic">najlepszy obraz</option><option value="small">małe pliki</option></select></label>
+<details id="pf"><summary id="ps"></summary><div class="pop stack"><h2>Jak dobierać źródła</h2><label class="fld">Wybieraj <select id="ws"><option value="stremio">jak w Stremio (anime: lekkie 1080p)</option><option value="mid">złoty środek</option><option value="pic">najlepszy obraz</option><option value="small">małe pliki</option></select></label>
 <label class="fld">Jakość do <select id="wq"><option value="">bez limitu</option><option>2160p</option><option>1080p</option><option>720p</option></select></label>
 <label class="fld">Najmniej seedów <input id="wm" type="number" min="0" max="999" value="5"></label>
 <label class="fld" id="wpl">Pobieraj odcinki naraz <select id="wp"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
@@ -4235,7 +4239,7 @@ async function load(){const n=++req,id=vid(),had_=cur.ep?osrc[id]?.l:cur.kind===
  if(!r){$('streams').replaceChildren();$('cnt').textContent='Szukam źródeł…';try{r=await api(`streams?kind=${cur.kind}&id=`+encodeURIComponent(id))}catch(e){if(n===req){$('cnt').textContent='';$('de').textContent=e.message}return}
   if(n!==req)return;if(cur.ep){osrc[id]={l:r.streams,t:Date.now()};otable()}else if(cur.kind==='series'){found[id]=r.streams;table()}}
  list=r.streams;openId=null;$('de').textContent=r.errors.length?'Nie odpowiedziały: '+r.errors.join('; '):'';draw()}
-// bez wybranego sortowania zostaje kolejnosc z dodatku, czyli taka sama jak w Stremio
+// bez wybranego sortowania zostaje kolejnosc z serwera: taka jak w Stremio, a przy anime najpierw lekkie 1080p
 const shown=()=>{const o={rate:s=>rate(s,hours(),'mid'),q:s=>(QP[s.quality]||0)*1e6+sd(s),seeds:sd,size:s=>-(s.bytes||1e15)}[$('so').value],l=filtered();
  return o?l.map(s=>[o(s),s]).sort((a,b)=>(b[1].ok-a[1].ok)||b[0]-a[0]).map(x=>x[1]):l};
 const filtered=()=>{const w=$('f').value.toLowerCase().split(/\s+/).filter(Boolean);return list.filter(s=>(!s.other||$('ot_').checked)&&(!$('pl').checked||s.polish)&&w.every(x=>(s.quality+' '+s.addon+' '+s.audio+' '+s.subs+' '+s.text).toLowerCase().includes(x)))};
@@ -4274,7 +4278,7 @@ const NEED={'2160p':10,'1440p':4,'1080p':2,'720p':1,'576p':.6,'480p':.5}; // ile
 const WAGI={mid:[.4,.3,.3],pic:[.75,.2,.05],small:[.2,.25,.55]};
 const sd=s=>s.ready?1e5:s.seeds_n??-1;
 const hours=e=>((e||curEp()||cur).runtime||(cur.kind==='series'?45:115))/60;
-// „jak w Stremio”: liczy sie tylko miejsce na liscie dodatku; dodatkowe punkty za wydanie (najwyzej 1) nie zmieniaja kolejnosci
+// „jak w Stremio”: liczy sie tylko miejsce na liscie z serwera (find_streams); dodatkowe punkty za wydanie (najwyzej 1) nie zmieniaja kolejnosci
 function rate(s,h,style){if(style==='stremio')return 1e4-s.pos;const gb=s.bytes/2**30/h,t=s.text+' '+s.filename;
  const need=(NEED[s.quality]||1)*(/x265|h\.?265|hevc|\bav1\b/i.test(t)?.6:1);
  let pic=(QP[s.quality]||.4)*(gb?Math.min(1,Math.max(.4,Math.sqrt(gb/need))):.8);if(/\b(hd)?cam(rip)?\b|telesync|\bhdts\b/i.test(t))pic*=.2;
@@ -4471,7 +4475,7 @@ async function ogo(folder,sub,seen){const os=ogot||ob.items.filter(o=>osel.has(o
  l.forEach(([o,s])=>{if(r.added.includes(s.id))osel.delete(o.id)});jobs();msg(`Dodano do kolejki: ${r.added.length}.`+(r.errors.length?' Pominięte: '+r.errors.join('; '):''),r.errors.length);await oload()}
 $('or').onclick=guard(async()=>{orun++;osrc={};obusy=new Set;await oload(true)});
 $('omore').onclick=()=>{omax+=20;otable();ofind()};
-function draw(){const v=shown();if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też repacki i inne (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
+function draw(){const v=shown();$('so').options[0].textContent=list.some(s=>s.anime)?'Najpierw lekkie 1080p':'Jak w Stremio';if(!v.some(s=>s.id===openId&&s.ok))openId=v.find(s=>s.ok)?.id??null;const hid=list.filter(s=>s.other).length;$('otl').hidden=!hid;$('otn').textContent=`Pokaż też repacki i inne (${hid})`;$('cnt').textContent=!list.length?'Dodatki nie znalazły źródeł.':hid===list.length&&!$('ot_').checked?'Nie ma wydań grup fansubowych.':`Źródła: ${v.length} z ${list.length}`;$('csv').hidden=!list.length;
  const rows=v.map(s=>{const name=s.filename||s.text.split('\n').find(l=>/\.\w{3}$/.test(l))||s.text.split('\n')[1]||s.text,b=el('button',{type:'button',className:'str',disabled:!s.ok,onclick:()=>{openId=s.id;show()}},el('b',{textContent:s.quality||'—'}),el('span',{className:'n',textContent:s.size||'—'}),el('span',{className:s.ready&&s.ok?'own':'',textContent:s.ready&&s.ok?'gotowy':s.seeds?s.seeds+' seedów':''}),
  el('span',{textContent:'Dźwięk: '+(s.audio||'nie podano')}),el('span',{textContent:'Napisy: '+(s.subs||'nie podano')}),el('span',{className:'f',textContent:[name,s.note||s.addon].join(', ')}),el('span',{className:'f t',textContent:s.text}));b.dataset.id=s.id;return b});
  const show=()=>{const s=list.find(s=>s.id===openId);for(const b of rows)b.setAttribute('aria-pressed',b.dataset.id===String(openId));$('dgo').hidden=!s;$('dgo').say?.(s?[s]:[]);if(s)$('dgb').textContent='Pobierz'+(s.bytes?` (${sz(s.bytes)})`:'')};

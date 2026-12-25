@@ -170,13 +170,13 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 - **Ostatnio oglądane:** lista na górze Biblioteki. Film i odcinek zaczynają się tam, gdzie przerwano, a po skończonym odcinku czeka następny.
 - **Openingi i endingi:** są pomijane same, a „Cofnij” przywraca pominięty fragment. Aplikacja bierze je z rozdziałów zapisanych w pliku, a gdy ich nie ma, porównuje dźwięk z innymi odcinkami sezonu, więc potrzebne są co najmniej dwa pobrane odcinki. Wyniki pojawiają się po kilku-kilkunastu sekundach i są zapamiętywane. Jeśli po endingu jest jeszcze scena albo zapowiedź, zostanie odtworzona. Na pasku te fragmenty są fioletowe.
 - **Następny odcinek** włącza się sam po krótkim odliczaniu, jeśli jest pobrany.
-- **Jakość:** oryginał albo niższa, od 1080p do 360p, żeby zużyć mniej danych przy oglądaniu przez internet. Przy każdej podano, ile najwyżej zużyje na godzinę. Obraz jest przeliczany w trakcie oglądania, a plik na dysku się nie zmienia. Wybór jest pamiętany osobno w każdej przeglądarce.
-- **Pasek na dole** ma ikony jak na YouTubie: napisy (podkreślone, gdy są włączone), dźwięk i jakość otwierają menu z pełnymi nazwami, a suwak głośności wysuwa się po najechaniu na głośnik. Po najechaniu na ikonę widać jej nazwę i skrót.
+- **Jakość** (w ustawieniach odtwarzacza): oryginał albo niższa, od 1080p do 360p, żeby zużyć mniej danych przy oglądaniu przez internet. Przy każdej podano, ile najwyżej zużyje na godzinę. Obraz jest przeliczany w trakcie oglądania, a plik na dysku się nie zmienia. Wybór jest pamiętany osobno w każdej przeglądarce.
+- **Pasek na dole** ma ikony jak na YouTubie: po lewej są odtwarzanie, następny odcinek i głośność, a po prawej spis odcinków, napisy (podkreślone, gdy są włączone), telewizor, ustawienia i pełny ekran. Suwak głośności wysuwa się po najechaniu na głośnik. Po najechaniu na ikonę widać jej nazwę i skrót.
 - **Przesuwanie napisów:** gdy napisy się spóźniają albo wyprzedzają dźwięk, otwórz menu napisów i kliknij −1 s, −0,1 s, +0,1 s albo +1 s. Minus pokazuje je wcześniej, plus później. To samo robią klawisze G i H (z Shiftem o sekundę), także w trakcie filmu. Przesunięcie jest pamiętane osobno dla każdego filmu, odcinka i ścieżki napisów, a pliku nie zmienia. Działa też na telewizorze, który przerywa wtedy film na kilka sekund.
 - **Godzina zakończenia** jest obok czasu filmu. Uwzględnia prędkość i fragmenty, które zostaną pominięte.
 - **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, G i H przesuwają napisy, Esc wraca.
-- **Ustawienia** w odtwarzaczu: o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka i wysokość napisów, prędkość oraz wyłączniki trzech automatów powyżej.
+- **Ustawienia** w odtwarzaczu (koło zębate): ścieżka dźwiękowa i jakość obrazu, o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka i wysokość napisów, prędkość oraz wyłączniki trzech automatów powyżej.
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje.
 

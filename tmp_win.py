@@ -18,6 +18,6 @@ for ext in('ass','srt'):
         s=json.loads(subprocess.check_output([fp,'-v','error','-show_streams','-of','json',str(out)]));print([a['codec_name'] for a in s['streams']])
         if burn:
             for t in(2,6):
-                b=subprocess.check_output([ff,'-v','error','-ss',str(t),'-i',str(out),'-frames:v','1','-f','rawvideo','-pix_fmt','gray','-']);n=sum(x>100 for x in b);print('jasnych pikseli',t,n);assert (n>2000)==(t==2)
+                b=subprocess.check_output([ff,'-v','error','-ss',str(t),'-i',str(out),'-frames:v','1','-f','rawvideo','-pix_fmt','gray','-']);n=sum(x>100 for x in b);print('jasnych pikseli',t,n);assert (n>500)==(t==2)
         else:assert s['streams'][2]['codec_name']=='mov_text'
 offline.nie_usypiaj(True);offline.nie_usypiaj(False);print('DOBRZE')

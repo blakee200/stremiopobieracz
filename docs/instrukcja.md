@@ -417,7 +417,9 @@ W odtwarzaczu kliknij ikonę telewizora (albo klawisz T) i wybierz urządzenie z
 
 Obraz jest przeliczany (H.264, najwyżej 1080p, bez HDR) tylko wtedy, gdy urządzenie nie zna jego formatu, np. 10-bitowego H.264 z części anime. Strona wtedy o tym mówi. Napisy z dużego pliku trzeba najpierw z niego wyjąć, więc pierwszy start może potrwać do minuty. Na dekoderze przewijaj ze strony, bo jego pilot może tego nie umieć.
 
-Komputer i telewizor muszą być w tej samej sieci domowej. Za pierwszym razem Windows zapyta, czy przepuścić Pythona przez zaporę: wybierz „Zezwalaj”. Aplikacja otwiera wtedy osobny port (8766) tylko na czas przesyłania i podaje przez niego jeden film pod losowym adresem. Gdy telewizora nie ma na liście, wpisz jego adres IP w „Nie widać telewizora?”.
+Komputer i telewizor muszą być w tej samej sieci domowej. Za pierwszym razem Windows zapyta, czy przepuścić Pythona przez zaporę: wybierz „Zezwalaj”. Aplikacja otwiera wtedy osobny port (8766) tylko na czas przesyłania i podaje przez niego jeden film pod losowym adresem. Gdy okienko nie wyskoczyło albo wybrano w nim „Anuluj”, kliknij „Odblokuj w zaporze” pod listą urządzeń. Dostęp dostaną tylko urządzenia z sieci domowej.
+
+Aplikacja pyta o telewizory całą sieć, a oprócz tego sama łączy się z adresami w sieci domowej, bo zapora albo router potrafią zgubić odpowiedź. Gdy telewizora mimo to nie ma na liście, wpisz jego adres IP w „Nie widać telewizora?”. Samsung może za pierwszym razem zapytać na ekranie, czy zezwolić temu komputerowi.
 
 ## Oglądanie na telewizorze bez komputera
 

@@ -46,6 +46,8 @@ import kalendarz_strona
 import obserwowane
 import odtwarzacz
 import odtwarzacz_strona
+import offline
+import offline_strona
 import partie
 import podglad_strona
 import podsumowanie
@@ -376,6 +378,7 @@ def moved(old, new):
         biblioteka.zapisz()
     odtwarzacz.przenies(old, new)
     kontrola.przenies_powod(old, new)
+    offline.przenies(old, new)
     with LOCK:
         for j in JOBS.values():
             if j["path"] == old:
@@ -437,6 +440,41 @@ def player_open(body):
     after = odtwarzacz.nastepny(path)
     return {**odtwarzacz.nazwa(path), **odtwarzacz.opis(odtwarzacz.sonda(path), path), "watch": odtwarzacz.pozycja(path), "delays": odtwarzacz.przesuniecia(path),
             "next": odtwarzacz.nazwa(after) if after else None, "sub_lang": load_config()["sub_lang"]}
+
+
+# ---------- na iPada i Maca (offline.py) ----------
+def offline_dir():
+    """Obok folderow z filmami, bo tam jest miejsce na duze pliki. Kropka na poczatku chowa folder na Macu."""
+    base = os.path.dirname(os.path.normpath(load_config()["series_dir"]))
+    return os.path.join(base if os.path.isdir(base) else str(CONFIG.parent), ".kinomat-offline")
+
+
+def offline_tools():
+    with SUBS_LOCK:
+        napisy.przygotuj_silnik()
+        napisy.ffmpeg()
+
+
+offline.otworz(CONFIG.with_name("offline.json"), offline_dir, offline_tools)
+
+
+def offline_options(path):
+    path = player_file(path)
+    if not odtwarzacz.programy():
+        if PLAYER["error"] and not PLAYER["busy"]:
+            error, PLAYER["error"] = PLAYER["error"], ""        # nastepne otwarcie okna sprobuje jeszcze raz
+            raise AppError(error)
+        install_player()
+        return {"prepare": True}
+    return offline.opcje(path, load_config()["sub_lang"])
+
+
+def offline_add(body):
+    paths = [player_file(p) for p in body.get("paths") or []]
+    q = int(body.get("q") or 0)
+    if not paths or q and q not in odtwarzacz.JAKOSCI:
+        raise AppError("Nie wiem, co przygotować.")
+    return {"added": offline.dodaj(paths, load_config()["sub_lang"], str(body.get("sub", "auto")), int(body.get("audio", -1)), bool(body.get("burn")), q)}
 
 
 # ---------- zrzuty z odtwarzacza (zrzuty.py) ----------
@@ -2801,12 +2839,14 @@ SUBS_EVERY = float(os.environ.get("PICKER_SUBS", "60"))
 
 
 def busy():
-    return any(j["status"] in ACTIVE for j in list(JOBS.values())) or any(b["state"] == "run" for b in list(BATCHES)) or kontrola.naprawia()
+    return any(j["status"] in ACTIVE for j in list(JOBS.values())) or any(b["state"] == "run" for b in list(BATCHES)) or kontrola.naprawia() or offline.trwa()
 
 
 def quit_app():
     if kontrola.naprawia():
         raise AppError("Trwa naprawa napisów. Poczekaj, aż się skończy, albo ją zatrzymaj.")
+    if offline.trwa():
+        raise AppError("Trwa przygotowywanie albo pobieranie pliku na iPada lub Maca. Poczekaj, aż się skończy, albo go usuń w „Pobieranie”.")
     if busy():
         raise AppError("Trwa pobieranie. Poczekaj, aż się skończy, albo je anuluj.")
     threading.Timer(0.5, UPDATE["server"].shutdown).start()
@@ -2905,7 +2945,7 @@ def save_remote(data):
 def install_update():
     with LOCK:
         if busy():
-            raise AppError("Poczekaj, aż skończą się pobierania i naprawa napisów, i wtedy zaktualizuj.")
+            raise AppError("Poczekaj, aż skończą się pobierania, naprawa napisów i przygotowywanie plików na iPada lub Maca, i wtedy zaktualizuj.")
         if not check_update():
             raise AppError(UPDATE["error"] or "Masz już najnowszą wersję.")
         try:
@@ -3403,7 +3443,7 @@ def pick_folder(initial):
 
 # ---------- HTTP ----------
 PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
-           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan"), ("GET", "/api/kontrola"), ("GET", "/api/kontrola/pliki"),
+           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan"), ("GET", "/api/kontrola"), ("GET", "/api/kontrola/pliki"), ("GET", "/api/offline"),
            ("GET", "/api/wydajnosc"), ("POST", "/api/wydajnosc/strona")}     # o to strona pyta sama
 
 # okna i programy otwieraja sie na komputerze z aplikacja, a wylaczenie z daleka odcieloby dostep
@@ -3442,6 +3482,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, skrot.IKONA, "image/x-icon")
         if self.command == "GET" and u.path in czcionka.PLIKI:
             return self.send(200, czcionka.PLIKI[u.path], "font/woff2")
+        if self.command == "GET" and u.path.startswith("/offline/"):    # zwykly link do pobrania; zamiast naglowka jest losowy adres
+            return self.send_offline(u.path.split("/")[2])
         if self.headers.get("X-Picker") != "1":
             return self.send(403, {"error": "Brak nagłówka aplikacji"})
         if remote and self.command == "POST" and u.path in ONLY_HERE:
@@ -3463,7 +3505,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {})
             self.send(200, self.route(self.command, u.path, a, body))
             failed = False
-        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, zrzuty.BladZrzutu) as e:
+        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, zrzuty.BladZrzutu, offline.BladOffline) as e:
             self.send(400, {"error": str(e)})
         except (OSError, ValueError) as e:
             failed = True
@@ -3507,6 +3549,37 @@ class Handler(BaseHTTPRequestHandler):
             proc.stdout.close()
             proc.wait()
             log.close()
+
+    def send_offline(self, nr):
+        """Gotowy plik jako zalacznik. Z czescia pliku (Range), zeby przerwane pobieranie dalo sie wznowic."""
+        x = offline.plik(nr)
+        if not x:
+            return self.send(404, "Tego pliku już nie ma. Przygotuj go w Kinomacie jeszcze raz.", "text/plain")
+        size, tag, name = os.path.getsize(x["file"]), f'"{x["id"]}"', clean(x["name"]) + ".mp4"
+        part = offline.zakres(self.headers.get("Range"), size) if self.headers.get("If-Range", tag) == tag else None
+        if part is False:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        a, b = part or (0, size - 1)
+        self.send_response(206 if part else 200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Length", str(b - a + 1))
+        if part:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", tag)
+        self.send_header("Cache-Control", "private, no-cache")
+        ascii_name = re.sub(r"[^ -~]|[%\"\\\\]", "_", name)
+        self.send_header("Content-Disposition", f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{urllib.parse.quote(name)}")
+        self.end_headers()
+        self.connection.settimeout(600)     # uspiony iPad nie trzyma polaczenia bez konca
+        try:
+            offline.wyslij(x, a, b, self.wfile.write)
+        except (ConnectionError, TimeoutError):     # przerwane pobieranie
+            pass
+        self.close_connection = True
 
     def send_subs(self, a):
         """Kwestie po jednej w wierszu, od razu gdy ffmpeg na nie trafi."""
@@ -3648,6 +3721,15 @@ class Handler(BaseHTTPRequestHandler):
             return shot_config(body)
         if key == ("POST", "/api/odtwarzacz/otworz"):
             return player_open(body)
+        if key == ("GET", "/api/offline"):
+            return offline.lista()
+        if key == ("GET", "/api/offline/opcje"):
+            return offline_options(a.get("path"))
+        if key == ("POST", "/api/offline"):
+            return offline_add(body)
+        if key == ("POST", "/api/offline/usun"):
+            offline.usun(body.get("id"))
+            return {}
         if key == ("GET", "/api/odtwarzacz/odcinki"):       # tylko pobrane; tytuly i zdjecia strona bierze z /api/episodes
             return [{"season": s, "episode": e, "path": f, **odtwarzacz.pozycja(f)} for s, e, f in odtwarzacz.odcinki(player_file(a.get("path")))]
         if key == ("GET", "/api/odtwarzacz/segmenty"):
@@ -3888,7 +3970,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <p class="dim s" id="clm" role="status"></p><div class="fill" id="clt"></div><div class="act" id="clgo" hidden></div></section>
 
 <section class="view" id="dl" hidden aria-label="Pobieranie"><div class="row"><h1>Pobieranie</h1><span class="dim s" id="bg" hidden>Możesz zamknąć tę kartę. Pobieranie dokończy się w tle.</span><span class="gap"></span><button type="button" id="stopall" hidden></button></div>
-<div class="fill"><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><div class="row"><h2>Zakończone</h2><span class="gap"></span><button type="button" class="sm" id="endall" title="Czyści tylko listę. Pobrane pliki zostają na dysku." hidden>Usuń wszystko</button></div><div id="jobsf"></div></div></div></div></section>
+<div class="fill"><div id="ofl" hidden></div><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><div class="row"><h2>Zakończone</h2><span class="gap"></span><button type="button" class="sm" id="endall" title="Czyści tylko listę. Pobrane pliki zostają na dysku." hidden>Usuń wszystko</button></div><div id="jobsf"></div></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
 <button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="zrzuty">Zrzuty ekranu<small id="zrst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
@@ -4379,7 +4461,7 @@ async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie
  $('jobs').replaceChildren(...act.map(j=>{const wait=j.status==='w kolejce';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'n'+(wait?' dim s':''),textContent:wait?'w kolejce'+(j.total?', '+sz(j.total):''):pct(j)!==null?pc(j):''}),
   b(j,j.status==='napisy'?'Pomiń napisy':j.status==='telewizor'?'Nie kopiuj':'Anuluj',()=>api('cancel',{id:j.id}))),...(wait?[]:[prog(j),...stages(j),el('span',{className:'dim s',textContent:info(j)})]))}),...(act.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Nic się teraz nie pobiera.'})]));
  $('jobsf').replaceChildren(...end.map(j=>{const ok=j.status==='gotowe';return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:j.label}),el('span',{className:'s '+(ok?'own':j.error?'err':'dim'),textContent:ok?'Gotowe':j.error?'Błąd':'Anulowane'})),el('span',{className:'s dim',style:'overflow-wrap:anywhere',textContent:info(j).replace(/^(Gotowe|Błąd): /,'')}),...(ok&&j.why?[whyBox(j.why+(j.again?` Spróbuję sam ${again(j.again)}.`:''),j.subs==='niepewne'?'Czemu niepewne':'Czemu bez napisów')]:[]),
-  el('div',{className:'row'},...(ok&&j.path?[b(j,'Oglądaj',()=>watch(j.path),'main'),b(j,'Otwórz plik',()=>api('biblioteka/pokaz',{job:j.id,folder:false}),'dom'),b(j,'Pokaż w folderze',()=>api('biblioteka/pokaz',{job:j.id,folder:true}),'dom')]:[]),
+  el('div',{className:'row'},...(ok&&j.path?[b(j,'Oglądaj',()=>watch(j.path),'main'),b(j,'Na iPada lub Maca',()=>OFL.open([{path:j.path}])),b(j,'Otwórz plik',()=>api('biblioteka/pokaz',{job:j.id,folder:false}),'dom'),b(j,'Pokaż w folderze',()=>api('biblioteka/pokaz',{job:j.id,folder:true}),'dom')]:[]),
   ...(ok&&j.subs?[...(j.subs==='niepewne'?[b(j,'Wbuduj mimo to',()=>api('subs/again',{id:j.id,force:true}))]:[]),b(j,'Szukaj napisów ponownie',()=>api('subs/again',{id:j.id}))]:[]),...(ok&&st.tv_dir?[b(j,'Kopiuj na TV',()=>api('tv/copy',{id:j.id}))]:[]),
   ...(j.status==='błąd'?[b(j,'Ponów',()=>api('retry',{id:j.id}),'main')]:[]),...(ok?[]:[b(j,'Usuń z listy',async()=>{await api('forget',{id:j.id});jobs()})])))}),...(end.length?[]:[el('p',{className:'dim',style:'padding-top:12px',textContent:'Tu pojawią się gotowe pliki.'})]));
  if(focus?.startsWith('j_'))$(focus)?.focus()}
@@ -4477,11 +4559,11 @@ function clShow(){const l=cln.items,sum=x=>sz(x.reduce((a,i)=>a+i.size,0));clSel
 const clWhat=x=>clName(x)+(x.kind==='series'?`, odcinki ${spans(x.episodes)}`:'');
 $('clx').onclick=()=>location.hash='#biblioteka';$('clu').onchange=guard(async()=>{clSel=new Set;await clLoad({user:$('clu').value});await histLoad()});
 async function libItem(key,sea){const m=await api('biblioteka/pozycja?key='+encodeURIComponent(key));if(libKey()!==key)return;const ser=m.kind==='series',box=$('li'),hs=seen(m);
- const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:'main',type:'button',textContent:f.watch.pos>5?'Wznów od '+hms(f.watch.pos):'Oglądaj',disabled:!f.there,onclick:()=>watch(f.path)}),' ',el('button',{type:'button',className:'dom',title:'W odtwarzaczu na komputerze',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',className:'dom',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),' ',KON.ui(f)[0],...(ser||m.files.length>1?[' ',el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],ser?`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`:`„${f.name}”`,f.season)})]:[])];
+ const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),btns=(f,main)=>[el('button',{className:'main',type:'button',textContent:f.watch.pos>5?'Wznów od '+hms(f.watch.pos):'Oglądaj',disabled:!f.there,onclick:()=>watch(f.path)}),' ',el('button',{type:'button',className:'dom',title:'W odtwarzaczu na komputerze',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),' ',el('button',{type:'button',className:'dom',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),' ',KON.ui(f)[0],' ',OFL.button([f]),...(ser||m.files.length>1?[' ',el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],ser?`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`:`„${f.name}”`,f.season)})]:[])];
  const gone=f=>f.there?'':' (dysk odłączony)',dl=l=>el('dl',{},...l.filter(x=>x[1]).flatMap(([n,v])=>[el('dt',{textContent:n}),el('dd',{textContent:v})]));
  const parts=[...(hs?[el('p',{className:'own',textContent:'✓ '+(ser?'Ostatnio oglądane':'Obejrzane')+(hs.last?' '+hday(hs.last):'')+', '+hs.sources.join(' i ')})]:[]),el('p',{textContent:m.description||(m.id?'Brak opisu.':'Nie wiem na pewno, co to za tytuł. Wskaż go, a pobiorę plakat i opis.')}),dl([['Gatunek',m.genres.join(', ')],['Reżyseria',m.director.join(', ')],['Obsada',m.cast.slice(0,5).join(', ')]])];
  if(ser){const all=[...new Set(m.files.map(f=>f.season))],body=el('div',{className:'stack'}),name=s=>s?'Sezon '+s:'Specjalne';
-  const show=s=>{sea=libItem.sea=s;const miss=m.missing.filter(e=>e.season===s);body.replaceChildren(el('div',{className:'row'},...all.map(x=>{const b=el('button',{type:'button',className:'chip',textContent:name(x),onclick:()=>show(x)});b.setAttribute('aria-pressed',x===s);return b}),el('span',{className:'gap'}),...(all.length>1?[el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!m.files.some(f=>f.season===s&&f.there),onclick:()=>libDel(m,m.files.filter(f=>f.season===s),`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]:[]),
+  const show=s=>{sea=libItem.sea=s;const miss=m.missing.filter(e=>e.season===s);body.replaceChildren(el('div',{className:'row'},...all.map(x=>{const b=el('button',{type:'button',className:'chip',textContent:name(x),onclick:()=>show(x)});b.setAttribute('aria-pressed',x===s);return b}),el('span',{className:'gap'}),OFL.button(m.files.filter(f=>f.season===s),s?'Sezon na iPada lub Maca':'Specjalne na iPada lub Maca'),...(all.length>1?[el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!m.files.some(f=>f.season===s&&f.there),onclick:()=>libDel(m,m.files.filter(f=>f.season===s),`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]:[]),
    ...(miss.length?[el('span',{className:'dim s',textContent:'Brakuje: '+miss.map(e=>e.episode).join(', ')}),el('button',{type:'button',className:'main',textContent:'Pobierz brakujące ('+miss.length+')',onclick:guard(()=>libGet(m,s,miss))})]:[])),
    el('table',{},el('thead',{},el('tr',{},...['Odcinek','Jakość','Rozmiar','Dźwięk','Napisy',''].map((x,i)=>el('th',{textContent:x,className:i===3?'hide':i===4?'m2':''})))),el('tbody',{},...m.files.filter(f=>f.season===s).flatMap(f=>[el('tr',{},el('td',{title:f.path,textContent:f.episode+'. '+(f.title||f.name)+gone(f)},...(f.watch.done||epSeen(hs,f.season,f.episode)?[' ',mark('✓ obejrzany')]:[])),el('td',{className:'n',textContent:f.quality||'nieznana'}),el('td',{className:'n',textContent:sz(f.size)}),
     el('td',{className:'hide',textContent:langs(f.audio,'brak')}),el('td',{className:'m2',textContent:langs(f.subs,'brak')}),el('td',{},...btns(f))),el('tr',{className:'sprw'},el('td',{colSpan:6},f.ui[1]))]))),...noSubsAll(m.files.filter(f=>f.season===s)))};show(all.includes(sea)?sea:all[0]);parts.push(body)}
@@ -4516,7 +4598,7 @@ function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','wa
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -4535,7 +4617,7 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
-                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + zrzuty_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + zrzuty_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + zrzuty_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 
@@ -4612,6 +4694,7 @@ def main():
     wydajnosc.uruchomiono(time.monotonic() - STARTED)
     biblioteka.odswiez(library_dirs)
     kontrola.wznow()
+    offline.uruchom()
     try:
         year_backfill()
     except Exception as e:
@@ -4633,6 +4716,7 @@ def main():
     except KeyboardInterrupt:
         return 0
     finally:
+        offline.zatrzymaj()
         wydajnosc.zapisz()
     srv.server_close()
     if UPDATE["restart"]:

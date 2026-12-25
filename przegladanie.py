@@ -173,7 +173,7 @@ CSS = r"""
 @media(max-width:760px){#lb{display:block;overflow:visible;flex:none}#ltg{padding:0 0 16px;overflow:visible}#ltg>div{display:flex;flex-wrap:wrap;gap:6px}#ltg h2{width:100%;padding:0}.tag{width:auto;border-color:var(--line)}#pgh .pgr{min-height:250px}.pgl .tile{width:112px}.pgr .ar{display:none}#pgf select{flex:1 1 130px}}
 """
 
-HTML = r"""<div class="row" id="pgf"><button type="button" id="pgb" hidden>Wróć</button><span class="row" id="pgs"><select id="pgg" aria-label="Gatunek"></select><select id="pgy" aria-label="Lata"></select>
+HTML = r"""<div class="row" id="pgf"><button type="button" id="pgb" data-ic="back" hidden>Wróć</button><span class="row" id="pgs"><select id="pgg" aria-label="Gatunek"></select><select id="pgy" aria-label="Lata"></select>
 <select id="pgo" aria-label="Ocena"><option value="">Każda ocena</option><option value="6">Ocena od 6</option><option value="7">Ocena od 7</option><option value="8">Ocena od 8</option></select>
 <select id="pgk" aria-label="Kolejność"><option value="">Najpopularniejsze</option><option value="oceny">Najlepiej oceniane</option><option value="nowe">Najnowsze</option></select></span></div>"""
 

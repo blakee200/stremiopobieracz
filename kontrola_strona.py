@@ -5,7 +5,7 @@ CSS = r"""
 .spr{overflow-wrap:anywhere}.spr button{color:var(--fg);margin:2px 0 2px 6px}
 """
 
-HTML = r"""<section class="view" id="kn" hidden aria-label="Napisy w bibliotece"><div class="row"><button type="button" id="knx">Wróć</button><h1>Napisy w bibliotece</h1><span class="gap"></span><button type="button" id="kns" class="main"></button></div>
+HTML = r"""<section class="view" id="kn" hidden aria-label="Napisy w bibliotece"><div class="row"><button type="button" id="knx" data-ic="back">Wróć</button><h1>Napisy w bibliotece</h1><span class="gap"></span><button type="button" id="kns" class="main"></button></div>
 <div class="stack" style="gap:8px"><p class="dim s" id="knm" role="status"></p><progress id="knp" aria-label="Postęp sprawdzania" hidden></progress><p class="dim s" id="knz"></p></div>
 <div class="chips" id="knf" role="group" aria-label="Co pokazać"></div><div class="fill" id="knt"></div><div class="act" id="kngo" hidden></div></section>"""
 

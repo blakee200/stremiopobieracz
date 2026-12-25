@@ -62,9 +62,9 @@ Gdy zaznaczysz więcej niż 5 odcinków, aplikacja domyślnie pobiera je partiam
 - Odcinki bez źródła są pomijane i wypisane z powodem. Na końcu można poszukać ich jeszcze raz jednym przyciskiem. O kłopotach mówi też powiadomienie Windows.
 - Gdy dodatki nie odpowiadają, aplikacja ponawia pytanie po coraz dłuższej przerwie. Zatrzymuje się i podaje powód, gdy nie uda się cała partia, dwie partie z rzędu nie mają źródeł albo brakuje miejsca na dysku.
 
-Aplikacja domyślnie dobiera źródła „jak w Stremio”: bierze pierwsze z listy dodatku, które spełnia Twoje warunki (limit jakości, seedy, „Tylko polskie”, a przy anime grupa fansubowa). Źródła zapasowe idą w tej samej kolejności. Zamiast tego możesz wybrać ocenę „złoty środek”, „najlepszy obraz” albo „małe pliki”.
+Aplikacja domyślnie dobiera źródła „jak w Stremio”: bierze pierwsze z listy dodatku, które spełnia Twoje warunki (limit jakości, seedy, „Tylko polskie”, a przy anime grupa fansubowa). Źródła zapasowe idą w tej samej kolejności. Anime ma własną kolejność, w której pierwsze są [lekkie wydania 1080p](#anime). Zamiast tego możesz wybrać ocenę „złoty środek”, „najlepszy obraz” albo „małe pliki”.
 
-„Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Ten wybór, limit jakości, najmniejsza liczba seedów i „Tylko polskie” są pod jednym przyciskiem obok „Znajdź źródła” i działają wspólnie dla sezonów i watchlisty. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie. Lista źródeł filmu lub odcinka ma tę samą kolejność co w Stremio, a obok filtra możesz wybrać inną.
+„Złoty środek” ocenia obraz (40%), seedy (30%) i rozmiar (30%). Liczba seedów powyżej 100 niczego już nie poprawia, a zbyt mały plik jak na swoją rozdzielczość traci punkty za obraz. Pliki gotowe w Real-Debrid mają pełną ocenę za seedy. To samo wydanie w wielu odcinkach dostaje niewielki bonus. „Najlepszy obraz” i „małe pliki” zmieniają te proporcje. Ten wybór, limit jakości, najmniejsza liczba seedów i „Tylko polskie” są pod jednym przyciskiem obok „Znajdź źródła” i działają wspólnie dla sezonów i watchlisty. Przycisk „Zmień” pozwala wybrać źródło odcinka ręcznie. Lista źródeł filmu lub odcinka ma tę samą kolejność co w Stremio (przy anime najpierw lekkie 1080p), a obok filtra możesz wybrać inną.
 
 Gdy wybierzesz źródło ręcznie i klikniesz „Dopasuj resztę sezonu”, aplikacja poszuka tego samego wydania w pozostałych zaznaczonych odcinkach (albo w całym sezonie, jeśli nic więcej nie zaznaczono): najpierw tego samego torrenta, potem tej samej nazwy bez numeru i tytułu odcinka, a na końcu tej samej grupy i jakości. Wybrane ręcznie wydanie omija limit jakości i seedów. Odcinki, w których go nie ma, dostają źródło dobrane automatycznie i są oznaczone jako „inne wydanie”.
 
@@ -75,6 +75,8 @@ Torrentów z całym sezonem, w których dodatek nie wskazał pliku odcinka, apli
 Na ekranie „Szukaj” wybierz „Anime” i wpisz tytuł po angielsku, po japońsku (`葬送のフリーレン`) albo w romaji (`Sousou no Frieren`). Wyniki pochodzą z bazy [AniList](https://anilist.co), bez konta i klucza. Wszystkie sezony serialu są pod jednym kafelkiem, a po wpisaniu tytułu konkretnego sezonu otwiera się od razu ten sezon.
 
 Anime, którego nie ma w katalogu Stremio, też się pojawia. Źródła do niego mają jednak tylko dodatki, które znają numery Kitsu, np. Torrentio, a odcinki nie mają tytułów.
+
+**Najpierw lekkie 1080p:** wydania anime w 1080p ważą od około 250 MB do ponad 1 GB za odcinek. Aplikacja wybiera i pokazuje najpierw te do 350 MB, potem do 600 MB, do 1 GB i na końcu większe. W tym samym przedziale decyduje kolejność z dodatku. To preferencja, a nie limit: gdy lekkiego wydania nie ma albo ma mniej niż 3 seedy, pierwsze jest większe 1080p. Pliki poniżej 150 MB nie mają pierwszeństwa, bo zwykle są zbyt mocno ściśnięte. Dla filmów anime progi są cztery razy wyższe. Inne jakości są za 1080p. Kolejność obowiązuje na liście źródeł, przy całych sezonach, partiach i autopobieraniu, dopóki wybór źródeł jest ustawiony na „jak w Stremio”.
 
 **Źródła tylko od grup fansubowych:** przy anime (seriale i filmy) aplikacja pokazuje i dobiera tylko wydania podpisane nazwą grupy w nawiasie na początku, np. `[SubsPlease] Tytuł - 05`. Przy doborze według oceny (np. „złoty środek”) znane grupy fansubowe dostają dodatkowe punkty. Ukryte są grupy repackowe, które zmniejszają cudze wydania (np. Judas, ASW, EMBER, Anime Time, DKB), wydania „raw” bez tłumaczenia i pliki bez podpisu. Gdy odcinek nie ma żadnego wydania grupy fansubowej, nic nie dobierze się samo. W panelu źródeł możesz wtedy zaznaczyć „Pokaż też repacki i inne” i wybrać plik ręcznie. Aplikacja zapamięta to zaznaczenie. Listy grup są w pliku `grupy.py`.
 
@@ -96,7 +98,7 @@ Aplikacja pokaże filmy z listy, po 10 naraz, i do każdego dobierze źródło t
 
 Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliotece. Gdy wyjdzie nowy odcinek, ekran „Seriale” pokaże go z dobranym źródłem, a liczba przy nazwie ekranu w menu powie, ile odcinków czeka. Domyślnie nic nie pobiera się samo: kliknij „Pobierz” przy odcinku albo zaznacz kilka. „Zmień” pokazuje wszystkie źródła, a „Pomiń” usuwa odcinek z listy.
 
-**Autopobieranie wybranych seriali:** zaznacz „Pobieraj automatycznie” przy serialu na ekranie „Seriale” albo kliknij „Pobieraj nowe same” na liście jego odcinków. Nowy odcinek pobierze się wtedy bez klikania, razem z napisami. Pozostałe seriale dalej czekają na kliknięcie.
+**Autopobieranie wybranych seriali:** zaznacz „Pobieraj automatycznie” przy serialu na ekranie „Seriale” albo wybierz „Pobieraj nowe same” w menu „⋯” na stronie serialu. Nowy odcinek pobierze się wtedy bez klikania, razem z napisami. Pozostałe seriale dalej czekają na kliknięcie.
 
 - Dotyczy odcinków, które wyjdą od tej pory, i premier z ostatniej doby. Starsze zaległe odcinki czekają na kliknięcie.
 - Źródło jest dobierane według tych samych ustawień co na ekranie „Seriale” (kolejność, najwyższa jakość, seedy, tylko polskie).
@@ -141,9 +143,9 @@ Gdy zatrzymasz mysz na plakacie albo na karcie w „Ostatnio oglądane”, kafel
 
 Pobrane tytuły są podzielone na podpisane rzędy, np. „Akcja – filmy”, „Thriller – filmy” i „Akcja – seriale”. Anime (seriale i filmy) mają własny rząd na górze i własną pozycję w filtrach, więc nie ma ich wśród zwykłych filmów i seriali. Tytuł z kilkoma gatunkami jest w każdym pasującym rzędzie, a „Zobacz wszystko” otwiera cały rząd. Zamiast gatunków możesz wybrać podział na dekady albo „Wszystkie razem”.
 
-Z lewej są filtry: rodzaj, gatunki i dekady, z liczbą tytułów. Przycisk „Filtry” chowa i pokazuje ten panel, a na telefonie jest on na początku schowany. Możesz je łączyć, np. „Filmy”, „Horror” i „Lata 70.”. Dwa gatunki naraz pokazują tytuły, które mają oba.
+Z lewej są filtry: rodzaj, gatunki i dekady, z liczbą tytułów. Ikona filtrów (trzy kreski) chowa i pokazuje ten panel, a cyfra na niej to liczba włączonych filtrów, a na telefonie jest on na początku schowany. Możesz je łączyć, np. „Filmy”, „Horror” i „Lata 70.”. Dwa gatunki naraz pokazują tytuły, które mają oba.
 
-Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz przyciskiem „Foldery”. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
+Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz w menu „⋯” → „Foldery”. W tym samym menu zmienisz podział na rzędy i kolejność. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 
 Film, odcinek, sezon albo cały serial usuniesz w jego widoku. Aplikacja pyta o potwierdzenie i przenosi pliki do Kosza razem z osobnymi napisami i pustym folderem, a Jellyfin dostaje o tym informację. Z pendrive’a i dysku sieciowego pliki znikają od razu, bo nie ma tam Kosza.
 
@@ -153,7 +155,7 @@ Pliki na odłączonym dysku zostają w bibliotece.
 
 Zakładka „Kolekcje” w Bibliotece zna 245 sag, np. „Gwiezdne wojny”, „Harry Potter” i „Jamesa Bonda”. Na górze są te, z których masz już jakiś film, razem z informacją, ile części brakuje.
 
-Po wejściu w sagę widzisz wszystkie filmy w kolejności premier. Przy sagach, w których historia biegnie inaczej, możesz przełączyć listę na kolejność wydarzeń. Brakujące filmy są od razu zaznaczone: kliknij „Znajdź źródła”, a potem „Pobierz zaznaczone”. „Bez pobocznych” pomija spin-offy, np. „Rogue One”. Zapowiedzi są na liście, ale nie da się ich zaznaczyć przed premierą. Nic nie pobiera się samo.
+Po wejściu w sagę widzisz wszystkie filmy w kolejności premier. Przy sagach, w których historia biegnie inaczej, możesz przełączyć listę na kolejność wydarzeń. Brakujące filmy są od razu zaznaczone: kliknij „Znajdź źródła”, a potem „Pobierz zaznaczone”. „Zaznacz bez pobocznych” w menu „⋯” pomija spin-offy, np. „Rogue One”. Zapowiedzi są na liście, ale nie da się ich zaznaczyć przed premierą. Nic nie pobiera się samo.
 
 Jeśli film należy do sagi, zobaczysz to też przy nim, np. „Część 3 z 12: Gwiezdne wojny”: w Bibliotece, w panelu ze źródłami i nad wynikami szukania.
 
@@ -161,7 +163,7 @@ Sagi są rozpoznawane po numerze filmu, a nie po tytule, więc remake o tej same
 
 ### Sprawdzanie napisów
 
-Przycisk „Napisy” w Bibliotece otwiera ekran, który sprawdza wszystkie filmy i odcinki, także te pobrane dawno. Najpierw szybko przegląda, jakie napisy są w plikach i obok nich, a potem porównuje je z dźwiękiem. Przy dużej bibliotece trwa to kilka godzin, ale działa w tle, możesz je zatrzymać, a wyniki są zapamiętywane, więc następnym razem sprawdzane są tylko nowe i zmienione pliki. Samo sprawdzanie niczego nie zmienia.
+„Napisy” w menu „⋯” Biblioteki otwierają ekran, który sprawdza wszystkie filmy i odcinki, także te pobrane dawno. Najpierw szybko przegląda, jakie napisy są w plikach i obok nich, a potem porównuje je z dźwiękiem. Przy dużej bibliotece trwa to kilka godzin, ale działa w tle, możesz je zatrzymać, a wyniki są zapamiętywane, więc następnym razem sprawdzane są tylko nowe i zmienione pliki. Samo sprawdzanie niczego nie zmienia.
 
 | Co znajduje | Co robi „Napraw zaznaczone” |
 |---|---|
@@ -176,7 +178,7 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 
 **Znaki wodne:** podpisy grup i tłumaczy (np. „[Mioro-Subs]”), adresy stron z napisami i reklamy znikają same. Nowe napisy są czyszczone od razu, odtwarzacz ukrywa rozpoznane podpisy, a pliki, które już masz, aplikacja przegląda w tle po jednym, od tytułów oglądanych ostatnio. Czeka, gdy coś oglądasz w Kinomacie. Obraz, dźwięk i czasy zostają bez zmian. Na ekranie „Napisy” widać postęp, przycisk „Wstrzymaj” i listę „Co usunięto”. Napisy sprzed zmiany są w folderze danych aplikacji, w `napisy_przed_czyszczeniem`. W plikach innych niż MKV czyszczone są tylko osobne napisy obok filmu, a znaków będących częścią obrazu nie da się usunąć.
 
-**Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” (przy odcinku jest w menu „⋯”). Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
+**Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” w menu „⋯”. Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
 
 ### Odtwarzacz
 
@@ -358,7 +360,7 @@ Napisy z baz dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwpo
 
 Gdy film zostaje bez napisów, przy nim samym (w „Pobieraniu”, w Bibliotece i na ekranie „Napisy”) jest powód: które źródła sprawdzono i czy napisów tam nie ma, są, ale nie pasują, czy źródło nie odpowiedziało albo skończył się dzienny limit.
 
-Gdy przeszkodził dzienny limit albo źródło, które nie odpowiadało, film trafia na listę „Czekają na napisy” (Biblioteka → „Napisy”) z godziną następnej próby. Po odnowieniu limitu aplikacja sama szuka tych napisów jeszcze raz, od najdłużej czekających, i dodaje tylko te, których jest pewna. Gdy limit znowu się skończy, reszta czeka do następnego odnowienia. Komputer nie musi być wtedy włączony, bo zaległe próby ruszają po uruchomieniu aplikacji. Źródło, które nie odpowiada, jest sprawdzane po godzinie, a potem coraz rzadziej, przez kilka dni. Filmy, do których napisów nie ma w żadnym źródle, nie trafiają na tę listę. „Spróbuj teraz” nie czeka na limit, a „Nie szukaj” zdejmuje film z listy.
+Gdy przeszkodził dzienny limit albo źródło, które nie odpowiadało, film trafia na listę „Czekają na napisy” (Biblioteka → „⋯” → „Napisy”) z godziną następnej próby. Po odnowieniu limitu aplikacja sama szuka tych napisów jeszcze raz, od najdłużej czekających, i dodaje tylko te, których jest pewna. Gdy limit znowu się skończy, reszta czeka do następnego odnowienia. Komputer nie musi być wtedy włączony, bo zaległe próby ruszają po uruchomieniu aplikacji. Źródło, które nie odpowiada, jest sprawdzane po godzinie, a potem coraz rzadziej, przez kilka dni. Filmy, do których napisów nie ma w żadnym źródle, nie trafiają na tę listę. „Spróbuj teraz” nie czeka na limit, a „Nie szukaj” zdejmuje film z listy.
 
 ### Tłumaczenie anime z angielskiego
 
@@ -393,7 +395,7 @@ Komputer i telewizor muszą być w tej samej sieci domowej. Za pierwszym razem W
 
 ## Oglądanie na telewizorze bez komputera
 
-W Ustawieniach, w „Telewizor”, wybierz pendrive albo dysk USB (sformatowany jako exFAT). Aplikacja kopiuje na niego gotowe filmy, automatycznie albo przyciskiem „Kopiuj na TV”. Dźwięk DTS, TrueHD i FLAC zamienia na Dolby Digital Plus, bo telewizory Samsung go nie odtwarzają. Obraz zostaje bez zmian, a oryginał na komputerze nietknięty.
+W Ustawieniach, w „Telewizor”, wybierz pendrive albo dysk USB (sformatowany jako exFAT). Aplikacja kopiuje na niego gotowe filmy, automatycznie albo po wybraniu „Kopiuj na TV” w menu „⋯” przy gotowym pobraniu. Dźwięk DTS, TrueHD i FLAC zamienia na Dolby Digital Plus, bo telewizory Samsung go nie odtwarzają. Obraz zostaje bez zmian, a oryginał na komputerze nietknięty.
 
 ## Dźwięk i napisy na liście
 

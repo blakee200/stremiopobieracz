@@ -49,6 +49,7 @@ import formaty
 import miernik
 import obrazki
 import tlumacz
+import znaki
 
 MAC = sys.platform == "darwin"
 if MAC and not ssl.get_default_verify_paths().cafile and os.path.exists("/etc/ssl/cert.pem"):
@@ -1908,13 +1909,18 @@ def wbuduj(p, srt, out, jezyk, zostaw=(), podpisz=False, tytul=""):
     if p.stat().st_size * 1.02 > shutil.disk_usage(out.parent).free:
         raise BladApi("Za mało miejsca na dysku na plik z napisami.")
     ff, fp = ffmpeg()
-    tmp = out.with_name(out.stem + ".tworzenie")
+    tmp, czyste = out.with_name(out.stem + ".tworzenie"), None
     mow("  tworzę plik z wbudowanymi napisami...")
     we = info(fp, p)
     try:
         ass, zostaw = bool(srt) and Path(srt).suffix.lower() in (".ass", ".ssa"), list(zostaw)
         formaty = (["ass" if ass else "subrip"] if srt else []) + [f for _, f in zostaw]
         cmd = [ff, "-v", "error", "-y", "-fflags", "+genpts", "-i", p]
+        if srt and (nowe := znaki.plik(Path(srt).read_bytes(), Path(srt).suffix)[0]):
+            fd, czyste = tempfile.mkstemp(Path(srt).suffix)
+            with open(fd, "wb") as f:
+                f.write(nowe)
+            srt = czyste
         if srt:
             cmd += ([] if ass else ["-sub_charenc", "UTF-8"]) + ["-i", srt]
         cmd += ["-map", "0:v", "-map", "0:a?"] + ["-map", "1:0"] * bool(srt)
@@ -1944,6 +1950,8 @@ def wbuduj(p, srt, out, jezyk, zostaw=(), podpisz=False, tytul=""):
         os.replace(tmp, out)
     finally:
         tmp.unlink(missing_ok=True)
+        if czyste:
+            Path(czyste).unlink(missing_ok=True)
 
 
 def eksportuj(p, srt, k):
@@ -2059,7 +2067,12 @@ def obsluz(p, k, bazy, nadpisz=False, wlasne=None, opis_pliku=None, wbudowane=Tr
     chyba że trwa to długo (k["dlugo"]). k["tlumaczenie"] przy 'ok': "angielskiego" albo nazwa bazy, której polski tekst ustawiono według angielskich."""
     WOLNY_DYSK.clear()
     try:
-        return _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane)
+        wynik = _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane)
+        if wynik in ("ok", "niepewne"):
+            out = cel(p, k["jezyk"])
+            if czyste := znaki.plik(out.read_bytes(), out.suffix)[0]:
+                out.write_bytes(czyste)
+        return wynik
     finally:
         WOLNY_DYSK.set()
         posprzataj(p)

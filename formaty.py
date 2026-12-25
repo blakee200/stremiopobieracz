@@ -9,6 +9,8 @@ import statistics
 import zipfile
 from collections import Counter, defaultdict
 
+import znaki
+
 ROZSZERZENIA = (".srt", ".ass", ".ssa", ".sub", ".txt", ".vtt")
 WIERSZ = 42             # tyle znaków mieści się w wierszu na telewizorze
 CZESC = re.compile(r"(?i)[ ._\-(\[]*(?:cd|dvd|part|cz(?:[eę][sś][cć])?)[ ._]*(\d)\b\)?\]?")
@@ -172,7 +174,7 @@ def odczytaj(b, fps=None):
                           if re.sub(r"</?i>", "", w).strip() and not TECHNICZNE.match(w))
         if tekst:
             wynik.append((a, z, tekst, szyld))
-    return wynik
+    return znaki.z_kwestii(wynik)
 
 
 def ukosniki(t):

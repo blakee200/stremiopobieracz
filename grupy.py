@@ -1,7 +1,7 @@
-"""Anime: kto przygotował wydanie. Źródłami anime są pliki podpisane przez grupy fansubowe, np. „[SubsPlease] Tytuł - 05”, lekkie repacki 1080p (partie.lekki) i repacki 1080p od ULUBIONE.
+"""Anime: kto przygotował wydanie. Źródłami anime są pliki podpisane przez grupy fansubowe, np. „[SubsPlease] Tytuł - 05”, oraz repacki grup z listy REPACK.
 
 Grupy na Nyaa podpisują pliki nazwą w nawiasie. Tak samo robią jednak grupy repackowe, które tylko zmniejszają
-cudze wydania, dlatego są wymienione z nazwy. Grupa spoza obu list przechodzi, ale dostaje mniej punktów niż znana.
+cudze wydania, dlatego są wymienione z nazwy: zajmują mniej miejsca, więc mają pierwszeństwo. Grupa spoza obu list przechodzi, ale dostaje mniej punktów niż znana.
 """
 import re
 

@@ -34,7 +34,7 @@ def progi(film):
 
 
 def lekki(s, film=False):
-    """Lekki plik 1080p z anime. Takie repacki są dopuszczone, choć pozostałe są ukryte."""
+    """Lekki plik 1080p z anime."""
     dol, gora = progi(film)[:2]
     return s["quality"] == "1080p" and not s["pack"] and dol <= s["bytes"] / 2 ** 20 <= gora
 
@@ -44,7 +44,7 @@ def lekkie_najpierw(zrodla, film=False):
 
     Rozmiar to preferencja, a nie limit: bez lekkiego wydania, które ktoś udostępnia, pierwsze jest większe 1080p.
     Judas (grupy.ULUBIONE) do 600 MB jest przed wszystkimi, a cięższy na początku swojego przedziału.
-    W tym samym przedziale rozmiaru fansuby są przed repackami, a dalej decyduje dodatek, więc 260 MB nie wygrywa z 300 MB mającym więcej seedów."""
+    W tym samym przedziale rozmiaru repacki są przed fansubami, a dalej decyduje dodatek, więc 260 MB nie wygrywa z 300 MB mającym więcej seedów."""
     prog = progi(film)
 
     def miejsce(s):
@@ -53,7 +53,7 @@ def lekkie_najpierw(zrodla, film=False):
         mb = s["bytes"] / 2 ** 20
         # paczka podaje rozmiar całości, więc o wielkości odcinka nic nie wiadomo
         waga = len(prog) if s["pack"] or mb < prog[0] else sum(mb > x for x in prog[1:])
-        return int(not s["ready"] and s["seeds_n"] is not None and s["seeds_n"] < MALO_SEEDOW), 0 if s["fav"] and waga <= 1 else waga, 0 if s["fav"] else 1 + s["repack"], waga
+        return int(not s["ready"] and s["seeds_n"] is not None and s["seeds_n"] < MALO_SEEDOW), 0 if s["fav"] and waga <= 1 else waga, 0 if s["fav"] else 2 - s["repack"], waga
     return sorted(zrodla, key=miejsce)
 
 

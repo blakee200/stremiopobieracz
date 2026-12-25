@@ -14,9 +14,9 @@ CSS = r"""
 NAV = ('<button type="button" data-v="rekomendacje"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" '
        'stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2-4.6-2.5-4.6 2.5.9-5.2L2.5 8l5.2-.7z"/></svg>Rekomendacje</button>')
 
-HTML = r"""<section class="view" id="rek" hidden aria-label="Rekomendacje"><div class="row"><h1>Rekomendacje</h1><span class="tabs" role="tablist" aria-label="Rekomendacje"><button type="button" role="tab" data-r="">Propozycja</button><button type="button" role="tab" data-r="quiz">Quiz</button><button type="button" role="tab" data-r="listy">Listy</button></span></div>
+HTML = r"""<section class="view" id="rek" hidden aria-label="Rekomendacje"><div class="row"><h1>Rekomendacje</h1><span class="tabs" role="tablist" aria-label="Rekomendacje"><button type="button" role="tab" data-r="">Propozycja</button><button type="button" role="tab" data-r="quiz">Quiz</button><button type="button" role="tab" data-r="listy">Listy</button><button type="button" role="tab" data-r="premiery">Premiery</button></span></div>
 <div class="row" id="rs_"><span class="chips" id="rd" role="group" aria-label="Dział"></span><span class="gap"></span><span class="chips" id="rz" role="group" aria-label="Skąd tytuły"></span></div>
-<p class="dim s" id="rm" role="status"></p><div class="fill"><div id="rq" hidden></div><div id="rk" hidden></div><div id="ra"></div><div id="rl" hidden></div></div></section>"""
+<p class="dim s" id="rm" role="status"></p><div class="fill"><div id="rq" hidden></div><div id="rk" hidden></div><div id="ra"></div><div id="rl" hidden></div><div id="pr" hidden></div></div></section>"""
 
 JS = r"""
 // ---------- rekomendacje i quizy ----------
@@ -105,9 +105,9 @@ async function lists(r){const old=$('rl').querySelector('textarea'),me=n;r=r||aw
  $('rl').hidden=false;if(r.mine.some(x=>x.left))lt=setTimeout(()=>lists().catch(()=>{}),3e3);else if(old)for(const k in data)delete data[k]}
 // ---- wejscie na ekran ----
 const chip=(o,on,set)=>Object.entries(o).map(([k,t])=>{const b=btn(Array.isArray(t)?t[0]:t,async()=>{if(on===k)return;set(k);await enter()},'chip');b.setAttribute('aria-pressed',k===on);return b});
-const enter=async k=>{const t=k===undefined?tab:['quiz','listy'].includes(k)?k:'',moved=k===undefined||t!==tab;tab=t;$('rs_').hidden=t==='listy';$('rz').hidden=t!=='';
+const enter=async k=>{const t=k===undefined?tab:['quiz','listy','premiery'].includes(k)?k:'',moved=k===undefined||t!==tab;tab=t;$('rs_').hidden=t==='listy';$('rz').hidden=t!=='';
  $('rd').replaceChildren(...chip(SEC,sec,x=>{localStorage.rekSec=sec=x}));$('rz').replaceChildren(...chip(Object.fromEntries(Object.entries(SRC_).filter(([k])=>fit(k))),from(),x=>{localStorage.rekSrc=src=x}));for(const b of $('rek').querySelectorAll('[data-r]'))b.setAttribute('aria-selected',b.dataset.r===t);
- if(moved)clear();try{if(t==='listy'){say('');return await lists()}if(t){if(moved)await quiz();return}const key=sec+from();await load(from());if(tab===t&&sec+from()===key)await offer()}catch(e){say('');throw e}};
+ if(moved)clear();if(t==='premiery'){$('rd').replaceChildren();return PREM.enter()}PREM.leave();try{if(t==='listy'){say('');return await lists()}if(t){if(moved)await quiz();return}const key=sec+from();await load(from());if(tab===t&&sec+from()===key)await offer()}catch(e){say('');throw e}};
 for(const b of $('rek').querySelectorAll('[data-r]'))b.onclick=()=>{const h='#rekomendacje'+(b.dataset.r?'/'+b.dataset.r:'');if(location.hash===h)guard(enter)();else location.hash=h};
 return{enter:guard(k=>enter(k||''))}})();
 """

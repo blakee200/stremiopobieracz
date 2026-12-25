@@ -50,6 +50,8 @@ import podsumowanie
 import podsumowanie_strona
 import postep
 import powiadomienia
+import premiery
+import premiery_strona
 import przegladanie
 import przesylanie
 import rekomendacje
@@ -1302,6 +1304,75 @@ def title_lists(body=None):
             raise AppError(error)
     match_titles()
     return {**rekomendacje.listy(), "linked": bool(load_config()["watchlista"].get("url"))}
+
+
+# ---------- premiery pod gust (premiery.py) ----------
+premiery.otworz(CONFIG.with_name("premiery.json"))
+
+
+def collect_premieres():
+    """Kolejne sezony sprawdzamy przy serialach z biblioteki, z historii i obserwowanych; anime ma sezony z AniList."""
+    cfg = load_config()
+    shows = {f["id"]: f for f in biblioteka.do_rekomendacji() if f["kind"] == "series" and not is_anime(f)}
+    for x in watch_history()["items"]:
+        if x.get("kind") == "series" and x["id"]:
+            shows.setdefault(x["id"], x)
+    for vid in list(obserwowane.SERIALE):
+        shows.setdefault(vid, {})
+    shows = [{"id": vid} for vid in shows if biblioteka.IMDB.fullmatch(vid) and not anime.to_anime(vid, ())]
+    ask_letterboxd([])
+    acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
+    premiery.zbierz(cfg["tmdb"].get("klucz", ""), shows[:80], name,
+                    acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else "")
+
+
+def watch_premieres():
+    premiery.RUCH.wait(90)      # po starcie najpierw to, na co ktos czeka
+    while not UPDATE["restart"]:
+        asked = premiery.RUCH.is_set()
+        premiery.RUCH.clear()
+        if asked or not premiery.czeka():
+            try:
+                collect_premieres()
+            except Exception as e:
+                print("Premiery:", explain(e))
+        premiery.RUCH.wait(min(3600, max(60, premiery.czeka())))
+
+
+def premieres(section):
+    if section not in premiery.DZIALY:
+        raise AppError("Nieznany dział premier.")
+    if section not in premiery.DANE["zebrane"] and not premiery.STAN["proba"]:
+        premiery.RUCH.set()
+    waiting = premiery.STAN["trwa"] or premiery.RUCH.is_set()
+    pool = "anime" if section == "manga" else section
+    mine, watched = title_pool(pool, "biblioteka")
+    wall = [f["id"] for f in watchlist()["films"]] if section in ("film", "serial") else []
+    numbers = []
+    if pool == "anime":
+        ids = {f["id"] for f in [*mine, *watched]}
+        numbers = [nr for nr, v in list(anime.MAPA.items()) if v[0] and v[0] in ids or v[1] and f"kitsu:{v[1]}" in ids]
+    items, taste = premiery.dopasuj(section, watched, mine, wall, numbers)
+    return {"items": items, "taste": taste, "busy": waiting, "error": premiery.DANE["bledy"].get(section, ""), "time": premiery.DANE["czas"].get(section, 0),
+            "hidden": len(premiery.DANE["ukryte"]), "tmdb": bool(load_config()["tmdb"].get("klucz"))}
+
+
+def premieres_change(body):
+    if body.get("refresh"):
+        premiery.RUCH.set()
+    elif "hide" in body:
+        premiery.ukryj(str(body["hide"]) if body["hide"] else None)
+    return {}
+
+
+def premiere_anime(number):
+    """Numer AniList -> tytul, ktory otwiera sie jak kazdy inny."""
+    m = anime.wpis(number)
+    found = anime.polacz(m, biblioteka.z_cinemeta) if m else None
+    if not found:
+        raise AppError("Tego anime nie ma jeszcze w katalogu, więc nie da się go otworzyć. Zwykle dochodzi bliżej premiery.")
+    o = found["opis"]
+    return {"id": found["id"], "kind": found["kind"], "name": o["name"], "year": o["year"], "poster": o["poster"], "season": found["season"]}
 
 
 # ---------- obserwowane seriale (obserwowane.py) ----------
@@ -3406,6 +3477,12 @@ class Handler(BaseHTTPRequestHandler):
             return watch_history(a.get("refresh") == "1")
         if key == ("GET", "/api/podsumowanie"):
             return year_summary(int(a.get("rok") or 0), a.get("hurt") == "1")
+        if key == ("GET", "/api/premiery"):
+            return premieres(a.get("section", "film"))
+        if key == ("POST", "/api/premiery"):
+            return premieres_change(body)
+        if key == ("GET", "/api/premiery/anime"):
+            return premiere_anime(int(a["nr"]))
         if key == ("GET", "/api/rekomendacje"):
             return recommend(a.get("section", "film"), a.get("source"), [i for i in a.get("ids", "").split(",") if i])
         if key == ("GET", "/api/rekomendacje/film"):
@@ -4324,7 +4401,7 @@ setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()
 for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
-                    ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", rekomendacje_strona.JS),
+                    ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
                     ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
@@ -4412,6 +4489,7 @@ def main():
     threading.Thread(target=watch_batches, daemon=True).start()
     threading.Thread(target=watch_episodes, daemon=True).start()
     threading.Thread(target=watch_subs, daemon=True).start()
+    threading.Thread(target=watch_premieres, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:

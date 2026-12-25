@@ -4,14 +4,18 @@ Filmy i seriale są z katalogów Cinemeta (tych samych, co w Stremio), a anime z
 albo do gatunku, albo do jednego roku, nigdy do obu naraz. Dlatego przy wybranych latach bierzemy pełne listy
 z każdego roku i resztę filtrujemy oraz sortujemy sami.
 """
+import hashlib
 import json
+import os
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import anime
 import biblioteka
+import plakaty
 
 # wspólne dla całej aplikacji: nazwa z Cinemeta albo AniList -> polska
 GATUNKI = {
@@ -36,9 +40,27 @@ STRON_ROKU = 24         # najwięcej stron z jednego roku (najdłuższe mają ok
 STRON_OGOLEM = 20       # bez lat sortujemy tysiąc najpopularniejszych
 ZNANE = 500             # przy ocenach najpierw znane tytuły, bo te z garstką głosów miewają 9,9
 PAMIEC = 6 * 3600
+PAMIEC_LAT = 3 * 86400  # listy z wybranych lat prawie się nie zmieniają, a jedna to setki zapytań
+NA_DYSKU = 90 * 86400   # nieodświeżane tak długo znikają z dysku
 LOCK = threading.Lock()
 STRONY = {}             # klucz -> (czas, wynik)
 PRACOWNICY = ThreadPoolExecutor(16, thread_name_prefix="katalog")
+W_TLE = ThreadPoolExecutor(2, thread_name_prefix="katalog-tlo")     # osobno, bo odświeżanie samo zleca pracę PRACOWNIKOM
+DYSK = {"folder": None}
+ODSWIEZANE = {}         # klucz -> do kiedy nie zaczynać odświeżania (trwa albo właśnie się nie udało)
+
+# rzędy na start, po kolei; strona dostaje je stąd, a aplikacja wczytuje je na zapas
+RZEDY = {
+    "all": [{"kind": "movie"}, {"kind": "series"}, {"kind": "anime"}, {"kind": "movie", "g": "Thriller"}, {"kind": "series", "g": "Crime"},
+            {"kind": "anime", "g": "Action"}, {"kind": "movie", "g": "Sci-Fi"}, {"kind": "series", "g": "Comedy"}, {"kind": "movie", "g": "Horror"},
+            {"kind": "movie", "y": "1990-1999"}, {"kind": "anime", "g": "Romance"}, {"kind": "movie", "g": "Comedy"}],
+    "movie": [{}, {"g": "Horror"}, {"g": "Thriller"}, {"y": "1990-1999"}, {"y": "1980-1989"}, {"y": "1970-1979"},
+              *({"g": g} for g in ("Comedy", "Sci-Fi", "Crime", "Action", "Animation", "Fantasy", "Drama", "Romance", "War", "Western", "Documentary"))],
+    "series": [{}, *({"g": g} for g in ("Crime", "Drama", "Horror", "Thriller", "Comedy", "Sci-Fi")), {"y": "2000-2009"}, {"y": "1990-1999"},
+               *({"g": g} for g in ("Fantasy", "Animation", "Documentary"))],
+    "anime": [{}, *({"g": g} for g in ("Action", "Horror", "Psychological", "Romance")), {"y": "2000-2009"}, {"y": "1990-1999"},
+              *({"g": g} for g in ("Slice of Life", "Sci-Fi", "Fantasy"))]}
+RZEDY = {k: [{"kind": k, **r} for r in l] for k, l in RZEDY.items()}
 
 
 def pamietaj(klucz, zrob):
@@ -47,11 +69,106 @@ def pamietaj(klucz, zrob):
     if wynik is not None and time.time() - kiedy < PAMIEC:
         return wynik
     wynik = zrob()
+    zapamietaj(klucz, time.time(), wynik)
+    return wynik
+
+
+def zapamietaj(klucz, kiedy, wynik):
     with LOCK:
         for k in [k for k, (t, _) in STRONY.items() if time.time() - t > PAMIEC]:
             del STRONY[k]
-        STRONY[klucz] = (time.time(), wynik)
+        STRONY[klucz] = (kiedy, wynik)
+
+
+# ---------- listy na dysku ----------
+def otworz(folder):
+    DYSK["folder"] = Path(folder)
+    try:
+        for x in os.scandir(folder):
+            if time.time() - x.stat().st_mtime > NA_DYSKU:
+                os.remove(x.path)
+    except OSError:
+        pass
+
+
+def plik(klucz):
+    return DYSK["folder"] / (hashlib.sha1(repr(klucz).encode()).hexdigest() + ".json")
+
+
+def z_dysku(klucz):
+    try:
+        d = json.loads(plik(klucz).read_text("utf-8"))
+        return (d["czas"], d["wynik"]) if d["klucz"] == repr(klucz) else (0, None)
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0, None
+
+
+def nowa(klucz, zrob):
+    wynik = zrob()
+    zapamietaj(klucz, time.time(), wynik)
+    if DYSK["folder"]:
+        try:
+            DYSK["folder"].mkdir(parents=True, exist_ok=True)
+            tmp = plik(klucz).with_suffix(f".{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps({"klucz": repr(klucz), "czas": time.time(), "wynik": wynik}, ensure_ascii=False), "utf-8")
+            os.replace(tmp, plik(klucz))
+        except OSError:     # pełny dysk: zostaje pamięć
+            pass
     return wynik
+
+
+def trzymaj(klucz, zrob, swieza=PAMIEC):
+    """Jak pamietaj(), ale lista zostaje na dysku. Starą oddaje od razu, a w tle sprawdza, czy się nie zmieniła."""
+    with LOCK:
+        kiedy, wynik = STRONY.get(klucz, (0, None))
+    if wynik is None and DYSK["folder"]:
+        kiedy, wynik = z_dysku(klucz)
+        if wynik is not None:
+            zapamietaj(klucz, kiedy, wynik)
+    if wynik is None:
+        return nowa(klucz, zrob)
+    if not 0 <= time.time() - kiedy < swieza:
+        with LOCK:
+            if ODSWIEZANE.get(klucz, 0) > time.time():
+                return wynik
+            ODSWIEZANE[klucz] = time.time() + 600       # po nieudanej próbie następna za 10 minut
+
+        def praca():
+            try:
+                nowa(klucz, zrob)
+                ODSWIEZANE.pop(klucz, None)
+            except Exception as e:
+                print("Katalog, odświeżanie:", type(e).__name__, e)
+        W_TLE.submit(praca)
+    return wynik
+
+
+def zatrzymaj():
+    """Bez tego zamykany program czekałby na wszystko, co jeszcze miało się pobrać."""
+    for p in (W_TLE, PRACOWNICY):
+        p.shutdown(wait=False, cancel_futures=True)
+
+
+def na_zapas(przerwij=lambda: False):
+    """Wczytuje rzędy ekranu „Szukaj”, zanim ktoś na niego wejdzie. Świeże listy nie wymagają żadnego zapytania."""
+    zrobione = set()
+    for zakladka, rzedy in RZEDY.items():
+        for r in rzedy:
+            if przerwij():
+                return
+            kind, g, y = r["kind"], r.get("g", ""), r.get("y", "")
+            if (kind, g, y) in zrobione:
+                continue
+            zrobione.add((kind, g, y))
+            lata = tuple(map(int, y.split("-"))) if y else None
+            if y and zakladka != "all" and kind != "anime" and not plik(("lista", kind, g, lata, 0, "popularne")).exists():
+                continue        # setki zapytań o listę, której może nikt nie otworzy
+            try:
+                for m in lista(kind, g, y)["items"][:30 if zakladka == "all" else 10]:
+                    plakaty.zamow(m["poster"])
+            except (OSError, ValueError, anime.BladAnime):
+                pass
+            time.sleep(1)
 
 
 def rok(m):
@@ -73,8 +190,8 @@ def skroc(kind, m):
             "pop": liczba(m.get("popularity"))}
 
 
-def strona(kind, katalog, gatunek, nr):
-    """Jedna strona katalogu Cinemeta. gatunek to też rok, bo tak nazywa go katalog „year”."""
+def strona(kind, katalog, gatunek, nr, trwale=False):
+    """Jedna strona katalogu Cinemeta. gatunek to też rok, bo tak nazywa go katalog „year”. trwale: z kopią na dysku, więc może być starsza."""
     dodatki = "&".join([f"genre={gatunek}"] * bool(gatunek) + [f"skip={nr * STRONA}"] * bool(nr))
 
     def zrob():
@@ -86,7 +203,7 @@ def strona(kind, katalog, gatunek, nr):
                 if proba == 2:
                     raise
         return [x for x in (skroc(kind, m) for m in metas if m.get("id")) if "Adult" not in x["genres"]], bool(metas)
-    return pamietaj((kind, katalog, gatunek, nr), zrob)
+    return (trzymaj if trwale else pamietaj)((kind, katalog, gatunek, nr), zrob)
 
 
 def cale(kind, katalog, gatunki, najwiecej):
@@ -115,7 +232,7 @@ def uloz(l, kolejnosc):
 
 def z_cinemeta(kind, gatunek, lata, ocena, kolejnosc, od):
     if not lata and not ocena and kolejnosc == "popularne":
-        l, sa = strona(kind, "top", gatunek, od // STRONA)
+        l, sa = strona(kind, "top", gatunek, od // STRONA, True)
         return {"items": l, "next": od + STRONA if sa else None, "total": None}
 
     def zrob():
@@ -124,7 +241,7 @@ def z_cinemeta(kind, gatunek, lata, ocena, kolejnosc, od):
         else:
             l = cale(kind, "top", [gatunek], STRON_OGOLEM)
         return uloz([m for m in l if (not lata or not gatunek or gatunek in m["genres"]) and liczba(m["rating"]) >= ocena], kolejnosc)
-    l = pamietaj(("lista", kind, gatunek, lata, ocena, kolejnosc), zrob)
+    l = trzymaj(("lista", kind, gatunek, lata, ocena, kolejnosc), zrob, PAMIEC_LAT if lata and lata[1] < time.localtime().tm_year else PAMIEC)
     return {"items": l[od:od + STRONA], "next": od + STRONA if od + STRONA < len(l) else None, "total": len(l)}
 
 
@@ -147,7 +264,7 @@ def z_anilist(gatunek, lata, ocena, kolejnosc, od):
                         + anime.POLA + " } } }", p=od + 1).get("Page") or {}
         dalej = (d.get("pageInfo") or {}).get("hasNextPage")
         return {"items": anime.kafelki(d.get("media") or [], biblioteka.z_cinemeta), "next": od + 1 if dalej else None, "total": None}
-    return pamietaj(("anime", gatunek, lata, ocena, kolejnosc, od), zrob)
+    return trzymaj(("anime", gatunek, lata, ocena, kolejnosc, od), zrob)
 
 
 def lista(kind="movie", gatunek="", lata="", ocena=0, kolejnosc="popularne", od=0):
@@ -193,11 +310,11 @@ HTML = r"""<form class="row" id="sf" role="search"><span class="sq"><svg width="
 
 JS = r"""
 // ---------- przegladanie po gatunkach i latach ----------
-const GATUNKI=/*GATUNKI*/,PGG=/*DO_WYBORU*/,gatPl=g=>GATUNKI[g]||g;
+const GATUNKI=/*GATUNKI*/,PGG=/*DO_WYBORU*/,PGR=/*RZEDY*/,gatPl=g=>GATUNKI[g]||g;
 const pgDec=y=>y<1930||y>=2000?`${y}-${y+9}`:`Lata ${y%100}. (${y}-${y+9})`,pgNow=new Date().getFullYear();
 // naglowki dla filmow; przy serialach i anime gatunek idzie po myslniku
 const PGM={Horror:'Horrory',Thriller:'Thrillery',Comedy:'Komedie',Drama:'Dramaty',Crime:'Kryminały',Western:'Westerny',Romance:'Romanse',Animation:'Animacje',Documentary:'Dokumenty',Action:'Filmy akcji','Sci-Fi':'Filmy science fiction',Fantasy:'Filmy fantasy',War:'Filmy wojenne',Adventure:'Filmy przygodowe',Family:'Filmy familijne',History:'Filmy historyczne',Biography:'Filmy biograficzne',Sport:'Filmy sportowe',Mystery:'Filmy z tajemnicą'},PGK={movie:'Filmy',series:'Seriale',anime:'Anime'};
-let pgK='all',pgQ=false,pgRun=0,pgKey='',pgHome='',pgNext=null,pgSeen=new Set,pgBusy=false;
+let pgK='all',pgQ=false,pgRun=0,pgKey='',pgHome='',pgAt=0,pgNext=null,pgSeen=new Set,pgBusy=false;
 const pgHash=f=>'#przegladaj/'+[f.kind,f.g,f.y,f.o,f.k].map(x=>encodeURIComponent(x||'-')).join('/').replace(/(\/-)+$/,'');
 function pgRead(){const[kind,g,y,o,k]=location.hash.slice(12).split('/').map(x=>{try{x=decodeURIComponent(x)}catch{x=''}return x==='-'?'':x});
  return{kind:PGG[kind]?kind:'movie',g:g||'',y:y||'',o:o||'',k:k||''}}
@@ -213,12 +330,9 @@ function pgSel(f){pgTab(f.kind);if($('pgs').hidden=f.kind==='all')return;
  for(const[i,k]of[['pgg','g'],['pgy','y'],['pgo','o'],['pgk','k']]){$(i).value=f[k];if($(i).selectedIndex<0)$(i).value='';$(i).classList.toggle('on',!!$(i).value)}}
 const pgPick=()=>({kind:pgK,g:$('pgg').value,y:$('pgy').value,o:$('pgo').value,k:$('pgk').value});
 function pgGo(){const f=pgPick();location.hash=f.g||f.y||f.o||f.k||location.hash.startsWith('#przegladaj')?pgHash(f):''}
-// rzedy na start: kazdy wczytuje sie dopiero, gdy go widac
-const pgRows=k=>{const g=x=>({kind:k,g:x}),y=x=>({kind:k,y:x});return k==='movie'?[{kind:k},g('Horror'),g('Thriller'),y('1990-1999'),y('1980-1989'),y('1970-1979'),g('Comedy'),g('Sci-Fi'),g('Crime'),g('Action'),g('Animation'),g('Fantasy'),g('Drama'),g('Romance'),g('War'),g('Western'),g('Documentary')]
- :k==='all'?[{kind:'movie'},{kind:'series'},{kind:'anime'},{kind:'movie',g:'Thriller'},{kind:'series',g:'Crime'},{kind:'anime',g:'Action'},{kind:'movie',g:'Sci-Fi'},{kind:'series',g:'Comedy'},{kind:'movie',g:'Horror'},{kind:'movie',y:'1990-1999'},{kind:'anime',g:'Romance'},{kind:'movie',g:'Comedy'}]
- :k==='series'?[{kind:k},g('Crime'),g('Drama'),g('Horror'),g('Thriller'),g('Comedy'),g('Sci-Fi'),y('2000-2009'),y('1990-1999'),g('Fantasy'),g('Animation'),g('Documentary')]
- :[{kind:k},g('Action'),g('Horror'),g('Psychological'),g('Romance'),y('2000-2009'),y('1990-1999'),g('Slice of Life'),g('Sci-Fi'),g('Fantasy')]};
-const pgEye=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){pgEye.unobserve(x.target);x.target.pgLoad()}});
+// rzedy na start: kazdy wczytuje sie, gdy do niego blisko; po kilku godzinach powstaja od nowa, bo listy mogly sie zmienic
+const pgRows=k=>PGR[k];
+const pgEye=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){pgEye.unobserve(x.target);x.target.pgLoad()}},{root:$('pgh'),rootMargin:'0px 0px 900px'});
 // podpisany rzad plakatow ze strzalkami; tak samo wyglada biblioteka
 function rowBox(name,all,n){const box=el('div',{className:'pgl'}),go=d=>box.scrollBy({left:d*box.clientWidth*.85,behavior:'smooth'}),
   ar=(d,t,p)=>{const b=el('button',{type:'button',className:'ar',title:t,hidden:true,onclick:()=>go(d)});b.setAttribute('aria-label',t+': '+name);b.innerHTML=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${p}"/></svg>`;return b},
@@ -245,7 +359,7 @@ let pgFail=false;
 const pgEnd=new IntersectionObserver(l=>{if(l.some(x=>x.isIntersecting))pgMore()});$('pgd').onclick=()=>pgMore();
 function pgShow(all){const f=all?pgRead():{kind:pgK,g:'',y:'',o:'',k:''};if(all)pgQ=false;
  $('pgs').hidden=pgQ;$('results').hidden=!pgQ;$('rs').hidden=!pgQ;$('pgh').hidden=all||pgQ;$('pga').hidden=!all;if(pgQ)return;pgSel(f);
- if(!all){if(pgHome!==f.kind){pgHome=f.kind;pgOld=new Set;pgTurn=Promise.resolve();pgEye.disconnect();$('pgh').replaceChildren(...pgRows(f.kind).map(pgRow));$('pgh').scrollTop=0;for(const s of $('pgh').children)pgEye.observe(s)}return}
+ if(!all){if(pgHome!==f.kind||Date.now()-pgAt>216e5){pgHome=f.kind;pgAt=Date.now();pgOld=new Set;pgTurn=Promise.resolve();pgEye.disconnect();$('pgh').replaceChildren(...pgRows(f.kind).map(pgRow));$('pgh').scrollTop=0;for(const s of $('pgh').children)pgEye.observe(s)}return}
  const k=pgHash(f);if(k===pgKey)return;pgKey=k;pgNext=null;pgSeen=new Set;$('pgt').replaceChildren();$('pgn').textContent=pgTitle(f);$('pga').scrollTop=0;pgMore(true)}
 for(const i of['pgg','pgy','pgo','pgk'])$(i).onchange=pgGo;
 for(const b of $('kind').children)b.onclick=()=>{const k=b.dataset.k;if(k===pgK)return;pgTab(k);if(pgQ||$('q').value.trim())return qFind();if(k==='all'||!location.hash.startsWith('#przegladaj')){if(location.hash.length>1)location.hash='';else pgShow(false);return}
@@ -268,4 +382,4 @@ $('sf').onsubmit=e=>{e.preventDefault();qFind()};
 $('q').oninput=()=>{clearTimeout(qT);const v=$('q').value.trim();$('qx').hidden=!$('q').value;if(!v){if(pgQ){qEnd();pgShow(false)}return}if(v.length>2||/[^\x00-\u024f]/.test(v))qT=setTimeout(qFind,550)};
 $('qx').onclick=()=>{const on=pgQ;qEnd();if(on)pgShow(false);$('q').focus()};
 """
-JS = (JS.replace("/*GATUNKI*/", json.dumps(GATUNKI, ensure_ascii=False)).replace("/*DO_WYBORU*/", json.dumps(DO_WYBORU)))
+JS = (JS.replace("/*GATUNKI*/", json.dumps(GATUNKI, ensure_ascii=False)).replace("/*DO_WYBORU*/", json.dumps(DO_WYBORU)).replace("/*RZEDY*/", json.dumps(RZEDY)))

@@ -13,7 +13,9 @@ TEST = "PICKER_TEST" in os.environ
 NAZWA = "Komado" if JEST else "Kinomat"
 ID = "KomadoTest" if TEST else "StremioPicker"     # wpisy w rejestrze; stara nazwa zostaje, bo zmiana zrobiłaby duplikaty
 # kolejkę i pliki na iPada prowadzi zwykły Kinomat, a kopie zapasowe napisów należą do niego
-BEZ_KOPII = shutil.ignore_patterns("kolejka.*", "offline.json", "ikona.*", "dziennik.txt", "*.tmp", "napisy_przed_czyszczeniem", "napisy_poprawione")
+# listy i plakaty z „Szukaj” pobiorą się same, a zwykły Kinomat może je właśnie podmieniać
+CHWILOWE = ("plakaty", "katalog", "*.tmp")
+BEZ_KOPII = shutil.ignore_patterns(*CHWILOWE, "kolejka.*", "offline.json", "ikona.*", "dziennik.txt", "napisy_przed_czyszczeniem", "napisy_poprawione")
 
 
 def adres(url, ekran):
@@ -43,7 +45,7 @@ def skopiuj_dane(cel):
         return False
     tmp = cel.with_name(cel.name + ".kopia")
     shutil.rmtree(tmp, ignore_errors=True)
-    shutil.copytree(skad, tmp, ignore=BEZ_KOPII if TEST else None)
+    shutil.copytree(skad, tmp, ignore=BEZ_KOPII if TEST else shutil.ignore_patterns(*CHWILOWE))
     ustawienia = tmp / "config.json"
     os.replace(ustawienia, tmp / "config.nowy")         # na końcu, więc przerwana kopia zacznie się od nowa
     shutil.copytree(tmp, cel, dirs_exist_ok=True)

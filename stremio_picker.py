@@ -62,6 +62,7 @@ import offline
 import offline_strona
 import okno
 import partie
+import plakaty
 import podglad_strona
 import podsumowanie
 import podsumowanie_strona
@@ -1576,6 +1577,7 @@ def match_titles(films=()):
 
 
 SECTIONS = ("film", "serial", "anime", "manga")
+CATALOG_WAIT = float(os.environ.get("PICKER_KATALOG", "20"))
 
 
 # ---------- mangi w rekomendacjach: baza mangi_baza.py, serie z dysku i lista z AniList ----------
@@ -1708,6 +1710,8 @@ def title_lists(body=None):
 
 # ---------- premiery pod gust (premiery.py) ----------
 premiery.otworz(CONFIG.with_name("premiery.json"))
+przegladanie.otworz(CONFIG.with_name("katalog"))
+plakaty.otworz(CONFIG.with_name("plakaty"))
 
 
 def collect_premieres():
@@ -1724,6 +1728,17 @@ def collect_premieres():
     acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
     premiery.zbierz(cfg["tmdb"].get("klucz", ""), shows[:80], name,
                     acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else "")
+
+
+def watch_catalog():
+    """„Szukaj” ma sie otwierac od razu, wiec jego listy i plakaty czekaja na dysku."""
+    time.sleep(CATALOG_WAIT)        # po starcie najpierw to, na co ktos czeka
+    while not UPDATE["restart"]:
+        try:
+            przegladanie.na_zapas(lambda: bool(UPDATE["restart"]))
+        except Exception as e:
+            print("Katalog:", explain(e))
+        time.sleep(3600)
 
 
 def watch_premieres():
@@ -3896,6 +3911,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, czcionka.PLIKI[u.path], "font/woff2", "private, max-age=604800")
         if self.command == "GET" and u.path.startswith("/offline/"):    # zwykly link do pobrania; zamiast naglowka jest losowy adres
             return self.send_offline(u.path.split("/")[2])
+        if self.command == "GET" and u.path == "/plakat":       # obrazek nie ma naglowka aplikacji; adresy tylko ze znanych stron z plakatami
+            return self.send_poster(a.get("u") or "")
         if self.headers.get("X-Picker") != "1":
             return self.send(403, {"error": "Brak nagłówka aplikacji"})
         if remote and self.command == "POST" and u.path in ONLY_HERE:
@@ -3935,6 +3952,22 @@ class Handler(BaseHTTPRequestHandler):
         finally:        # odmowy z komunikatem dla uzytkownika (400) nie mowia nic o szybkosci
             if failed is not None and u.path not in UNTIMED:
                 wydajnosc.api(("" if self.command == "GET" else "zapis: ") + u.path[5:], time.monotonic() - began, failed)
+
+    def send_poster(self, url):
+        if not plakaty.dozwolony(url):
+            return self.send(404, "", "text/plain")
+        found = plakaty.daj(url)
+        self.send_response(200 if found else 302)
+        if found:
+            self.send_header("Content-Type", found[1])
+            self.send_header("X-Content-Type-Options", "nosniff")
+        else:       # jeszcze go nie ma: przegladarka idzie prosto do zrodla
+            self.send_header("Location", urllib.parse.quote(url, safe=":/?&=%+,;@~!$'()*"))
+        self.send_header("Content-Length", str(len(found[0]) if found else 0))
+        self.send_header("Cache-Control", "private, max-age=604800" if found else "no-store")
+        self.end_headers()
+        if found:
+            self.wfile.write(found[0])
 
     def start_stream(self, ctype):
         self.send_response(200)
@@ -4436,7 +4469,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div id="osh" class="stack" style="padding-top:16px"></div></div>
 <div class="act" id="ogo" hidden></div><!--KALENDARZ--></section>
 
-<section class="view" id="lib" hidden aria-label="Biblioteka"><!--KADR--><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="kolekcje">Kolekcje</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button><button type="button" role="tab" aria-selected="false" data-h="zrzuty">Zrzuty</button></span><span class="gap"></span><input id="lq" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj w bibliotece"><button type="button" id="ltb" data-ic="filter" aria-controls="ltg">Filtry</button><button type="button" data-ic="more" data-mnu="lmn" popovertarget="lmn">Więcej: widok, foldery, napisy</button><div class="mnu" popover id="lmn"><label class="fld">Podział<select id="lgr"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select></label><label class="fld">Kolejność<select id="ls"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select></label>
+<section class="view" id="lib" hidden aria-label="Biblioteka"><!--KADR--><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><div id="lk" role="group" aria-label="Rodzaj"><button type="button" value="" aria-pressed="false">Wszystko<i></i></button><button type="button" value="series" aria-pressed="false">Seriale<i></i></button><button type="button" value="movie" aria-pressed="false">Filmy<i></i></button><button type="button" value="anime" aria-pressed="false">Anime<i></i></button></div><button type="button" id="lmo" data-mnu="lmv" popovertarget="lmv">Więcej<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button><div class="mnu" popover id="lmv"><button type="button" data-h="kolekcje">Kolekcje</button><button type="button" data-h="historia">Historia</button><button type="button" data-h="podsumowanie">Podsumowanie</button><button type="button" data-h="zrzuty">Zrzuty</button></div><span class="gap"></span><input id="lq" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj w bibliotece"><button type="button" id="ltb" data-ic="filter" aria-controls="ltg">Filtry</button><button type="button" data-ic="more" data-mnu="lmn" popovertarget="lmn">Widok, foldery, napisy</button><div class="mnu" popover id="lmn"><label class="fld">Podział<select id="lgr"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select></label><label class="fld">Kolejność<select id="ls"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select></label>
 <details id="lf"><summary>Foldery</summary><div class="pop stack"><div class="stack s" id="lfl"></div><button id="lfa" class="dom" type="button">Dodaj folder</button><p class="dim s">Foldery, do których pobiera aplikacja, dodają się same. Usunięcie folderu z tej listy nie kasuje plików.</p></div></details><button id="knb" type="button" title="Sprawdź i napraw napisy w całej bibliotece">Napisy</button><button id="lr" type="button">Odśwież</button></div></div>
 <div id="lb"><aside id="ltg" aria-label="Filtry"></aside><div class="fill" id="lc"><p class="dim s" id="lm" role="status"></p><div id="lh" class="hero_" hidden></div><div id="lo" hidden></div><div class="row" id="cln" hidden></div><div class="grid" id="lg"></div></div></div></div><div id="li" hidden style="display:contents"></div></section>
 
@@ -4601,7 +4634,9 @@ $('ox').onclick=guard(()=>tmdbSet('','Klucz usunięty. Opisy będą po angielsku
 // dopisuje „w Jellyfin” przy tym, co jest w bibliotece
 async function owned(k,l){if(!st.jellyfin||!l.length)return new Set;try{return new Set((await api('library',{items:l.map(m=>({key:m.id,kind:k,id:m.id,title:m.name,year:m.year}))})).have)}catch{return new Set}}
 const mark=t=>el('span',{className:'own',textContent:t||'✓ w Jellyfin'});
-const pic=m=>{const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:m.poster,alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d};
+// plakaty trzyma na dysku aplikacja (plakaty.py); z daleka szybciej jest prosto ze zrodla
+const PLK=/^https:\/\/(images|live|episodes)\.metahub\.space\/|^https:\/\/(image\.tmdb\.org|s4\.anilist\.co|media\.kitsu\.(app|io))\//,local_=u=>PLK.test(u)&&!document.body.classList.contains('zdalnie')?'/plakat?u='+encodeURIComponent(u):u;
+const pic=m=>{const d=el('div',{className:'pst',textContent:m.name});if(/^https?:/.test(m.poster)){const i=el('img',{src:local_(m.poster),alt:'',loading:'lazy'});i.onerror=()=>i.remove();d.append(i)}return d};
 const yr=m=>m.name+(m.year?` (${m.year})`:'');
 // filtr list: slowa w dowolnej kolejnosci, bez znakow i kresek nad literami; literowki dopiero, gdy nic nie pasuje dokladnie
 const plain=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f'’`]/g,'').replace(/[łŁ]/g,'l').toLowerCase().replace(/[^\p{L}\p{N}★.]+/gu,' ').trim();
@@ -4809,7 +4844,7 @@ function wnow(){$('wnow').replaceChildren(...(wall.now.length?[el('table',{},el(
  return el('tr',{},el('td',{},el('label',{style:'cursor:default'},...thumb(x.poster),el('span',{textContent:x.name}))),el('td',{className:'n'},x.progress+(all?' z '+all:''),...(all?[p]:[])),el('td',{className:'m2'},what,...(got?[el('span',{className:x.state==='busy'?'dim s':'own',style:'display:block',textContent:got})]:[])),
  el('td',{},...(n&&x.state==='disk'?[el('button',{type:'button',className:'main',textContent:'Otwórz odcinek '+(x.progress+1),onclick:guard(()=>openFile('series',n.sid,n))}),' ']:n&&!x.state?[el('button',{type:'button',className:'main',textContent:'Pobierz odcinek '+(x.progress+1),onclick:guard(()=>pickEp(n))}),' ']:[]),
   ...(x.id?[el('button',{type:'button',textContent:x.kind==='movie'?'Źródła':'Odcinki',onclick:guard(()=>pick(x.kind,{id:x.id,name:x.show||x.name,year:x.year,poster:x.poster,season:n?.season??x.season}))})]:[])))})))]:[]))}
-const thumb=u=>/^https?:/.test(u)?[el('img',{src:u,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[];
+const thumb=u=>/^https?:/.test(u)?[el('img',{src:local_(u),alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[];
 function wtable(){const l=wopen(),all=wview(),v=all.slice(0,wmax),picks=[...wsel].map(i=>wpick(l.find(f=>f.id===i))).filter(Boolean),focus=document.activeElement?.id;$('ww').hidden=!wl.linked||wtabsrc==='now';
  $('wtabs').replaceChildren(...[['all','Wszystkie',wl.films.length],['open','Do pobrania',l.length],['have','Masz już',wl.films.length-l.length]].map(([k,t,n])=>{const b=el('button',{type:'button',id:'t_'+k,className:'chip',textContent:t+' '+n,onclick:()=>{wtab=k;wmax=10;wtable();wfind()}});b.setAttribute('aria-pressed',wtab===k);return b}));
  $('wt').replaceChildren(...v.map(f=>{const s=f.kind==='movie'&&!f.state?wpick(f):null,got=wsrc[f.id],c=el('input',{type:'checkbox',id:'w_'+f.id,checked:wsel.has(f.id),disabled:!s,onchange:()=>{c.checked?wsel.add(f.id):wsel.delete(f.id);wtable()}}),
@@ -4954,13 +4989,17 @@ const many=(n,a,b,c)=>n+' '+(n===1?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c),d
 const shelfLoad=()=>api('biblioteka').then(r=>{const h=JSON.stringify(r.items);if(h!==libLoad.h){libLoad.h=h;shelf=r.items}if(inLib()&&!libKey())libDraw();wtable();oshows()}).catch(()=>{});
 // tagi (rodzaj, gatunki, dekada) mozna laczyc; bez wybranego gatunku biblioteka dzieli sie na podpisane rzedy
 const tag={k:'',g:new Set,d:0},decade=m=>Math.floor((parseInt(m.year)||0)/10)*10,KN={movie:'filmy',series:'seriale',anime:'anime',none:'bez dopasowania'},kindOf=m=>m.anime?'anime':m.id?m.kind:'none';
-const tagFit=(m,k,g,d)=>(!k||kindOf(m)===k)&&[...g].every(x=>m.genres.includes(x))&&(!d||decade(m)===d),tagClear=()=>{tag.k='';tag.g=new Set;tag.d=0};
+const tagFit=(m,k,g,d)=>(!k||kindOf(m)===k)&&[...g].every(x=>m.genres.includes(x))&&(!d||decade(m)===d),tagClear=(k='')=>{tag.k=k;tag.g=new Set;tag.d=0},
+ // rodzaj wybiera sie duzymi przyciskami nad biblioteka; w panelu filtrow zostaje tylko „bez dopasowania”
+ tagMore=()=>tag.g.size+(tag.d?1:0)+(tag.k==='none'?1:0);
+for(const b of $('lk').children)b.onclick=()=>{tagClear(b.value);libShow(true)};
 function libTags(l){const n=(k,g,d)=>l.filter(m=>tagFit(m,k,g,d)).length,chip=(t,c,on,f)=>c||on?[el('button',{type:'button',className:'chip tag',value:t,ariaPressed:on,onclick:()=>{f();libShow(true)}},t,el('i',{textContent:c}))]:[],grp=(t,c)=>c.length?[el('div',{role:'group',ariaLabel:t},el('h2',{textContent:t}),...c)]:[],box=$('ltg'),y=box.scrollTop,foc=box.contains(document.activeElement)&&document.activeElement.value;
- const gs=[...new Set(shelf.flatMap(m=>m.genres))].sort((a,b)=>gatPl(a).localeCompare(gatPl(b),'pl')),ds=[...new Set(shelf.map(decade))].filter(Boolean).sort((a,b)=>b-a),on=tag.k||tag.g.size||tag.d;
- const k_=(tag.k?1:0)+tag.g.size+(tag.d?1:0);$('ltb').dataset.n=k_||'';$('ltb').ariaLabel=$('ltb').title='Filtry'+(k_?` (${k_})`:'');
- box.replaceChildren(...(on?[el('button',{type:'button',className:'sm',textContent:'Wyczyść filtry',onclick:()=>{tagClear();libShow(true)}})]:[]),...grp('Rodzaj',Object.keys(KN).flatMap(k=>chip(KN[k].replace(/^./,x=>x.toUpperCase()),n(k,tag.g,tag.d),tag.k===k,()=>tag.k=tag.k===k?'':k))),
-  ...grp('Gatunek',gs.flatMap(g=>chip(gatPl(g),n(tag.k,new Set([...tag.g,g]),tag.d),tag.g.has(g),()=>tag.g.delete(g)||tag.g.add(g)))),
-  ...grp('Lata',ds.flatMap(d=>chip(d<1930||d>=2000?`${d}-${d+9}`:`Lata ${d%100}.`,n(tag.k,tag.g,d),tag.d===d,()=>tag.d=tag.d===d?0:d))));
+ const gs=[...new Set(shelf.flatMap(m=>m.genres))].sort((a,b)=>gatPl(a).localeCompare(gatPl(b),'pl')),ds=[...new Set(shelf.map(decade))].filter(Boolean).sort((a,b)=>b-a),k_=tagMore();
+ for(const b of $('lk').children){const c=l.filter(m=>!b.value||kindOf(m)===b.value).length,on=tag.k===b.value;b.ariaPressed=on;b.disabled=!c&&!on;b.lastChild.textContent=c||''}
+ $('ltb').dataset.n=k_||'';$('ltb').ariaLabel=$('ltb').title='Filtry'+(k_?` (${k_})`:'');
+ box.replaceChildren(...(k_?[el('button',{type:'button',className:'sm',textContent:'Wyczyść filtry',onclick:()=>{tagClear(tag.k==='none'?'':tag.k);libShow(true)}})]:[]),...grp('Gatunek',gs.flatMap(g=>chip(gatPl(g),n(tag.k,new Set([...tag.g,g]),tag.d),tag.g.has(g),()=>tag.g.delete(g)||tag.g.add(g)))),
+  ...grp('Lata',ds.flatMap(d=>chip(d<1930||d>=2000?`${d}-${d+9}`:`Lata ${d%100}.`,n(tag.k,tag.g,d),tag.d===d,()=>tag.d=tag.d===d?0:d))),
+  ...grp('Inne',chip('Bez dopasowania',n('none',tag.g,tag.d),tag.k==='none',()=>tag.k=tag.k==='none'?'':'none')));
  box.scrollTop=y;if(foc)[...box.querySelectorAll('.tag')].find(b=>b.value===foc)?.focus({preventScroll:true})}
 // na waskim ekranie panel jest zwiniety, dopoki ktos go nie otworzy
 const NARROW=matchMedia('(max-width:760px)');function libPanel(open){$('ltg').hidden=!open;$('ltb').ariaExpanded=open}
@@ -4977,7 +5016,7 @@ function libRows(l,by){const out=new Map,add=(id,name,f,m)=>{const x=out.get(id)
  const last=x=>x.id==='anime'?-1:x.id==='none'?2:x.f?0:1;
  return[...out.values()].sort((a,b)=>last(a)-last(b)||(kindOf(a.l[0])==='series')-(kindOf(b.l[0])==='series')||(by==='dekady'?parseInt(b.id)-parseInt(a.id):b.l.length-a.l.length)||a.name.localeCompare(b.name,'pl'))}
 function libShow(top){const w=$('lq').value.toLowerCase().split(/\s+/).filter(Boolean),s=$('ls').value,by=$('lgr').value,num=x=>parseFloat(x)||0,G=$('lg');
- const f=sift(shelf,$('lq').value,m=>m.name+' '+m.year+' '+m.genres.join(' ')+' '+m.genres.map(gatPl).join(' ')+(m.anime?' anime':''));libTags(f);$('lc').classList.toggle('szuka',!!(w.length||tag.k||tag.g.size||tag.d));KADR.hide();
+ const f=sift(shelf,$('lq').value,m=>m.name+' '+m.year+' '+m.genres.join(' ')+' '+m.genres.map(gatPl).join(' ')+(m.anime?' anime':''));libTags(f);$('lc').classList.toggle('szuka',!!(w.length||tagMore()));KADR.hide();if(recent.l&&recent.k!==tag.k)recentShow();
  const l=f.filter(m=>tagFit(m,tag.k,tag.g,tag.d)).sort((a,b)=>s==='name'?a.name.localeCompare(b.name,'pl'):s==='added'||s==='size'?b[s]-a[s]:num(b[s])-num(a[s])||a.name.localeCompare(b.name,'pl'));
  const rows=l.length&&by&&!w.length&&tag.k!=='none'&&!(by==='dekady'?tag.d:tag.g.size),y=top===true?0:$('lc').scrollTop,was=new Map([...G.children].map(x=>[x.dataset.id,x.box?.scrollLeft]));G.className=rows?'rows':'grid';
  // spis odswieza sie sam, wiec przewiniecie rzedow musi to przetrwac
@@ -5020,7 +5059,7 @@ function histShow(){const k=$('hk').value,all=hist.items,l=sift(all.filter(x=>!k
   el('td',{},...(s?[el('button',{type:'button',textContent:'W bibliotece',onclick:()=>location.hash='#biblioteka/'+encodeURIComponent(s.key)})]:x.id?[el('button',{type:'button',textContent:x.kind==='movie'?'Źródła':'Odcinki',onclick:guard(()=>pick(x.kind,{id:x.id,name:x.name,year:x.year,poster:x.poster,season:x.episodes.at(-1)?.[0]||x.episodes[0]?.[0]}))})]:[])))})))]:[]));
  $('hmore').hidden=l.length<=hmax;$('hmore').textContent=`Pokaż więcej (${l.length-hmax})`}
 $('hq').oninput=$('hk').onchange=()=>{hmax=40;histShow()};$('hmore').onclick=()=>{hmax+=40;histShow()};$('hr').onclick=guard(()=>histLoad(true));
-for(const b of document.querySelectorAll('.tabs [data-h]'))b.onclick=()=>location.hash='#'+b.dataset.h;
+for(const b of document.querySelectorAll('.tabs [data-h],#lmv [data-h]'))b.onclick=()=>location.hash='#'+b.dataset.h;
 // ---------- obejrzane w Jellyfin: podpowiedzi, co usunac ----------
 let cln={items:[]},clSel=new Set,clReq=0;
 const clId=x=>x.key+'|'+x.season,clName=x=>`„${x.name}”`+(x.kind==='series'?x.season?`, sezon ${x.season}`:', odcinki specjalne':x.year?` (${x.year})`:''),
@@ -5220,6 +5259,7 @@ def main():
         threading.Thread(target=work, daemon=True).start()
     threading.Thread(target=watch_premieres, daemon=True).start()
     threading.Thread(target=manga.pilnuj, args=(lambda: UPDATE["restart"], manga_dir, manga_account), daemon=True).start()
+    threading.Thread(target=watch_catalog, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
     else:
@@ -5231,6 +5271,8 @@ def main():
         return 0
     finally:
         offline.zatrzymaj()
+        plakaty.zatrzymaj()
+        przegladanie.zatrzymaj()
         wydajnosc.zapisz()
     srv.server_close()
     if UPDATE["restart"]:

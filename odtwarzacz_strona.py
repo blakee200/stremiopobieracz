@@ -69,7 +69,7 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><div class="o
 
 JS = r"""
 // ---------- odtwarzacz ----------
-const{hms,watch,recent,playerRoute,ODT}=(()=>{
+const{hms,watch,recent,recentShow,playerRoute,ODT}=(()=>{
 const LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'},KEY='odtwarzacz',AHEAD=40;
 const S={step:5,rate:1,op:true,ed:true,next:true,vol:1,mute:false,audio:'',sub:'auto',q:0,...LOOK};try{Object.assign(S,JSON.parse(localStorage[KEY]||'{}'))}catch{}
 const keep=()=>{localStorage[KEY]=JSON.stringify(S)},sleep=t=>new Promise(r=>setTimeout(r,t)),box=$('od'),v=$('odv');
@@ -303,7 +303,9 @@ document.addEventListener('keydown',e=>{if(!cur||$('pk').open||e.ctrlKey||e.meta
  const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:list_,s:skip,z:shot,g:()=>shift(e.shiftKey?-1:-.1),h:()=>shift(e.shiftKey?1:.1)}[k];
  if(!f)return;e.preventDefault();if(e.repeat&&!k.startsWith('Arrow')&&k!=='g'&&k!=='h')return;f();wake()},true);
 // ---- ostatnio ogladane ----
-async function recent(l){l=l||await api('odtwarzacz/ostatnie');KADR.shelf(l[0]);l=l.slice(1);$('lo').hidden=!l.length;if(!l.length)return $('lo').replaceChildren();
+async function recent(l){recent.l=l||await api('odtwarzacz/ostatnie');recentShow()}
+// kadr i „Ogladaj dalej” trzymaja sie rodzaju wybranego nad biblioteka
+function recentShow(){const k=recent.k=tag.k;let l=(recent.l||[]).filter(x=>!k||kindOf(shelf.find(m=>m.key===x.key)||x)===k);KADR.shelf(l[0]);l=l.slice(1);$('lo').hidden=!l.length;if(!l.length)return $('lo').replaceChildren();
  // szeroki kadr, a gdy go nie ma, plakat
  const wide=x=>{const d=el('div',{className:'th'}),put=(u,next)=>{if(!/^https?:/.test(u||''))return next?.();const i=el('img',{src:u,alt:'',loading:'lazy'});i.onerror=()=>{i.remove();next?.()};d.prepend(i)};put(x.background,()=>put(x.poster));if(x.pos>5)d.append(el('progress',{max:x.dur||1,value:x.pos,ariaLabel:'Obejrzano'}));return d};
  $('lo').replaceChildren(el('h2',{textContent:'Oglądaj dalej'}),el('div',{},...l.map(x=>{const del=el('button',{type:'button',className:'x',textContent:'×',title:'Usuń z tej listy',onclick:guard(async()=>{if(!del.classList.contains('tak'))return ask(true);clearTimeout(t);recent(await api('odtwarzacz/zapomnij',{key:x.key}))}),onblur:()=>ask(false)});let t;
@@ -312,5 +314,5 @@ async function recent(l){l=l||await api('odtwarzacz/ostatnie');KADR.shelf(l[0]);
   return el('div',{className:'lo',m:x,onmouseleave:()=>ask(false)},el('button',{type:'button',className:'go',title:label(x),onclick:()=>watch(x.path)},wide(x),el('b',{textContent:x.name}),el('span',{className:'dim s',textContent:[x.kind==='series'&&`sezon ${x.season}, odcinek ${x.episode}`,x.pos>5?`zostało ${Math.max(1,Math.round((x.dur-x.pos)/60))} min`:x.kind==='series'&&'następny do obejrzenia'].filter(Boolean).join(', ')})),del)})))}
 // to, czego uzywa tryb telewizorowy (tryb_tv.py)
 const ODT={FS,fsEl,fsOn,fsOff,toggle,vol,by,arrow,esc,skip,wake,full,list:list_,panel:open1};
-return{hms,watch,recent,playerRoute,ODT}})();
+return{hms,watch,recent,recentShow,playerRoute,ODT}})();
 """

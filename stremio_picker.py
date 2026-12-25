@@ -4882,9 +4882,9 @@ def main():
             skrot.autostart(load_config()["autostart"])
             ikona = skrot.zrob_ikone(DATA_DIR)
             if ikona == "nazwa":
-                LIFE["info"] = "Aplikacja nazywa się teraz Komado, a jej ikona na pulpicie ma nową nazwę. Ustawienia i pobrane pliki zostają bez zmian."
+                LIFE["info"] = "Aplikacja nazywa się teraz Kinomat, a jej ikona na pulpicie ma nową nazwę. Ustawienia i pobrane pliki zostają bez zmian."
             elif ikona:
-                LIFE["info"] = "Na pulpicie jest teraz ikona „Komado”. Aplikacja włącza się też sama razem z Windowsem i daje znać o nowych wersjach."
+                LIFE["info"] = "Na pulpicie jest teraz ikona „Kinomat”. Aplikacja włącza się też sama razem z Windowsem i daje znać o nowych wersjach."
         except Exception as e:      # bez ikony zostaje start.bat
             print(e)
     try:

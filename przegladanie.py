@@ -165,19 +165,31 @@ def lista(kind="movie", gatunek="", lata="", ocena=0, kolejnosc="popularne", od=
 
 
 CSS = r"""
-#rs:empty{display:none}#pgf select{height:40px}#pgh,.rows{display:flex;flex-direction:column;gap:26px;padding-top:2px}.pgr{flex:none}#pgh .pgr{min-height:328px}
+#rs:empty{display:none}#results.stare{opacity:.45}#results{transition:opacity .15s;display:flex;flex-direction:column;gap:26px}
+/* jeden pasek: pole, rodzaj i ciche filtry */
+#sf{gap:10px 14px}.sq{position:relative;display:flex;flex:0 1 430px}.sq>svg{position:absolute;left:17px;top:13px;pointer-events:none;color:var(--dim)}#q{width:100%;height:44px;border-radius:22px;padding:0 46px;border-color:transparent;background:#ffffff14;transition:background-color .15s}#q:hover,#q:focus{background:#ffffff21}#q::placeholder{color:var(--dim)}#q:focus-visible{outline-width:1px;outline-offset:0}
+#qx{position:absolute;right:4px;top:4px;width:36px;height:36px;border-radius:18px;background:none;color:var(--dim)}#qx:hover{color:var(--fg);background:#ffffff1f}#sf .tabs button{padding:0 11px}
+#pgs{gap:2px;margin-left:auto}#pgs select{height:38px;border:0;background-color:transparent;border-radius:19px;padding:0 10px;color:var(--dim);cursor:pointer;field-sizing:content;max-width:210px;font-size:14px}#pgs select:hover{color:var(--fg);background-color:#ffffff14}#pgs select.on{color:var(--fg);font-weight:600;background-color:#ffffff1f}#pgs option,#pgs optgroup{background:var(--up);color:var(--fg);font-weight:400}
+#pga>header{display:flex;align-items:center;gap:12px}#pgn{font-size:21px;font-weight:700;letter-spacing:-.01em}#pgb{border-radius:50%;background:#ffffff14}
+/* rowne podpisy: tytul w rzedzie w jednej linii, dane zawsze w jednej */
+#vs .pst{border-radius:12px}#vs .tile>.dim{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}#vs .tile>.own{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#vs .tile{position:relative}#vs .tile b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}#pgh .tile b{-webkit-line-clamp:1}
+#vs .pgr h2{font-size:20px;font-weight:700;letter-spacing:-.01em}#vs .pgr .bare{color:var(--dim)}#vs .pgr .bare:hover{color:var(--fg);background:none}#vs .pgr .ar{background:#ffffff14}#vs .pgl{gap:18px}#vs .pgl .tile{width:clamp(150px,11vw,220px)}#vs .grid{grid-template-columns:repeat(auto-fill,minmax(clamp(140px,10.5vw,210px),1fr));gap:24px 18px}
+#pgh,.rows{display:flex;flex-direction:column;gap:26px;padding-top:2px}.pgr{flex:none}#pgh .pgr{min-height:calc(clamp(150px,11vw,220px)*1.5 + 108px)}
 #lb{flex:1;display:flex;gap:22px;overflow:hidden}#lc{display:flex;flex-direction:column;gap:14px}#lc>*{flex:none}#ltg{flex:0 0 186px;overflow:auto;scrollbar-width:thin;padding:0 4px 18px 0;display:flex;flex-direction:column;gap:14px}#ltg>*{flex:none}#ltg h2{font-size:13px;color:var(--dim);padding:0 10px 4px}#ltb[aria-expanded=true]{border-color:var(--acc2)}
 .tag{display:flex;width:100%;min-height:30px;padding:3px 10px;border-radius:8px;font-size:14px;align-items:center;border-color:transparent}.tag i{font-style:normal;color:var(--dim);margin-left:auto;padding-left:8px}.tag[aria-pressed=true] i{color:var(--fg)}
 .pgr header{display:flex;align-items:center;gap:8px;padding:0 4px}.pgr h2{font-size:21px}.pgr .ar{width:36px;height:36px;padding:0;border-radius:50%;display:grid;place-items:center}
 .pgl{display:flex;gap:16px;overflow:auto hidden;padding:10px 4px 6px;scrollbar-width:none}.pgl .tile{flex:none;width:158px}.pgl .tile b,.pgl .tile [lang]{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.pgl .tile [lang]{-webkit-line-clamp:1}.pgl>p{min-height:237px}
-@media(max-width:760px){#lb{display:block;overflow:visible;flex:none}#ltg{padding:0 0 16px;overflow:visible}#ltg>div{display:flex;flex-wrap:wrap;gap:6px}#ltg h2{width:100%;padding:0}.tag{width:auto;border-color:var(--line)}#pgh .pgr{min-height:250px}.pgl .tile{width:112px}.pgr .ar{display:none}#pgf select{flex:1 1 130px}}
+@media(max-width:760px){#lb{display:block;overflow:visible;flex:none}#ltg{padding:0 0 16px;overflow:visible}#ltg>div{display:flex;flex-wrap:wrap;gap:6px}#ltg h2{width:100%;padding:0}.tag{width:auto;border-color:var(--line)}#pgh .pgr{min-height:250px}.pgl .tile{width:112px}.pgr .ar{display:none}.sq{flex:1 0 100%}#q{font-size:16px}#sf .tabs{overflow:auto;scrollbar-width:none;margin:0 -8px}#sf .tabs button{height:36px}#pgs{margin:0 -10px;flex:1 0 calc(100% + 20px);flex-wrap:nowrap;overflow:auto;scrollbar-width:none}#pgs select{flex:none}#vs .pgl{gap:12px}#vs .pgl .tile{width:124px}#vs .grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:18px 12px}}
 """
 
-HTML = r"""<div class="row" id="pgf"><button type="button" id="pgb" data-ic="back" hidden>Wróć</button><span class="row" id="pgs"><select id="pgg" aria-label="Gatunek"></select><select id="pgy" aria-label="Lata"></select>
-<select id="pgo" aria-label="Ocena"><option value="">Każda ocena</option><option value="6">Ocena od 6</option><option value="7">Ocena od 7</option><option value="8">Ocena od 8</option></select>
-<select id="pgk" aria-label="Kolejność"><option value="">Najpopularniejsze</option><option value="oceny">Najlepiej oceniane</option><option value="nowe">Najnowsze</option></select></span></div>"""
-
-HTML_DOL = r"""<div class="fill" id="pgh"></div><div class="fill" id="pga" hidden><h2 id="pgn"></h2><div class="grid" id="pgt" style="padding-top:12px"></div><p id="pgm" class="dim" role="status"></p><p style="padding:8px 4px"><button type="button" id="pgd" hidden>Pokaż więcej</button></p></div>"""
+HTML = r"""<form class="row" id="sf" role="search"><span class="sq"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+<input id="q" aria-label="Tytuł" placeholder="Tytuł filmu, serialu lub anime" autocomplete="off" spellcheck="false" enterkeyhint="search" autofocus><button type="button" id="qx" data-ic="close" hidden>Wyczyść</button></span>
+<span class="tabs" id="kind" role="tablist" aria-label="Rodzaj"><button type="button" role="tab" data-k="all">Wszystko</button><button type="button" role="tab" data-k="movie">Filmy</button><button type="button" role="tab" data-k="series">Seriale</button><button type="button" role="tab" data-k="anime">Anime</button></span>
+<span class="row" id="pgs"><select id="pgg" aria-label="Gatunek"></select><select id="pgy" aria-label="Lata"></select>
+<select id="pgo" aria-label="Ocena"><option value="">Ocena</option><option value="6">Ocena od 6</option><option value="7">Ocena od 7</option><option value="8">Ocena od 8</option></select>
+<select id="pgk" aria-label="Kolejność"><option value="">Najpopularniejsze</option><option value="oceny">Najlepiej oceniane</option><option value="nowe">Najnowsze</option></select></span></form>
+<p class="dim" id="rs" role="status"></p><div class="fill" id="results" hidden></div>
+<div class="fill" id="pgh"></div><div class="fill" id="pga" hidden><header><button type="button" id="pgb" data-ic="back">Wróć</button><h2 id="pgn"></h2></header><div class="grid" id="pgt" style="padding-top:16px"></div><p id="pgm" class="dim" role="status"></p><p style="padding:8px 4px"><button type="button" id="pgd" hidden>Pokaż więcej</button></p></div>"""
 
 JS = r"""
 // ---------- przegladanie po gatunkach i latach ----------
@@ -185,7 +197,7 @@ const GATUNKI=/*GATUNKI*/,PGG=/*DO_WYBORU*/,gatPl=g=>GATUNKI[g]||g;
 const pgDec=y=>y<1930||y>=2000?`${y}-${y+9}`:`Lata ${y%100}. (${y}-${y+9})`,pgNow=new Date().getFullYear();
 // naglowki dla filmow; przy serialach i anime gatunek idzie po myslniku
 const PGM={Horror:'Horrory',Thriller:'Thrillery',Comedy:'Komedie',Drama:'Dramaty',Crime:'Kryminały',Western:'Westerny',Romance:'Romanse',Animation:'Animacje',Documentary:'Dokumenty',Action:'Filmy akcji','Sci-Fi':'Filmy science fiction',Fantasy:'Filmy fantasy',War:'Filmy wojenne',Adventure:'Filmy przygodowe',Family:'Filmy familijne',History:'Filmy historyczne',Biography:'Filmy biograficzne',Sport:'Filmy sportowe',Mystery:'Filmy z tajemnicą'},PGK={movie:'Filmy',series:'Seriale',anime:'Anime'};
-let pgQ=false,pgRun=0,pgKey='',pgHome='',pgNext=null,pgSeen=new Set,pgBusy=false;
+let pgK='all',pgQ=false,pgRun=0,pgKey='',pgHome='',pgNext=null,pgSeen=new Set,pgBusy=false;
 const pgHash=f=>'#przegladaj/'+[f.kind,f.g,f.y,f.o,f.k].map(x=>encodeURIComponent(x||'-')).join('/').replace(/(\/-)+$/,'');
 function pgRead(){const[kind,g,y,o,k]=location.hash.slice(12).split('/').map(x=>{try{x=decodeURIComponent(x)}catch{x=''}return x==='-'?'':x});
  return{kind:PGG[kind]?kind:'movie',g:g||'',y:y||'',o:o||'',k:k||''}}
@@ -193,15 +205,17 @@ function pgTitle(f){const y=!f.y?'':f.y.length>4?+f.y.slice(0,4)<2000&&+f.y.slic
  if(!f.g)return(y||f.o||f.k?PGK[f.kind]:'Popularne '+(f.kind==='anime'?'anime':PGK[f.kind].toLowerCase()))+y;
  return f.kind==='movie'&&PGM[f.g]?PGM[f.g]+y:PGK[f.kind]+y+' – '+gatPl(f.g).toLowerCase()}
 const pgApi=(f,od)=>api('przegladaj?'+new URLSearchParams({kind:f.kind,g:f.g||'',y:f.y||'',o:f.o||'',k:f.k||'',od:od||0}));
-function pgSel(f){$('kind').value=f.kind;sph();
- $('pgg').replaceChildren(el('option',{value:'',textContent:'Wszystkie gatunki'}),...PGG[f.kind].map(g=>[g,gatPl(g)]).sort((a,b)=>a[1].localeCompare(b[1],'pl')).map(([value,textContent])=>el('option',{value,textContent})));
+const pgTab=k=>{pgK=k;for(const b of $('kind').children)b.setAttribute('aria-selected',b.dataset.k===k)};
+function pgSel(f){pgTab(f.kind);if($('pgs').hidden=f.kind==='all')return;
+ $('pgg').replaceChildren(el('option',{value:'',textContent:'Gatunek'}),...PGG[f.kind].map(g=>[g,gatPl(g)]).sort((a,b)=>a[1].localeCompare(b[1],'pl')).map(([value,textContent])=>el('option',{value,textContent})));
  if(!$('pgy').options.length){const d=[],y=[];for(let i=Math.floor(pgNow/10)*10;i>=1920;i-=10)d.push(el('option',{value:`${i}-${i+9}`,textContent:pgDec(i)}));for(let i=pgNow;i>=1920;i--)y.push(el('option',{value:i,textContent:i}));
-  $('pgy').append(el('option',{value:'',textContent:'Wszystkie lata'}),el('optgroup',{label:'Dekady'},...d),el('optgroup',{label:'Rok wydania'},...y))}
- for(const[i,k]of[['pgg','g'],['pgy','y'],['pgo','o'],['pgk','k']]){$(i).value=f[k];if($(i).selectedIndex<0)$(i).value=''}}
-const pgPick=()=>({kind:$('kind').value,g:$('pgg').value,y:$('pgy').value,o:$('pgo').value,k:$('pgk').value});
+  $('pgy').append(el('option',{value:'',textContent:'Lata'}),el('optgroup',{label:'Dekady'},...d),el('optgroup',{label:'Rok wydania'},...y))}
+ for(const[i,k]of[['pgg','g'],['pgy','y'],['pgo','o'],['pgk','k']]){$(i).value=f[k];if($(i).selectedIndex<0)$(i).value='';$(i).classList.toggle('on',!!$(i).value)}}
+const pgPick=()=>({kind:pgK,g:$('pgg').value,y:$('pgy').value,o:$('pgo').value,k:$('pgk').value});
 function pgGo(){const f=pgPick();location.hash=f.g||f.y||f.o||f.k||location.hash.startsWith('#przegladaj')?pgHash(f):''}
 // rzedy na start: kazdy wczytuje sie dopiero, gdy go widac
-const pgRows=k=>{const g=x=>({kind:k,g:x}),y=x=>({kind:k,y:x});return k==='movie'?[{kind:k},{kind:'series'},g('Horror'),g('Thriller'),y('1990-1999'),y('1980-1989'),y('1970-1979'),g('Comedy'),g('Sci-Fi'),g('Crime'),g('Action'),g('Animation'),g('Fantasy'),g('Drama'),g('Romance'),g('War'),g('Western'),g('Documentary')]
+const pgRows=k=>{const g=x=>({kind:k,g:x}),y=x=>({kind:k,y:x});return k==='movie'?[{kind:k},g('Horror'),g('Thriller'),y('1990-1999'),y('1980-1989'),y('1970-1979'),g('Comedy'),g('Sci-Fi'),g('Crime'),g('Action'),g('Animation'),g('Fantasy'),g('Drama'),g('Romance'),g('War'),g('Western'),g('Documentary')]
+ :k==='all'?[{kind:'movie'},{kind:'series'},{kind:'anime'},{kind:'movie',g:'Thriller'},{kind:'series',g:'Crime'},{kind:'anime',g:'Action'},{kind:'movie',g:'Sci-Fi'},{kind:'series',g:'Comedy'},{kind:'movie',g:'Horror'},{kind:'movie',y:'1990-1999'},{kind:'anime',g:'Romance'},{kind:'movie',g:'Comedy'}]
  :k==='series'?[{kind:k},g('Crime'),g('Drama'),g('Horror'),g('Thriller'),g('Comedy'),g('Sci-Fi'),y('2000-2009'),y('1990-1999'),g('Fantasy'),g('Animation'),g('Documentary')]
  :[{kind:k},g('Action'),g('Horror'),g('Psychological'),g('Romance'),y('2000-2009'),y('1990-1999'),g('Slice of Life'),g('Sci-Fi'),g('Fantasy')]};
 const pgEye=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){pgEye.unobserve(x.target);x.target.pgLoad()}});
@@ -211,22 +225,45 @@ function rowBox(name,all,n){const box=el('div',{className:'pgl'}),go=d=>box.scro
   l=ar(-1,'Wstecz','M10 3L5 8l5 5'),r=ar(1,'Dalej','M6 3l5 5-5 5'),a=all?[el('button',{type:'button',className:'bare sm',textContent:'Zobacz wszystko ›',ariaLabel:'Zobacz wszystko: '+name,onclick:all})]:[],
   s=el('section',{className:'pgr',ariaLabel:name},el('header',{},el('h2',{},name,...(n?[el('i',{textContent:n})]:[])),el('span',{className:'gap'}),l,r,...a),box);
  box.onscroll=()=>{l.hidden=box.scrollLeft<4;r.hidden=box.scrollLeft+box.clientWidth>box.scrollWidth-4};s.box=box;return s}
+const pgBase=k=>k==='movie'?k:'series';
+// tytul pokazany na poczatku jednego rzedu nie wraca w nastepnych; pelna lista jest pod „Zobacz wszystko”
+let pgOld=new Set,pgTurn=Promise.resolve();
+async function pgFresh(f){const seen=pgOld,wait=pgTurn;let done;pgTurn=new Promise(r=>done=r);try{let r=await pgApi(f),all=r.items;await wait;const fresh=()=>all.filter(m=>!seen.has(m.id));
+  while(all.length&&fresh().length<12&&r.next!==null&&all.length<150){r=await pgApi(f,r.next);const ids=new Set(all.map(m=>m.id));all=all.concat(r.items.filter(m=>!ids.has(m.id)))}
+  const l=(fresh().length<6?all:fresh()).slice(0,30);for(const m of l.slice(0,12))seen.add(m.id);return l}finally{done()}}
 function pgRow(f){const s=rowBox(pgTitle(f),()=>location.hash=pgHash(f)),box=s.box;box.append(el('p',{className:'dim',textContent:'Wczytuję…'}));
- s.pgLoad=async()=>{try{const t=(await pgApi(f)).items.slice(0,30);if(!t.length)return s.remove();tiles(box,t,f.kind==='anime');box.onscroll()}
+ s.pgLoad=async()=>{try{const t=await pgFresh(f);if(!t.length)return s.remove();tiles(box,t,pgBase(f.kind));box.onscroll()}
   catch(e){box.replaceChildren(el('p',{className:'row'},el('span',{className:'dim',textContent:'Nie udało się wczytać tej listy: '+e.message}),el('button',{type:'button',className:'sm',textContent:'Spróbuj ponownie',onclick:()=>{box.replaceChildren(el('p',{className:'dim',textContent:'Wczytuję…'}));s.pgLoad()}})))}};return s}
 async function pgMore(first){if(pgBusy&&!first)return;const n=first?++pgRun:pgRun,f=pgRead();pgBusy=true;$('pgd').hidden=true;$('pgm').className='dim';$('pgm').textContent=f.y&&first?'Wczytuję wszystkie tytuły z tych lat…':'Wczytuję…';
  try{let r,l;do{r=await pgApi(f,pgNext||0);if(n!==pgRun)return;pgNext=r.next;l=r.items.filter(m=>!pgSeen.has(m.id));l.forEach(m=>pgSeen.add(m.id))}while(!l.length&&pgNext!==null);
-  tiles($('pgt'),l,f.kind==='anime',true);if(r.total!==null)$('pgn').textContent=`${pgTitle(f)} (${r.total})`;$('pgm').textContent=pgSeen.size?'':'Nic nie pasuje do tych filtrów. Zmień lata, ocenę albo gatunek.';$('pgd').textContent='Pokaż więcej'}
+  tiles($('pgt'),l,pgBase(f.kind),true);if(r.total!==null)$('pgn').textContent=`${pgTitle(f)} (${r.total})`;$('pgm').textContent=pgSeen.size?'':'Nic nie pasuje do tych filtrów. Zmień lata, ocenę albo gatunek.';$('pgd').textContent='Pokaż więcej'}
  catch(e){if(n!==pgRun)return;$('pgm').className='err';$('pgm').textContent='Nie udało się wczytać listy: '+e.message;$('pgd').textContent='Spróbuj ponownie';pgNext??=0;pgFail=true}
  finally{if(n===pgRun){pgBusy=false;$('pgd').hidden=pgNext===null;pgEnd.unobserve($('pgd'));if(!pgFail)pgEnd.observe($('pgd'));pgFail=false}}}
 let pgFail=false;
 const pgEnd=new IntersectionObserver(l=>{if(l.some(x=>x.isIntersecting))pgMore()});$('pgd').onclick=()=>pgMore();
-function pgShow(all){const f=all?pgRead():{kind:$('kind').value,g:'',y:'',o:'',k:''};if(all)pgQ=false;
- $('pgb').hidden=!all&&!pgQ;$('pgs').hidden=pgQ;$('results').hidden=!pgQ;$('rs').hidden=!pgQ;$('pgh').hidden=all||pgQ;$('pga').hidden=!all;if(pgQ)return;pgSel(f);
- if(!all){if(pgHome!==f.kind){pgHome=f.kind;pgEye.disconnect();$('pgh').replaceChildren(...pgRows(f.kind).map(pgRow));$('pgh').scrollTop=0;for(const s of $('pgh').children)pgEye.observe(s)}return}
+function pgShow(all){const f=all?pgRead():{kind:pgK,g:'',y:'',o:'',k:''};if(all)pgQ=false;
+ $('pgs').hidden=pgQ;$('results').hidden=!pgQ;$('rs').hidden=!pgQ;$('pgh').hidden=all||pgQ;$('pga').hidden=!all;if(pgQ)return;pgSel(f);
+ if(!all){if(pgHome!==f.kind){pgHome=f.kind;pgOld=new Set;pgTurn=Promise.resolve();pgEye.disconnect();$('pgh').replaceChildren(...pgRows(f.kind).map(pgRow));$('pgh').scrollTop=0;for(const s of $('pgh').children)pgEye.observe(s)}return}
  const k=pgHash(f);if(k===pgKey)return;pgKey=k;pgNext=null;pgSeen=new Set;$('pgt').replaceChildren();$('pgn').textContent=pgTitle(f);$('pga').scrollTop=0;pgMore(true)}
 for(const i of['pgg','pgy','pgo','pgk'])$(i).onchange=pgGo;
-$('kind').onchange=()=>{sph();if(pgQ)return;if(!location.hash.startsWith('#przegladaj'))return pgShow(false);const f=pgPick();if(!PGG[f.kind].includes(f.g))f.g='';location.hash=pgHash(f)};
-$('pgb').onclick=()=>{pgQ=false;$('q').value='';if(location.hash.length>1)location.hash='';else view()};
+for(const b of $('kind').children)b.onclick=()=>{const k=b.dataset.k;if(k===pgK)return;pgTab(k);if(pgQ||$('q').value.trim())return qFind();if(k==='all'||!location.hash.startsWith('#przegladaj')){if(location.hash.length>1)location.hash='';else pgShow(false);return}
+ const f={...pgPick(),kind:k};if(!PGG[k].includes(f.g))f.g='';location.hash=pgHash(f)};
+$('pgb').onclick=()=>location.hash='';
+// ---------- szukanie: w trakcie pisania, Enter od razu ----------
+let qT=0,qNow='',qRun=0;
+const qEnd=()=>{clearTimeout(qT);qRun++;qNow='';pgQ=false;$('q').value='';$('qx').hidden=true;$('rs').textContent=''};
+async function qFind(){clearTimeout(qT);const q=$('q').value.trim(),k=pgK;if(!q)return;if(pgQ&&qNow===k+q)return;const n=++qRun,ok=()=>n===qRun&&pgQ;qNow=k+q;pgQ=true;serial=false;if(location.hash.length>1)location.hash='';else pgShow(false);
+ const box=$('results'),rs=$('rs');rs.className='dim';rs.textContent='Szukam…';box.classList.add('stare');let r;
+ try{r=await api(`search?kind=${k}&q=`+encodeURIComponent(q))}catch(e){if(!ok())return;qNow='';box.replaceChildren();rs.className='err';rs.textContent=e.message;return}finally{if(n===qRun)box.classList.remove('stare')}
+ if(!ok())return;box.scrollTop=0;
+ if(k!=='all')for(const m of r)m.kind??=k;
+ const l=k==='all'?r:r.length?[{kind:k,items:r}]:[];
+ box.replaceChildren(...l.map(g=>{if(k!=='all'){const b=el('div',{className:'grid'});tiles(b,g.items,pgBase(k));return b}const s=rowBox(PGK[g.kind],()=>{pgTab(g.kind);qFind()});tiles(s.box,g.items,pgBase(g.kind));return s}));
+ for(const s of box.children)if(s.box){s.box.onscroll();s.querySelector('.bare').hidden=s.box.scrollWidth<=s.box.clientWidth+4}
+ rs.replaceChildren(...(l.length?[]:[`Nic nie znalazłem dla „${q}”${k==='all'?'. Sprawdź pisownię albo wpisz tytuł po angielsku.':' w tej zakładce. '}`,...(k==='all'?[]:[el('button',{type:'button',className:'sm',textContent:'Szukaj wszędzie',onclick:()=>{pgTab('all');qFind()}})])]));
+ const f=l.find(g=>g.kind==='movie');if(f&&(k==='movie'||l[0]===f))SAG.found(f.items,ok)}
+$('sf').onsubmit=e=>{e.preventDefault();qFind()};
+$('q').oninput=()=>{clearTimeout(qT);const v=$('q').value.trim();$('qx').hidden=!$('q').value;if(!v){if(pgQ){qEnd();pgShow(false)}return}if(v.length>2||/[^\x00-\u024f]/.test(v))qT=setTimeout(qFind,550)};
+$('qx').onclick=()=>{const on=pgQ;qEnd();if(on)pgShow(false);$('q').focus()};
 """
 JS = (JS.replace("/*GATUNKI*/", json.dumps(GATUNKI, ensure_ascii=False)).replace("/*DO_WYBORU*/", json.dumps(DO_WYBORU)))

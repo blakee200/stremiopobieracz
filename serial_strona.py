@@ -1,11 +1,15 @@
 """Strona serialu w Bibliotece: karty odcinków z ikonami i menu „⋯”. Style i skrypt wstawiane do PAGE."""
 
 CSS = r"""
-#li .eps{container-type:inline-size}#li .eps_{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:10px;align-content:start}#li .ep .ds{max-width:none}#li .ep .ft{justify-content:flex-end;margin-top:4px}#li .ep .ft>:first-child:not(.ic){margin-right:auto}#li .ep .spr{grid-column:1/-1;max-width:none;padding:4px 2px 0}
-.pl_{display:block;position:relative;width:100%;height:auto;padding:0;border:0;border-radius:8px}.pl_ .th{border-radius:inherit}.pl_ .th>svg{position:relative;box-sizing:content-box;padding:13px 11px 13px 15px;border-radius:50%;background:#0f0e15b8;color:#fff;transition:background .15s}.pl_:hover .th>svg{background:var(--acc)}.pl_ progress{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0}
-@container(max-width:459px){#li .ep{grid-template-columns:112px minmax(0,1fr);column-gap:11px}#li .ep .ft{grid-column:1/-1}#li .ep .pc{grid-row:1}}
-@media(max-width:1050px){#li .two{grid-template-columns:150px minmax(0,1fr);gap:20px}}
-@media(max-width:760px){#li .two{grid-template-columns:minmax(0,1fr);gap:14px}#li .hero{width:100%;justify-content:center}}
+.film{display:flex;flex-direction:column;gap:22px}.film>*{flex:none}.film>.hero_{min-height:clamp(320px,62vh,720px)}.film.ser>.hero_{min-height:clamp(300px,50vh,640px)}.film p{max-width:72ch}.film dl{display:grid;grid-template-columns:auto 1fr;gap:6px 22px;margin:8px 0 0;font-size:14px}.film dt{color:var(--dim)}.film dd{margin:0;overflow-wrap:anywhere}.film .plik .dim{white-space:pre-line;overflow-wrap:anywhere}.plik .czyn{display:flex;gap:10px;align-items:center}
+.sez{gap:4px 6px}.sez .chip,.sez .chip[aria-pressed=true]{border:0;background:none;padding:0 12px;font-size:19px;font-weight:700}.sez .chip:first-child{padding-left:0}.sez .chip[aria-pressed=false],.sez .chip.brak{color:#ffffff80;font-weight:600}.sez .chip:hover{color:#fff}.sez .chip.brak svg{width:15px}.sez .bare{color:#ffffffc4}
+#li .eps{container-type:inline-size}#li .eps_{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(260px,18.5vw,400px),1fr));gap:26px 20px;align-content:start}
+#li .ep,#li .ep:hover{display:block;padding:0;border:0;background:none;position:relative}#li .ep .tx{padding-top:11px}#li .ep b{font-size:15.5px}#li .ep .ds{color:#ffffffb0;margin-top:2px}#li .ep .th{border-radius:12px}#li .ep .spr{max-width:none;padding:4px 0 0}
+.pl_,.pl_:hover{display:block;position:relative;width:100%;height:auto;padding:0;border:0;border-radius:12px;background:none}.pl_ .th::after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 45%,#000a);transition:opacity .2s}.pl_ .th>svg{position:absolute;z-index:1;left:12px;bottom:12px;box-sizing:content-box;padding:10px 9px 10px 11px;border-radius:50%;background:#fff;color:#111;transition:opacity .2s}.pl_ progress{position:absolute;z-index:1;left:0;right:0;bottom:0;height:4px;border-radius:0;background:#ffffff4d}.pl_ progress::-webkit-progress-bar{background:#ffffff4d}.pl_ progress::-webkit-progress-value{background:#fff}
+#li .ep .ft{position:absolute;right:12px;bottom:12px;gap:8px;transition:opacity .2s}#li .ep .ft .ic{width:38px;height:38px;background:#2a2a30d9}#li .ep .ft .ic:hover:not(:disabled){background:#4a4a52}
+@media(hover:hover){#li .ep:not(:hover,:focus-within,:has(.mnu:popover-open)) :is(.ft,.pl_ .th>svg,.pl_ .th::after){opacity:0}#li .ep:not(:hover,:focus-within,:has(.mnu:popover-open)) .pl_ .th::after{opacity:0}}
+@container(max-width:520px){#li .eps_{grid-template-columns:minmax(0,1fr);gap:20px}#li .ep,#li .ep:hover{display:grid;grid-template:auto 1fr/132px minmax(0,1fr);gap:4px 13px}#li .ep .pc{display:contents}#li .ep .pl_{grid-area:1/1;align-self:start}#li .ep .tx{grid-area:1/2;padding:0}#li .ep .ft{position:static;grid-area:2/2;justify-content:flex-start}#li .ep .spr{grid-column:1/-1}#li .ep .bdg{right:auto;left:7px}.pl_ .th>svg{left:7px;bottom:9px;width:14px;height:14px}}
+@media(max-width:760px){.film>.hero_{min-height:56vh}.film.ser>.hero_{min-height:46vh}.sez{flex-wrap:nowrap;overflow:auto;scrollbar-width:none}.sez>*{flex:none}.film .hero_ .main.hero{flex:0 1 auto}}
 """
 
 JS = r"""
@@ -14,19 +18,23 @@ const SER=(()=>{const CAT={},{ico,both,menu,I}=UI;
 const down=(files,name,rest,text)=>{const b=OFL.button(files,name,rest,text?'':'sm');if(!text)return ico(b,'down',name);both(b,'down',text);b.ariaLabel=b.title=name;return b};
 const start=f=>f.watch.pos>5?'Wznów':'Oglądaj',nr=f=>f.season?`odcinek ${f.episode??'?'}`:'odcinek specjalny'+(f.episode==null?'':' '+f.episode);
 const tracks=f=>[f.audio&&langs(f.audio.filter(x=>x!=='nieznany'),f.audio.length?'':'bez dźwięku'),f.subs&&(f.subs.length?'napisy: '+langs(f.subs):'bez napisów')].filter(Boolean).join(' · '),facts=f=>[f.quality||'jakość nieznana',sz(f.size),tracks(f)].filter(Boolean).join(' · ');
-function hero(m,path,many_){const f=nextUp(m,path);if(!f)return[];return[el('div',{className:'row'},both(el('button',{type:'button',className:'main hero',onclick:()=>watch(f.path)}),'play',start(f)+' '+(many_&&f.season?`sezon ${f.season}, `:'')+nr(f)+(f.watch.pos>5?', od '+hms(f.watch.pos):'')))]}
+// dane techniczne pliku na gorze menu
+const inf=f=>el('div',{className:'inf',textContent:[[f.quality||'jakość nieznana',sz(f.size)].join(' · '),tracks(f),f.name].filter(Boolean).join('\n')});
+const note=f=>NOTKA.has(f)?[ico(el('button',{type:'button',disabled:!f.there,onclick:guard(()=>NOTKA.dialog(f.path))}),'text','Podsumowanie tego, co było przed: '+nr(f))]:[];
+function hero(f,many_){if(!f)return[];return[both(el('button',{type:'button',className:'main hero',onclick:()=>watch(f.path)}),'play',start(f)+' '+(many_&&f.season?`sezon ${f.season}, `:'')+nr(f)),...note(f)]}
 function card(m,f,hs,more){const done=f.watch.done||epSeen(hs,f.season,f.episode),th=el('div',{className:'th'}),pic=u=>{if(!/^https?:/.test(u))return;th.querySelector('img')?.remove();const i=el('img',{alt:'',loading:'lazy',src:u});i.onerror=()=>{i.remove();if(u!==m.background)pic(m.background)};th.prepend(i)};
  if(f.there)th.insertAdjacentHTML('beforeend',I.play);if(f.watch.pos>5&&f.watch.dur)th.append(el('progress',{max:f.watch.dur,value:f.watch.pos,ariaLabel:'Obejrzano'}));
  const play=el('button',{type:'button',className:'pl_',disabled:!f.there,ariaLabel:`${start(f)} ${nr(f)}`+(f.watch.pos>5?' od '+hms(f.watch.pos):''),onclick:()=>watch(f.path)},th),tx=el('div',{className:'tx'},el('b',{title:f.path,textContent:(f.episode==null?'':f.episode+'. ')+(f.title||f.name)}),
-  el('span',{className:'dim',textContent:[f.quality||'jakość nieznana',sz(f.size),f.watch.pos>5&&f.watch.dur&&`zostało ${Math.max(1,Math.round((f.watch.dur-f.watch.pos)/60))} min`].filter(Boolean).join(' · ')}),
-  el('span',{className:'dim',textContent:tracks(f)}),...(f.there?[]:[el('span',{className:'err',textContent:'dysk odłączony'})]));
- const sum=NOTKA.has(f)?[both(el('button',{type:'button',className:'sm',title:'Co się działo przed tym odcinkiem',disabled:!f.there,onclick:guard(()=>NOTKA.dialog(f.path))}),'text','Podsumowanie')]:[];if(sum[0])sum[0].ariaLabel='Podsumowanie tego, co było przed: '+nr(f);
+  ...[f.watch.pos>5&&f.watch.dur&&`zostało ${Math.max(1,Math.round((f.watch.dur-f.watch.pos)/60))} min`,f.subs&&!f.subs.length&&'bez napisów'].filter(Boolean).slice(0,2).map(t=>el('span',{className:'dim',textContent:t})),...(f.there?[]:[el('span',{className:'err',textContent:'dysk odłączony'})]));
  f.info=e=>{pic(e.thumb||m.background);if(!e.overview)return;const d=tx.querySelector('.ds')||tx.appendChild(el('span',{className:'ds'}));d.textContent=d.title=e.overview};if(!m.id)pic(m.background);
- return el('div',{className:'ep'+(f.there?'':' off')},el('div',{className:'pc'},play,...(done?[el('span',{className:'bdg',textContent:'✓',title:'Obejrzany',role:'img',ariaLabel:'Obejrzany'})]:[])),tx,
-  el('div',{className:'ft'},...sum,down([f],'Pobierz na iPada lub Maca: '+nr(f),m.files.filter(x=>x.season===f.season)),...menu('Więcej: '+nr(f),more(f),'sm')),f.ui[1])}
+ return el('div',{className:'ep'+(f.there?'':' off')},el('div',{className:'pc'},play,...(done?[el('span',{className:'bdg',textContent:'✓',title:'Obejrzany',role:'img',ariaLabel:'Obejrzany'})]:[]),
+  el('div',{className:'ft'},...note(f),down([f],'Pobierz na iPada lub Maca: '+nr(f),m.files.filter(x=>x.season===f.season)),...menu('Więcej: '+nr(f),more(f)))),tx,f.ui[1])}
 // zdjecia i opisy z katalogu dochodza po chwili, bez przerysowania listy
+const catalog=async id=>{if(!CAT[id])try{const r=await api('episodes?id='+encodeURIComponent(id));if(r.length)CAT[id]=r}catch{}return CAT[id]||[]};
+// polskie opisy sezonu pobieraja sie raz, takze gdy prosza o nie naraz strona serialu i Biblioteka
+const POL=new Map,polished=(l,id,s)=>{const k=id+'|'+s;if(!l.length)return false;if(!POL.has(k))POL.set(k,polishEps(l,id,s).then(r=>r||(POL.delete(k),false)));return POL.get(k)};
+async function about(id,s,n){const l=(await catalog(id)).filter(e=>e.season===s);await polished(l,id,s);return l.find(e=>e.episode===n)?.overview||''}
 async function info(m,s,box){if(!m.id)return;const l=m.files.filter(f=>f.season===s),put=()=>{if(box.isConnected)for(const f of l)f.info((CAT[m.id]||[]).find(e=>e.season===s&&e.episode===f.episode)||{})};
- if(!CAT[m.id])try{const r=await api('episodes?id='+encodeURIComponent(m.id));if(r.length)CAT[m.id]=r}catch{}
- put();const cat=(CAT[m.id]||[]).filter(e=>e.season===s);if(cat.length&&await polishEps(cat,m.id,s))put()}
-return{hero,down,facts,list(m,s,hs,more){const box=el('div',{className:'eps_'},...m.files.filter(f=>f.season===s).map(f=>card(m,f,hs,more)));queueMicrotask(()=>info(m,s,box));return el('div',{className:'eps'},box)}}})();
+ await catalog(m.id);put();const cat=(CAT[m.id]||[]).filter(e=>e.season===s);if(await polished(cat,m.id,s))put()}
+return{hero,down,facts,inf,about,list(m,s,hs,more){const box=el('div',{className:'eps_'},...m.files.filter(f=>f.season===s).map(f=>card(m,f,hs,more)));queueMicrotask(()=>info(m,s,box));return el('div',{className:'eps'},box)}}})();
 """

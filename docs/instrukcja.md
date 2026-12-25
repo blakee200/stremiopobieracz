@@ -137,13 +137,15 @@ Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oce
 
 **Polskie opisy:** załóż darmowe konto na [themoviedb.org](https://www.themoviedb.org/signup), w [Ustawienia → API](https://www.themoviedb.org/settings/api) poproś o klucz do użytku osobistego i wklej go w aplikacji w Ustawieniach, w „Polskie opisy”. Klucz jest zapisywany w postaci zaszyfrowanej. Tytuły i nazwy odcinków zostają bez zmian, a gdy TMDB nie ma polskiego opisu, widać angielski. This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-**Strona serialu:** duży przycisk na górze włącza przerwany albo następny odcinek. Niżej każdy odcinek ma kartę ze zdjęciem: kliknij zdjęcie, żeby oglądać, „Podsumowanie”, żeby przypomnieć sobie, co było wcześniej, a strzałkę w dół, żeby zabrać odcinek na iPada lub Maca. W menu „⋯” są „Sprawdź napisy”, „Otwórz plik”, „Pokaż w folderze” i „Usuń”. Podobne menu ma cały sezon i cały serial.
+**Góra Biblioteki:** duży kadr to tytuł, który był oglądany ostatnio, z przyciskiem „Wznów”. Pod nim, w „Oglądaj dalej”, są pozostałe zaczęte filmy i seriale. Kadr znika, gdy czegoś szukasz albo filtrujesz.
 
-Gdy zatrzymasz mysz na plakacie albo na karcie w „Ostatnio oglądane”, kafelek płynnie się rozwija: pokazuje kadr, krótki opis i przycisk „Oglądaj”. Przy serialu włącza on przerwany odcinek, a jeśli takiego nie ma, pierwszy nieobejrzany.
+**Strona filmu i serialu:** w tle jest kadr, a kolor strony jest z niego wzięty. Duży przycisk włącza film albo przerwany lub następny odcinek. Niżej są odcinki: kliknij zdjęcie, żeby oglądać. Po najechaniu na nie myszą (na tablecie i telefonie zawsze) widać ikony: kreski to podsumowanie tego, co było wcześniej, a strzałka w dół zabiera odcinek na iPada lub Maca. W menu „⋯” są jakość, rozmiar, dźwięk i napisy pliku oraz „Sprawdź napisy”, „Otwórz plik”, „Pokaż w folderze” i „Usuń”. Szary sezon ze strzałką nie jest jeszcze pobrany: kliknij go, żeby wybrać odcinki. Podobne menu ma cały sezon i cały serial.
+
+Gdy zatrzymasz mysz na plakacie albo na karcie w „Oglądaj dalej”, kafelek płynnie się rozwija: pokazuje krótki opis i przycisk „Oglądaj”. Przy serialu włącza on przerwany odcinek, a jeśli takiego nie ma, pierwszy nieobejrzany.
 
 Pobrane tytuły są podzielone na podpisane rzędy, np. „Akcja – filmy”, „Thriller – filmy” i „Akcja – seriale”. Anime (seriale i filmy) mają własny rząd na górze i własną pozycję w filtrach, więc nie ma ich wśród zwykłych filmów i seriali. Tytuł z kilkoma gatunkami jest w każdym pasującym rzędzie, a „Zobacz wszystko” otwiera cały rząd. Zamiast gatunków możesz wybrać podział na dekady albo „Wszystkie razem”.
 
-Z lewej są filtry: rodzaj, gatunki i dekady, z liczbą tytułów. Ikona filtrów (trzy kreski) chowa i pokazuje ten panel, a cyfra na niej to liczba włączonych filtrów, a na telefonie jest on na początku schowany. Możesz je łączyć, np. „Filmy”, „Horror” i „Lata 70.”. Dwa gatunki naraz pokazują tytuły, które mają oba.
+Ikona filtrów (trzy kreski u góry) otwiera panel z rodzajem, gatunkami i dekadami oraz liczbą tytułów. Cyfra na ikonie to liczba włączonych filtrów. Możesz je łączyć, np. „Filmy”, „Horror” i „Lata 70.”. Dwa gatunki naraz pokazują tytuły, które mają oba.
 
 Biblioteka przegląda foldery, do których pobiera aplikacja, oraz te, które dodasz w menu „⋯” → „Foldery”. W tym samym menu zmienisz podział na rzędy i kolejność. Działa też z plikami, które były tam wcześniej: rozpoznaje je po nazwie, po numerze IMDb w nazwie folderu (`[imdbid-tt1375666]`) albo po pliku `.nfo`. Zna też polskie i oryginalne tytuły. Gdy nie jest pewna, pokazuje plik bez plakatu, a właściwy tytuł wskazujesz ręcznie. Tak samo poprawisz złe dopasowanie. Filmów bez roku i jakości w nazwie, np. prywatnych nagrań, sama nie wyszukuje w internecie.
 
@@ -174,7 +176,7 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 
 „Oglądaj” włącza film albo odcinek w przeglądarce, prosto z pliku na dysku. Działa z MKV, MP4, AVI i innymi, także z dźwiękiem AC3 i DTS, którego przeglądarki nie znają. Obraz idzie bez zmian, a gdy przeglądarka nie zna jego formatu, aplikacja przekodowuje go na bieżąco (kartą graficzną, jeśli to możliwe). Niczego nie zapisuje na dysku i nie zmienia pliku. Potrzebuje ffmpeg: jeśli jeszcze go nie ma, zainstaluje go przy pierwszym filmie, co potrwa kilka minut.
 
-- **Ostatnio oglądane:** lista na górze Biblioteki. Film i odcinek zaczynają się tam, gdzie przerwano, a po skończonym odcinku czeka następny.
+- **Oglądaj dalej:** ostatnio oglądane tytuły na górze Biblioteki. Film i odcinek zaczynają się tam, gdzie przerwano, a po skończonym odcinku czeka następny.
 - **Openingi i endingi:** są pomijane same, a „Cofnij” przywraca pominięty fragment. Aplikacja bierze je z rozdziałów zapisanych w pliku, a gdy ich nie ma, porównuje dźwięk z innymi odcinkami sezonu, więc potrzebne są co najmniej dwa pobrane odcinki. Wyniki pojawiają się po kilku-kilkunastu sekundach i są zapamiętywane. Jeśli po endingu jest jeszcze scena albo zapowiedź, zostanie odtworzona. Na pasku te fragmenty są fioletowe.
 - **Następny odcinek** włącza się sam po krótkim odliczaniu, jeśli jest pobrany.
 - **Jakość** (przycisk na pasku, np. „1080p”): oryginał albo niższa, od 1080p do 360p, żeby zużyć mniej danych przy oglądaniu przez internet. Przy każdej podano, ile najwyżej zużyje na godzinę. Obraz jest przeliczany w trakcie oglądania, a plik na dysku się nie zmienia. Wybór jest pamiętany osobno w każdej przeglądarce.

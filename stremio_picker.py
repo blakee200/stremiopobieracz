@@ -6,6 +6,8 @@ Tylko biblioteka standardowa Pythona (3.9+). Slucha tylko na 127.0.0.1; z innych
 import base64
 import contextlib
 import ctypes
+import functools
+import gzip
 import hashlib
 import http.client
 import json
@@ -222,11 +224,26 @@ def split_dirs(movies, series):
     return movies, series, str(s.parent / "Anime")
 
 
+READ = {"mark": None, "text": ""}      # ostatnio odczytane ustawienia; strona i praca w tle pytaja o nie co chwile, a odszyfrowanie trwa
+
+
+def saved_config():
+    """Ustawienia z pliku. Bez zmian w pliku nie odszyfrowujemy ich drugi raz."""
+    st = CONFIG.stat()
+    mark = st.st_mtime_ns, st.st_size, st.st_ino
+    if READ["mark"] != mark:
+        cfg = read_config(CONFIG)
+        if "warn" in cfg:       # odczyt klucza moze sie udac nastepnym razem
+            return cfg
+        READ.update(mark=mark, text=json.dumps(cfg))
+    return json.loads(READ["text"])     # za kazdym razem osobna kopia, bo wywolujacy ja zmienia
+
+
 def load_config():
     with LOCK:
         try:
             migrate_config()
-            cfg = read_config(CONFIG)
+            cfg = saved_config()
         except FileNotFoundError:
             cfg = {}
         except ValueError:
@@ -285,6 +302,7 @@ def save_config(cfg):
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     os.replace(tmp, CONFIG)
+    READ["mark"] = None
 
 
 # ---------- biblioteka ----------
@@ -3587,12 +3605,18 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, body, ctype="application/json"):
+    def send(self, code, body, ctype="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else body.encode("utf-8") if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode()
+        # na tym samym komputerze pakowanie tylko by przeszkadzalo, a przez internet skraca pobieranie kilka razy
+        small = len(data) > 1400 and isinstance(body, (str, dict, list)) and zdalny.z_sieci(self.headers) and "gzip" in self.headers.get("Accept-Encoding", "")
+        if small:
+            data = page_gzip(body) if body is PAGE_REMOTE else gzip.compress(data, 5)
         self.send_response(code)
+        if small:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(data)
@@ -3611,7 +3635,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and u.path == "/favicon.ico":
             return self.send(200, skrot.IKONA, "image/x-icon")
         if self.command == "GET" and u.path in czcionka.PLIKI:
-            return self.send(200, czcionka.PLIKI[u.path], "font/woff2")
+            return self.send(200, czcionka.PLIKI[u.path], "font/woff2", "private, max-age=604800")
         if self.command == "GET" and u.path.startswith("/offline/"):    # zwykly link do pobrania; zamiast naglowka jest losowy adres
             return self.send_offline(u.path.split("/")[2])
         if self.headers.get("X-Picker") != "1":
@@ -4614,7 +4638,7 @@ async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie
 let shelf=[],libT=0;
 const inLib=()=>location.hash.startsWith('#biblioteka'),libKey=()=>decodeURIComponent(location.hash.slice(12));
 const many=(n,a,b,c)=>n+' '+(n===1?a:n%10>1&&n%10<5&&(n%100<12||n%100>14)?b:c),dec=x=>String(x).replace('.',',');
-const shelfLoad=()=>api('biblioteka').then(r=>{shelf=r.items;libLoad.h='';if(inLib()&&!libKey())libShow();wtable();oshows()}).catch(()=>{});
+const shelfLoad=()=>api('biblioteka').then(r=>{const h=JSON.stringify(r.items);if(h!==libLoad.h){libLoad.h=h;shelf=r.items}if(inLib()&&!libKey())libDraw();wtable();oshows()}).catch(()=>{});
 // tagi (rodzaj, gatunki, dekada) mozna laczyc; bez wybranego gatunku biblioteka dzieli sie na podpisane rzedy
 const tag={k:'',g:new Set,d:0},decade=m=>Math.floor((parseInt(m.year)||0)/10)*10,KN={movie:'filmy',series:'seriale',anime:'anime',none:'bez dopasowania'},kindOf=m=>m.anime?'anime':m.id?m.kind:'none';
 const tagFit=(m,k,g,d)=>(!k||kindOf(m)===k)&&[...g].every(x=>m.genres.includes(x))&&(!d||decade(m)===d),tagClear=()=>{tag.k='';tag.g=new Set;tag.d=0};
@@ -4627,7 +4651,7 @@ function libTags(l){const n=(k,g,d)=>l.filter(m=>tagFit(m,k,g,d)).length,chip=(t
  box.scrollTop=y;if(foc)[...box.querySelectorAll('.tag')].find(b=>b.value===foc)?.focus({preventScroll:true})}
 // na waskim ekranie panel jest zwiniety, dopoki ktos go nie otworzy
 const NARROW=matchMedia('(max-width:760px)');function libPanel(open){$('ltg').hidden=!open;$('ltb').ariaExpanded=open}
-const libSide=()=>libPanel(!NARROW.matches&&localStorage.getItem('bib_filtry')==='1');libSide();NARROW.onchange=libSide;$('ltb').onclick=()=>{const o=$('ltg').hidden;libPanel(o);if(!NARROW.matches)localStorage.setItem('bib_filtry',o?'1':'0');for(const r of $('lg').children)r.box?.onscroll()};
+const libSide=()=>libPanel(!NARROW.matches&&localStorage.getItem('bib_filtry')==='1');libSide();NARROW.onchange=libSide;$('ltb').onclick=()=>{const o=$('ltg').hidden;libPanel(o);if(!NARROW.matches)localStorage.setItem('bib_filtry',o?'1':'0');rowArrows([...$('lg').children])};
 const libTile=m=>el('button',{className:'tile',m,type:'button',onclick:()=>location.hash='#biblioteka/'+encodeURIComponent(m.key)},pic(m),el('b',{textContent:m.name}),
  el('span',{className:'dim',textContent:[m.year,m.kind==='series'?many(m.have,'odcinek','odcinki','odcinków'):m.anime&&'film',m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join(', ')}),...(seenTxt(m)?[el('span',{className:'own',textContent:seenTxt(m)})]:[]));
 // w anime „Animacja” i „Anime” pasuja do wszystkiego, wiec nie robia za rzad, chyba ze nie ma nic innego
@@ -4645,9 +4669,12 @@ function libShow(top){const w=$('lq').value.toLowerCase().split(/\s+/).filter(Bo
  const rows=l.length&&by&&!w.length&&tag.k!=='none'&&!(by==='dekady'?tag.d:tag.g.size),y=top===true?0:$('lc').scrollTop,was=new Map([...G.children].map(x=>[x.dataset.id,x.box?.scrollLeft]));G.className=rows?'rows':'grid';
  // spis odswieza sie sam, wiec przewiniecie rzedow musi to przetrwac
  G.replaceChildren(...(rows?libRows(l,by).map(x=>{const r=rowBox(x.name,x.f&&(()=>{x.f();libShow(true)}),x.l.length);r.dataset.id=x.id;r.box.replaceChildren(...x.l.slice(0,30).map(libTile));return r}):l.map(libTile)),...(shelf.length&&!l.length?[el('p',{className:'dim',style:'grid-column:1/-1',textContent:'Nic nie pasuje do tych filtrów i wyszukiwania.'})]:[]));
- if(rows)for(const r of G.children){r.box.scrollLeft=was.get(r.dataset.id)||0;r.box.onscroll()}$('lc').scrollTop=y}
+ if(rows){for(const r of G.children)if(was.get(r.dataset.id))r.box.scrollLeft=was.get(r.dataset.id);rowArrows([...G.children])}$('lc').scrollTop=y;libShow.as=libState()}
+// z czego powstala lista; bez zmian nie budujemy jej drugi raz. Szerokosc 0 = byla ukryta, wiec strzalki rzedow sa nieznane
+const libState=()=>{const w=$('lg').clientWidth;return w?JSON.stringify([w,libLoad.h,histLoad.h,$('lq').value,$('ls').value,$('lgr').value,tag.k,[...tag.g],tag.d]):''};
+function libDraw(){const now=libState();if(!now||now!==libShow.as)libShow();else KADR.hide()}
 async function libLoad(){clearTimeout(libT);const r=await api('biblioteka'),h=JSON.stringify(r.items);$('knb').textContent='Napisy'+(r.no_subs?` (czeka: ${r.no_subs})`:'');if(h!==libLoad.h||!r.items.length){libLoad.h=h;shelf=r.items}
- libShow();const a=shelf.filter(m=>m.anime).length,f=shelf.filter(m=>!m.anime&&m.kind==='movie').length,s=shelf.length-f-a;$('lm').className=r.error?'err s':shelf.length&&!(r.busy&&libLoad.r)?'dim s':'dim s pusto';if(!r.busy)libLoad.r=false;
+ libDraw();const a=shelf.filter(m=>m.anime).length,f=shelf.filter(m=>!m.anime&&m.kind==='movie').length,s=shelf.length-f-a;$('lm').className=r.error?'err s':shelf.length&&!(r.busy&&libLoad.r)?'dim s':'dim s pusto';if(!r.busy)libLoad.r=false;
  $('lm').textContent=[shelf.length?many(f,'film','filmy','filmów')+', '+many(s,'serial','seriale','seriali')+(a?`, ${a} anime`:'')+', razem '+sz(shelf.reduce((a,m)=>a+m.size,0))+'.':r.busy?'':'Nie ma tu jeszcze żadnych filmów. Pobierz coś albo dodaj w „Foldery” folder, w którym je trzymasz.',r.busy?'Trwa odświeżanie: '+(r.step||'zaczynam')+'…':r.error].filter(Boolean).join(' ');
  $('lr').disabled=r.busy;if(r.busy&&inLib())libT=setTimeout(()=>libLoad().catch(()=>{}),1500)}
 async function libFolders(b){const r=await api('biblioteka/foldery',b);$('lfl').replaceChildren(...r.map(f=>el('div',{className:'row'},el('span',{className:'grow',style:'overflow-wrap:anywhere',textContent:f.path+(f.there?'':' (nie widzę go, może dysk jest odłączony)')}),
@@ -4669,7 +4696,7 @@ const seen=m=>m.id?hist.items.find(x=>x.kind===m.kind&&x.id===m.id):null,epSeen=
  seenTxt=m=>{const h=seen(m);if(!h)return'';if(m.kind==='movie')return'✓ obejrzane';const n=m.eps.filter(([s,e])=>epSeen(h,s,e)).length;return n?n===m.eps.length?'✓ obejrzane':`✓ obejrzane ${n} z ${m.eps.length}`:''};
 // co wlaczyc: ostatnio ogladany odcinek (path), potem pierwszy nieobejrzany
 const nextUp=(m,path)=>{const h=seen(m),ok=m.files.filter(f=>f.there);return ok.find(f=>f.path===path)||ok.find(f=>!f.watch.done&&!epSeen(h,f.season,f.episode))||ok[0]};
-async function histLoad(refresh){clearTimeout(histT);const r=await api('historia'+(refresh?'?refresh=1':'')),h=JSON.stringify(r.items);hist=r;if(h!==histLoad.h){histLoad.h=h;if(inLib()){if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else libShow()}}
+async function histLoad(refresh){clearTimeout(histT);const r=await api('historia'+(refresh?'?refresh=1':'')),h=JSON.stringify(r.items);hist=r;if(h!==(histLoad.h||'[]')){histLoad.h=h;if(inLib()){if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else libShow()}}
  histShow();if(r.busy)histT=setTimeout(()=>histLoad().catch(()=>{}),1500)}
 function histShow(){const w=$('hq').value.toLowerCase().split(/\s+/).filter(Boolean),k=$('hk').value,all=hist.items,l=all.filter(x=>(!k||x.kind===k)&&w.every(q=>x.name.toLowerCase().includes(q))),m=$('hm'),f=all.filter(x=>x.kind==='movie').length;
  m.className=hist.error?'err s':'dim s';m.replaceChildren([hist.error,!hist.linked.length?'Połącz Jellyfin albo Stremio, a zobaczysz tu wszystko, co obejrzano.':all.length?`${many(f,'film','filmy','filmów')} i ${many(all.length-f,'serial','seriale','seriali')} z ${hist.linked.join(' i ').replace('Jellyfin','Jellyfina')}.`:hist.busy||hist.error?'':'Nie ma tu jeszcze nic obejrzanego.',all.length&&!l.length?'Nic nie pasuje do filtra.':'',hist.busy?'Trwa odświeżanie…':''].filter(Boolean).join(' '));
@@ -4781,6 +4808,11 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 
 
+@functools.lru_cache(maxsize=1)
+def page_gzip(page):
+    return gzip.compress(page.encode("utf-8"), 9)
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     # na Windows SO_REUSEADDR pozwolilby odpalic dwie kopie na jednym porcie
@@ -4822,9 +4854,13 @@ def main():
     serving = threading.Thread(target=srv.serve_forever, daemon=True)
     serving.start()
     open_page(url)
-    if not updated:
+    try:
+        auto = load_config()["auto_install"]
+    except Exception:       # uszkodzone ustawienia pokaze strona
+        auto = False
+    if not updated and auto:        # tylko wtedy warto czekac z otwarciem na odpowiedz GitHuba
         try:
-            if check_update(timeout=5) and load_config()["auto_install"]:
+            if check_update(timeout=5):
                 print("Instaluję nową wersję:", UPDATE["note"])
                 aktualizacja.zainstaluj(UPDATE["latest"], load_config()["github"].get("token"))
                 srv.shutdown()

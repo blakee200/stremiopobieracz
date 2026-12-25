@@ -1,0 +1,13 @@
+name: pomiar
+on: {push: {branches: [claude/project-thread-ucwkav]}}
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: |
+          git worktree add ../przed 5e7c74f
+          foreach ($i in 1..2) { python .github/workflows/pomiar.py ../przed przed; python .github/workflows/pomiar.py . po }
+        env: {PYTHONUTF8: "1"}

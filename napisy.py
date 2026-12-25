@@ -18,6 +18,7 @@ Oryginał zostaje nietknięty. --bez-eksportu tworzy sam plik .srt.
 import argparse
 import contextlib
 import datetime
+import functools
 import getpass
 import hashlib
 import html
@@ -123,7 +124,8 @@ def uruchom(cmd, ruch=None, limit=None, stop=None, srod=None):
     koniec = stop or przerwano
     p = subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", env=srod,
-                         start_new_session=os.name != "nt")
+                         start_new_session=os.name != "nt",
+                         creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))      # nie zabieramy mocy odtwarzaczowi
     # liczymy własne tyknięcia, a nie zegar, żeby uśpienie komputera nie wyglądało na zawieszenie
     trwa, kontrola, slad = 0.0, CZUWAJ_S, ruch and ruch()
     while True:
@@ -230,6 +232,7 @@ def wczytaj_konfig():
 
 # ---------- rozpoznawanie plików ----------
 
+@functools.lru_cache(maxsize=1 << 15)      # te same tytuły wracają przy każdym spisie biblioteki
 def norm(s):
     s = s.replace("ł", "l").replace("Ł", "L")
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
@@ -588,7 +591,11 @@ class Baza:
 
     def __init__(self, k):
         self.k = k
-        self.siec = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    @functools.cached_property
+    def siec(self):
+        """Dopiero przy pierwszym zapytaniu, bo wczytanie certyfikatów trwa, a często pytamy tylko, czy baza ma klucz."""
+        return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def dotyczy(self, i):
         """Czy w tej bazie w ogóle może być taki tytuł."""

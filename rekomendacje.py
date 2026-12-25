@@ -4,6 +4,7 @@ Oceny i opinie widzów Letterboxd pochodzą z dodatku Stremboxd, którego link u
 tylko o filmy, które chce zaproponować, i pamięta odpowiedzi. Bez dodatku albo bez oceny zostaje IMDb, i tak jest to podpisane.
 """
 import csv
+import functools
 import json
 import os
 import re
@@ -357,6 +358,7 @@ def profil(obejrzane):
     return {g: max(0, w) / szczyt for g, w in wagi.items()}
 
 
+@functools.lru_cache(maxsize=1 << 14)
 def osoba(nazwisko):
     """Letterboxd pisze „Kieślowski”, a Cinemeta „Kieslowski”."""
     x = unicodedata.normalize("NFKD", nazwisko.translate({ord("ł"): "l", ord("Ł"): "L"}))
@@ -383,9 +385,10 @@ def liczba(x):
 def przeplec(filmy, ile=60):
     """Układa kolejkę tak, żeby się nie zapętlała: widowiska najwyżej co trzeci tytuł, obok siebie różne dekady, regiony i twórcy."""
     reszta, wynik = sorted(filmy, key=lambda f: (-f["score"], f["name"])), []
+    tworcy = {id(f): {*map(osoba, f["director"])} for f in reszta[:200 + ile]}      # dalej kolejka nie zagląda
 
     def kara(f):
-        k = 3 * (f["show"] and any(x["show"] for x in wynik[-2:])) + 1.5 * any({*map(osoba, f["director"])} & {*map(osoba, x["director"])} for x in wynik[-5:])
+        k = 3 * (f["show"] and any(x["show"] for x in wynik[-2:])) + 1.5 * any(tworcy[id(f)] & tworcy[id(x)] for x in wynik[-5:])
         if wynik:
             k += 0.8 * (f["year"][:3] == wynik[-1]["year"][:3]) + 0.6 * bool(f["region"] and f["region"] == wynik[-1]["region"])
         return k

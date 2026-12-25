@@ -2,6 +2,7 @@
 
 CSS = r"""
 #kn progress{max-width:560px}#knt td{vertical-align:middle}#knt td:nth-child(2) small,#knt td:nth-child(3) small{display:block;font-size:13px;overflow-wrap:anywhere}#knt td:first-child span{overflow-wrap:anywhere}
+.spr{overflow-wrap:anywhere}.spr button{color:var(--fg);margin:2px 0 2px 6px}#li td:last-child{white-space:normal}#li td:last-child button{margin:2px 0}#li .sprw>td{text-align:left;height:auto;padding:0 0 10px}#li .sprw button{margin-left:6px}#li tr:has(+.sprw>td>.spr:not([hidden]))>td{border:0}#li .sprw:has(>td>.spr[hidden]){display:none}
 """
 
 HTML = r"""<section class="view" id="kn" hidden aria-label="Napisy w bibliotece"><div class="row"><button type="button" id="knx">Wróć</button><h1>Napisy w bibliotece</h1><span class="gap"></span><button type="button" id="kns" class="main"></button></div>
@@ -28,7 +29,7 @@ async function load(){clearTimeout(timer);const r=await api('kontrola?v='+(d.ver
 function show(all){const l=d.items,run=d.state,b=$('kns'),m=$('knm'),p=$('knp');
  b.textContent=run?d.stopping?'Kończę…':'Zatrzymaj':d.ever?'Sprawdź ponownie':'Sprawdź bibliotekę';b.disabled=!!d.stopping;b.className=run||l.length?'':'main';
  const count=d.of?`${d.n} z ${d.of}`:'';
- m.className=d.error?'err s':'dim s';m.textContent=run?({przeglad:`Przeglądam pliki: ${count}`,sprawdzanie:`Porównuję napisy z dźwiękiem: ${count}`,naprawa:`Naprawiam, w kolejce: ${d.todo}`}[run]||'Zaczynam')+(d.file?` · ${d.file}`:'')+(d.step?` · ${d.step}`:''):
+ m.className=d.error?'err s':'dim s';m.textContent=run?({przeglad:`Przeglądam pliki: ${count}`,sprawdzanie:`Porównuję napisy z dźwiękiem: ${count}`,naprawa:`Naprawiam, w kolejce: ${d.todo}`,plik:'Sprawdzam wybrany plik'}[run]||'Zaczynam')+(d.file?` · ${d.file}`:'')+(d.step?` · ${d.step}`:''):
   d.error||(!d.ever?'Sprawdzę każdy film i odcinek: czy ma napisy, czy są w środku pliku i czy pasują do dźwięku. Samo sprawdzanie niczego nie zmienia. Przy dużej bibliotece potrwa kilka godzin, ale działa w tle i zapamiętuje wyniki.':
   [`W porządku: ${many(d.good,'plik','pliki','plików')}.`,l.length?`Do poprawy: ${l.length}.`:'Nie ma nic do poprawy.',d.later.length?`Czekają na napisy: ${d.later.length}.`:'',d.unchecked?`Niesprawdzone: ${d.unchecked}.`:'',d.fixed?`Naprawione: ${d.fixed}.`:''].filter(Boolean).join(' '));
  const[a,z]=run==='naprawa'?[d.p_done,d.p_total]:[d.n,d.of];p.hidden=!run||!z;if(z){p.max=z;p.value=a}
@@ -57,12 +58,27 @@ function waiting(act){const l=d.later,free=l.filter(x=>!x.waiting);
    el('td',{},...(x.waiting?[]:[act(x,'Spróbuj teraz',async()=>{await order('teraz',[x.path]);await load()}),' ',act(x,'Nie szukaj',async()=>{await order('odpusc',[x.path]);await load()})])))))),
   ...(l.length>max?[el('p',{style:'padding-top:12px'},el('button',{type:'button',textContent:`Pokaż więcej (${l.length-max})`,onclick:()=>{max+=100;table()}}))]:[]));
  $('kngo').hidden=!free.length;$('kngo').replaceChildren(el('span',{className:'grow'}),el('button',{type:'button',textContent:'Spróbuj teraz ze wszystkimi',disabled:!!d.stopping,onclick:guard(async()=>{await order('teraz',free.map(x=>x.path));await load()})}))}
-function ask(s){const D=$('fix'),no=el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),yes=el('button',{type:'button',className:'main',textContent:'Napraw'}),c=f=>s.filter(f).length,
+function ask(s,done=load){const D=$('fix'),no=el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),yes=el('button',{type:'button',className:'main',textContent:'Napraw'}),c=f=>s.filter(f).length,
  li=[[c(x=>x.kinds.includes('przesuniete')),'przesunę napisy na miejsce'],[c(search),'poszukam nowych napisów'],[c(x=>x.side.length),'wbuduję napisy w film, a osobny plik z napisami trafi do Kosza'],[c(x=>x.extra),'usunę napisy w innych językach, gdy film ma już dobre'],[c(x=>!x.mkv&&(x.side.length||x.extra||x.kinds.includes('przesuniete')||search(x))),'zamienię plik na MKV, a poprzedni trafi do Kosza']].filter(x=>x[0]);
- yes.onclick=guard(async()=>{yes.disabled=true;try{await order('napraw',s.map(x=>x.path))}finally{yes.disabled=false}for(const x of s)sel.delete(x.path);D.close();await load()});
+ yes.onclick=guard(async()=>{yes.disabled=true;try{await order('napraw',s.map(x=>x.path))}finally{yes.disabled=false}for(const x of s)sel.delete(x.path);D.close();await done()});
  D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:`Naprawić ${many(s.length,'plik','pliki','plików')}?`}),el('ul',{style:'margin:0;padding-left:20px'},...li.map(([n,t])=>el('li',{textContent:`${many(n,'plik','pliki','plików')}: ${t}`}))),
   el('p',{className:'dim s',textContent:'Filmu nie trzeba pobierać od nowa. Obraz i dźwięk są kopiowane bez zmian, a plik jest podmieniany dopiero po sprawdzeniu gotowej kopii. Usuniętych ścieżek napisów nie da się przywrócić. Na czas pracy potrzeba na dysku miejsca na drugą kopię jednego filmu.'}),el('div',{className:'row'},el('span',{className:'gap'}),no,yes)));D.showModal();no.focus()}
 $('knx').onclick=()=>location.hash='#biblioteka';$('knb').onclick=()=>location.hash='#napisy';
 $('kns').onclick=guard(async()=>{await order(d.state?'stop':'sprawdz');await load()});
-return{enter:()=>load().catch(e=>msg(e.message,1)),leave:()=>clearTimeout(timer)}})();
+// przycisk i wynik przy jednym filmie albo odcinku w Bibliotece. watching: co jest teraz na ekranie
+let one=0,watching=null;
+function draw(f){const c=f.check,r=c.result,[b,p]=f.ui,bad=r?.kinds.length,send=(co)=>guard(async()=>{await order(co,[f.path]);await follow()});
+ b.disabled=!f.there||!!c.now;b.textContent=c.now?c.now==='naprawa'?'Naprawiam…':c.now==='czeka'?'W kolejce…':'Sprawdzam…':'Sprawdź napisy';b.onclick=send('plik');
+ const fit={dobre:'✓ Napisy pasują do dźwięku',obrazkowe:'Napisy są obrazkami, więc nie da się ich porównać z dźwiękiem',dubbing:'Bez napisów, ale dźwięk jest w Twoim języku'}[r?.verdict];
+ p.hidden=!c.now&&!r;p.className='spr s '+(c.now||!bad&&r?.verdict!=='dobre'?'dim':fit?'own':'err');
+ if(c.now)p.textContent=c.now==='czeka'?'W kolejce, zaraz zacznę':(c.step||'Zaczynam').replace(/^./,x=>x.toUpperCase());
+ else if(r)p.replaceChildren([fit,...what(r)].filter(Boolean).join('. ')+(r.failed&&r.failed!==f.no_subs?.tekst?`. Nie naprawiono: ${r.failed}`:''),...(bad&&!r.kinds.includes('blad')?[' ',el('button',{type:'button',className:'sm',textContent:search(r)?'Poszukaj nowych napisów':'Napraw',disabled:!f.there,onclick:()=>ask([r],follow)})]:[]),
+  ...(r.checked&&r.kinds.some(k=>['przesuniete','obce','niepewne','niepelne'].includes(k))?[' ',el('button',{type:'button',className:'sm',textContent:'Są dobre',title:'Obejrzałem i napisy pasują',onclick:send('dobre')})]:[]))}
+async function follow(){clearTimeout(one);const w=watching;if(!w||libKey()!==w.key)return;const r=await api('kontrola/pliki?key='+encodeURIComponent(w.key));if(w!==watching||libKey()!==w.key)return;
+ // po naprawie plik moze miec inna nazwe i inne napisy, wiec wtedy cala strona tytulu od nowa
+ if(w.files.some(f=>!r[f.path]||f.check.now==='naprawa'&&!r[f.path].now)&&!document.querySelector('dialog[open]'))return w.again();
+ for(const f of w.files)if(r[f.path]){const old=JSON.stringify(f.check);f.check=r[f.path];if(f.ui&&JSON.stringify(f.check)!==old)draw(f)}wait()}
+const wait=()=>{clearTimeout(one);if(watching.files.some(f=>f.check.now))one=setTimeout(()=>follow().catch(()=>{one=setTimeout(()=>follow().catch(()=>{}),5000)}),1200)};
+return{ui:f=>{f.ui=[el('button',{type:'button',title:'Porównaj napisy z dźwiękiem. Niczego to nie zmienia.'}),el('div',{role:'status'})];draw(f);return f.ui},watch:(key,files,again)=>{watching={key,files,again};wait()},
+ enter:()=>load().catch(e=>msg(e.message,1)),leave:()=>clearTimeout(timer)}})();
 """

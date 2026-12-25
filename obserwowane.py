@@ -7,13 +7,15 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 from pathlib import Path
+
+import kalendarz
 
 CO_ILE = 6 * 3600       # listy odcinków zmieniają się rzadko, a daty premier są w nich z góry
 PO_BLEDZIE = 300
 ZALEGLE = 26            # tyle brakujących odcinków pokazujemy od razu po dodaniu serialu
 DOBA = 86400
+KALENDARZ = 60, 400     # tyle dni wstecz i naprzód pokazuje kalendarz
 AUTO_DNI = 14           # tak długo po premierze szukamy źródeł do autopobierania, potem odcinek czeka na kliknięcie
 
 LOCK = threading.RLock()
@@ -34,6 +36,9 @@ def otworz(plik):
         try:
             d = json.loads(STAN["plik"].read_text("utf-8"))
             SERIALE.update({k: v for k, v in d.items() if {"name", "od", "zalatwione", "odcinki", "czas"} <= set(v)})
+            for s in SERIALE.values():      # zapisane, zanim aplikacja znała godziny: sprawdzamy od razu
+                if any("hour" not in o for o in s["odcinki"]):
+                    s["czas"] = 0.0
         except FileNotFoundError:
             pass
         except (OSError, ValueError, AttributeError, TypeError):
@@ -51,15 +56,6 @@ def zapisz():
         os.replace(tmp, STAN["plik"])
 
 
-def chwila(tekst):
-    """„2026-09-27T14:15:00.000Z” albo sama data -> sekundy; brak daty -> None"""
-    try:
-        d = datetime.fromisoformat(str(tekst or "").replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
-
-
 def nr(o):
     return [o["season"], o["episode"]]
 
@@ -72,7 +68,14 @@ def wyszly(odcinki):
 def zwykle(odcinki):
     """Bez odcinków specjalnych: mają przypadkowe daty i rzadko są tym, na co się czeka."""
     return sorted(({"id": o["id"], "season": int(o["season"]), "episode": int(o["episode"]), "title": o["name"],
-                    "runtime": o["runtime"], "at": chwila(o["at"])} for o in odcinki if int(o["season"]) > 0), key=nr)
+                    "runtime": o["runtime"], "at": kalendarz.sekundy(o["at"]), "hour": bool(o.get("hour"))} for o in odcinki if int(o["season"]) > 0), key=nr)
+
+
+def z_godzinami(nowe, stare):
+    """Gdy źródło godzin akurat milczy, zostają te, które już znamy, chyba że katalog przesunął premierę."""
+    znane = {tuple(nr(o)): o["at"] for o in stare if o.get("hour")}
+    return [{**o, "at": t, "hour": True} if not o["hour"] and (t := znane.get(tuple(nr(o)))) and (not o["at"] or abs(o["at"] - t) < 3 * DOBA)
+            else o for o in nowe]
 
 
 def dodaj(serial, odcinki, mam):
@@ -179,7 +182,7 @@ def odswiez(pobierz, wymus=False):
         with LOCK:
             s = SERIALE.get(vid)
             if s and odcinki:       # pusta odpowiedź to chwilowy kłopot katalogu, a nie koniec serialu
-                s["odcinki"] = [o for o in odcinki if nr(o) > s["od"]]
+                s["odcinki"] = z_godzinami([o for o in odcinki if nr(o) > s["od"]], s["odcinki"])
             if s:
                 s["czas"] = time.time()
 
@@ -220,7 +223,7 @@ def spis(mam, w_toku):
     """-> seriale z datą następnego odcinka i odcinki do pobrania. w_toku = {(numer, sezon, odcinek)}"""
     with LOCK:
         seriale = json.loads(json.dumps(SERIALE))
-    out, nowe, teraz = [], [], time.time()
+    out, nowe, daty, teraz = [], [], [], time.time()
     for vid, s in seriale.items():
         serial = {"id": vid, **{k: s.get(k, "") for k in ("name", "year", "poster")}}
         czeka = [o for o in wyszly(s["odcinki"]) if nr(o) not in s["zalatwione"]]
@@ -228,12 +231,16 @@ def spis(mam, w_toku):
         zalatw(vid, [nr(o) for o in czeka if tuple(nr(o)) in sa])
         czeka = [o for o in czeka if tuple(nr(o)) not in sa]
         nowe += [{**serial, **o, "sid": vid, "state": "busy" if (vid, *nr(o)) in w_toku else "", "auto": samo(s, o)} for o in czeka]
+        daty += [{"sid": vid, **{k: o.get(k) for k in ("season", "episode", "title", "at", "hour")}} for o in s["odcinki"]
+                 if o["at"] and teraz - KALENDARZ[0] * DOBA < o["at"] < teraz + KALENDARZ[1] * DOBA]
         dalej = min((o for o in s["odcinki"] if o["at"] and o["at"] > teraz), key=lambda o: o["at"], default=None)
-        out.append({**serial, "new": len(czeka), "auto": "auto_od" in s, "next": dalej and {k: dalej[k] for k in ("season", "episode", "at")}})
+        out.append({**serial, "new": len(czeka), "auto": "auto_od" in s,
+                    "next": dalej and {**{k: dalej[k] for k in ("season", "episode", "at")}, "hour": bool(dalej.get("hour"))}})
     # najpierw seriale z najświeższą premierą, a w serialu odcinki po kolei
     swieze = {}
     for o in nowe:
         swieze[o["sid"]] = max(swieze.get(o["sid"], 0), o["at"])
     nowe.sort(key=lambda o: (-swieze[o["sid"]], o["sid"], nr(o)))
     out.sort(key=lambda s: (s["next"]["at"] if s["next"] else float("inf"), s["name"].casefold()))
-    return {"shows": out, "items": nowe, "busy": STAN["trwa"], "error": STAN["blad"]}
+    daty.sort(key=lambda o: (o["at"], o["sid"], nr(o)))
+    return {"shows": out, "items": nowe, "dates": daty, "busy": STAN["trwa"], "error": STAN["blad"]}

@@ -55,6 +55,12 @@ def otworz(plik):
             SERIE.update({k: v for k, v in d.items() if KITSU.fullmatch(k) and isinstance(v, list) and len(v) == 5})
         except (OSError, ValueError, AttributeError):
             pass
+        NOWE.clear()
+        BRAK.clear()
+        try:
+            NOWE.update({int(k): v for k, v in json.loads(plik_nowych().read_text("utf-8")).items() if isinstance(v, list) and len(v) == 2})
+        except (OSError, ValueError, AttributeError):
+            pass
 
 
 def plik_serii():
@@ -105,11 +111,12 @@ def skroc(lista):
 
 def mapa():
     """Lista numerów z dysku, odświeżana co kilka dni. Bez internetu wystarcza stara."""
+    global MAPA
     with LOCK:
         if not MAPA:
             try:
                 d = json.loads(STAN["plik"].read_text("utf-8"))
-                MAPA.update({int(k): v for k, v in d["mapa"].items()})
+                MAPA = z_nowymi({int(k): v for k, v in d["mapa"].items()})
                 STAN["czas"] = float(d["czas"])
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 pass
@@ -126,8 +133,7 @@ def mapa():
             if MAPA:
                 return MAPA
             raise BladAnime("Nie udało się pobrać listy anime z GitHuba. Sprawdź internet i spróbuj ponownie.") from None
-        MAPA.clear()
-        MAPA.update(nowa)
+        MAPA = z_nowymi(nowa)
         STAN["czas"] = teraz
         try:
             STAN["plik"].parent.mkdir(parents=True, exist_ok=True)
@@ -248,6 +254,125 @@ def szczegoly(vid):
         return out
     except (OSError, ValueError, AttributeError, TypeError):
         return {}
+
+
+# ---------- kalendarz ----------
+PORY = ("WINTER", "SPRING", "SUMMER", "FALL")
+SEZONY = {}         # (pora, rok) -> (czas, lista)
+NOWE = {}           # świeże anime spoza listy z GitHuba: numer AniList -> [numer Kitsu, rodzaj]; zostaje na dysku
+BRAK = {}           # numer AniList, którego nie zna też Kitsu -> kiedy sprawdzono
+KITSU_API = os.environ.get("PICKER_KITSU", "https://kitsu.io/api/edge")
+
+
+def emisje(vid):
+    """Godziny emisji w Japonii: {(sezon, odcinek): sekundy} w numeracji całego serialu."""
+    lista = mapa()
+    po_kitsu = {v[1]: k for k, v in lista.items() if v[1]}
+    wpisy = {}      # numer AniList -> (sezon, przesunięcie)
+    if KITSU.fullmatch(vid):
+        if int(vid[6:]) in po_kitsu:
+            wpisy[po_kitsu[int(vid[6:])]] = 1, 0
+    else:
+        wpisy = {k: (v[2] or 1, v[3]) for k, v in lista.items() if v[0] == vid}
+    with LOCK:
+        reszta = [(k, w[1], w[2]) for k, w in SERIE.items() if w[0] == vid]
+    for kitsu, sezon, od in reszta:     # sezony bez własnego numeru IMDb, także te, które Cinemeta już ma
+        if int(kitsu[6:]) in po_kitsu:
+            wpisy.setdefault(po_kitsu[int(kitsu[6:])], (sezon, od))
+    if not wpisy:
+        return {}
+    # w długiej serii pierwsza strona to dawne odcinki, dlatego najbliższe są osobno
+    d = pytaj("query($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) { id format bylo: airingSchedule(perPage: 50) "
+              "{ nodes { episode airingAt } } bedzie: airingSchedule(notYetAired: true, perPage: 50) { nodes { episode airingAt } } } } }",
+              ids=sorted(wpisy, reverse=True)[:50])
+    return {(wpisy[m["id"]][0], x["episode"] + wpisy[m["id"]][1]): x["airingAt"] for m in (d.get("Page") or {}).get("media") or []
+            if m.get("format") != "MOVIE" for pole in ("bylo", "bedzie") for x in (m.get(pole) or {}).get("nodes") or []}
+
+
+def sezon(pora, rok):
+    """Wszystkie anime z sezonu, od najpopularniejszych. Nie łączy ich z Cinemeta, bo to setki zapytań; robi to po_anilist."""
+    if pora not in PORY or not 1950 <= rok <= 2100:
+        raise ValueError("nieznany sezon")
+    czas, out = SEZONY.get((pora, rok), (0, None))
+    if out is not None and 0 <= time.time() - czas < 3 * 3600:
+        return out
+    wpisy = {}
+    for strona in range(1, 9):
+        d = pytaj("query($p: Int, $s: MediaSeason, $r: Int) { Page(page: $p, perPage: 50) { pageInfo { hasNextPage } "
+                  "media(season: $s, seasonYear: $r, type: ANIME, isAdult: false, sort: POPULARITY_DESC) { popularity "
+                  "pierwszy: airingSchedule(perPage: 1) { nodes { episode airingAt } } " + POLA + " } } }", p=strona, s=pora, r=rok).get("Page") or {}
+        wpisy.update((m["id"], m) for m in d.get("media") or [] if m.get("format") != "MUSIC")
+        if not (d.get("pageInfo") or {}).get("hasNextPage"):
+            break
+    out = []
+    for m in wpisy.values():
+        o, d, nast = na_opis({**m, "episodes": 0}), m.get("startDate") or {}, m.get("nextAiringEpisode") or {}
+        pierwszy = next((x["airingAt"] for x in (m.get("pierwszy") or {}).get("nodes") or [] if x["episode"] == 1), None)
+        out.append({"anilist": m["id"], "kind": o["kind"], "name": o["name"], "native": (m.get("title") or {}).get("native") or "",
+                    "romaji": (m.get("title") or {}).get("romaji") or "", "poster": o["poster"], "description": o["description"],
+                    "genres": o["genres"][1:], "rating": o["rating"], "popularity": m.get("popularity") or 0, "format": m.get("format") or "",
+                    "episodes": m.get("episodes") or 0, "duration": m.get("duration") or 0, "at": pierwszy,
+                    "date": "-".join(f"{d[k]:02d}" for k in ("year", "month", "day") if d.get(k)) if d.get("year") and (d.get("month") or not d.get("day")) else "",
+                    "sequel": any(e["relationType"] == "PREQUEL" for e in (m.get("relations") or {}).get("edges") or []),
+                    "next": {"episode": nast["episode"], "at": nast["airingAt"]} if nast else None})
+    SEZONY[pora, rok] = time.time(), out
+    return out
+
+
+def numery(nr):
+    """Pod jakimi numerami Kinomat może znać to anime. Bez sieci."""
+    z = MAPA.get(nr) or ["", 0]
+    kitsu = f"kitsu:{z[1]}" if z[1] else ""
+    return [x for x in dict.fromkeys((z[0], kitsu and glowny(kitsu), kitsu)) if x]
+
+
+def plik_nowych():
+    return STAN["plik"].with_name("anime-nowe.json")
+
+
+def miejsce(m):
+    """Wpis z listy numerów. Świeżo zapowiedziane anime dochodzą do niej z opóźnieniem, więc wtedy pytamy Kitsu."""
+    global MAPA
+    z = mapa().get(m["id"])
+    teraz = time.time()
+    if z or teraz - BRAK.get(m["id"], 0) < 86400 or teraz < STAN.get("kitsu", 0):
+        return z
+    r = urllib.request.Request(f"{KITSU_API}/mappings?" + urllib.parse.urlencode(
+        {"filter[externalSite]": "anilist/anime", "filter[externalId]": m["id"], "include": "item"}),
+        headers={"Accept": "application/vnd.api+json", "User-Agent": "StremioPicker"})
+    try:
+        with wydajnosc.siec("Kitsu"), urllib.request.urlopen(r, timeout=8) as o:
+            kitsu = next((int(x["id"]) for x in json.loads(o.read(5_000_000).decode("utf-8")).get("included") or [] if x.get("type") == "anime"), 0)
+    except (OSError, ValueError, AttributeError, TypeError, KeyError):
+        STAN["kitsu"] = teraz + 600
+        return None
+    if not kitsu:
+        BRAK[m["id"]] = teraz
+        return None
+    with LOCK:
+        NOWE[m["id"]] = [kitsu, m.get("format") or ""]
+        MAPA = z_nowymi(MAPA)       # nowy słownik, bo inne wątki mogą właśnie przeglądać stary
+        try:
+            tmp = plik_nowych().with_suffix(".tmp")
+            tmp.write_text(json.dumps(NOWE), "utf-8")
+            os.replace(tmp, plik_nowych())
+        except OSError:
+            pass
+        return MAPA[m["id"]]
+
+
+def z_nowymi(lista):
+    return {**{k: ["", v[0], 1, 0, v[1]] for k, v in NOWE.items()}, **lista}
+
+
+def po_anilist(nr, katalog):
+    """Numer AniList -> tytuł do otwarcia i obserwowania albo None, gdy nie znają go jeszcze bazy używane przez dodatki."""
+    m = wpis(nr)
+    p = polacz(m, katalog) if m else None
+    if not p:
+        return None
+    return {"id": p["id"], "kind": p["kind"], "name": p["opis"]["name"], "year": p["opis"]["year"],
+            "poster": p["opis"]["poster"] or na_opis(m)["poster"], "season": p["season"] or 1}
 
 
 # ---------- kolejne sezony ----------
@@ -456,7 +581,7 @@ def polacz(m, katalog):
 
     katalog(kind, imdb) zwraca opis z Cinemeta albo None. Jego nazwa jest nazwą całego serialu, a nie jednego sezonu,
     więc wszystkie sezony trafiają do jednego folderu."""
-    z = mapa().get(m["id"])
+    z = miejsce(m)
     if not z:
         return None
     imdb, kitsu, sezon, od = z[:4]

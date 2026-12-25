@@ -41,6 +41,8 @@ import kontrola_strona
 import kanon
 import napisy
 import obejrzane
+import kalendarz
+import kalendarz_strona
 import obserwowane
 import odtwarzacz
 import odtwarzacz_strona
@@ -710,11 +712,39 @@ def more_seasons(sid):
     return out
 
 
+def anime_season(part, year):
+    """Premiery anime z jednego sezonu dla ekranu „Seriale”"""
+    try:
+        anime.mapa()
+    except anime.BladAnime:
+        pass        # bez listy numerow widac premiery, tylko bez oznaczenia obserwowanych
+    try:
+        return [{**{k: m[k] for k in ("anilist", "kind", "name", "native", "poster", "genres", "rating", "popularity", "format", "episodes",
+                                      "duration", "at", "date", "sequel", "next")}, "ids": anime.numery(m["anilist"])} for m in anime.sezon(part, year)]
+    except (anime.BladAnime, ValueError) as e:
+        raise AppError(str(e))
+
+
+def anime_title(nr):
+    try:
+        m = anime.po_anilist(nr, biblioteka.z_cinemeta)
+    except anime.BladAnime as e:
+        raise AppError(str(e))
+    if not m:
+        raise AppError("Dodatki ze źródłami nie znają jeszcze tego anime. Spróbuj ponownie bliżej premiery.")
+    return m
+
+
 NAMES = {}      # numer serialu -> (nazwa, rok) z katalogu
 
 
 def episodes(sid):
     return sorted(own_episodes(sid) + more_seasons(sid), key=lambda v: (v["season"] == 0, v["season"], v["episode"]))
+
+
+def dated_episodes(sid):
+    """Z dokladnymi godzinami premier. To dodatkowe zapytania, wiec tylko dla obserwowanych."""
+    return kalendarz.uscisl(sid, episodes(sid))
 
 
 def own_episodes(sid):
@@ -1403,7 +1433,7 @@ def active_episodes():
 
 
 def followed(refresh=False):
-    obserwowane.odswiez(episodes, refresh)
+    obserwowane.odswiez(dated_episodes, refresh)
     active = active_episodes()
     out = obserwowane.spis(owned_episodes, active)
     for x in out["items"]:
@@ -1520,7 +1550,7 @@ def auto_episode(show, e, info, folder, prefs, cfg):
 
 def announce():
     """Powiadamia o nowym odcinku dopiero, gdy jest co pobrac. Zaraz po premierze zrodel zwykle jeszcze nie ma."""
-    obserwowane.odswiez(episodes)
+    obserwowane.odswiez(dated_episodes)
     ready, now, on = [], time.time(), load_config()["notify"] and powiadomienia.DOSTEPNE
     for show, eps in obserwowane.do_ogloszenia():
         if not on:      # po wlaczeniu powiadomien nie ma byc zalewu starych
@@ -1556,7 +1586,7 @@ def watch_episodes():
     NEW_NOW.wait(min(60, NEW_EVERY))        # po wlaczeniu komputera chwila na polaczenie z internetem
     while not UPDATE["restart"]:
         try:
-            obserwowane.odswiez(episodes)
+            obserwowane.odswiez(dated_episodes)
             auto_downloads()
             announce()
         except Exception as e:
@@ -1580,8 +1610,8 @@ def follow(body):
     elif not body.get("on"):
         obserwowane.usun(vid)
     elif vid not in obserwowane.SERIALE:
-        eps = episodes(vid)
-        if not eps:
+        eps = dated_episodes(vid)
+        if not eps and not anime.KITSU.fullmatch(vid):      # zapowiedziane anime dostaje liste dopiero z data emisji
             raise AppError("Brak listy odcinków dla tego serialu.")
         obserwowane.dodaj({"id": vid, **{k: str(body.get(k) or "") for k in ("name", "year", "poster")}}, eps, owned_episodes)
     if body.get("on") and "auto" in body:
@@ -3442,6 +3472,10 @@ class Handler(BaseHTTPRequestHandler):
                 return przegladanie.lista(a.get("kind", "movie"), a.get("g", ""), a.get("y", ""), int(a.get("o") or 0), a.get("k") or "popularne", int(a.get("od") or 0))
             except anime.BladAnime as e:
                 raise AppError(str(e))
+        if key == ("GET", "/api/anime/sezon"):
+            return anime_season(a["pora"], int(a["rok"]))
+        if key == ("GET", "/api/anime/tytul"):
+            return anime_title(int(a["nr"]))
         if key == ("GET", "/api/episodes"):
             return episodes(a["id"])
         if key == ("GET", "/api/opisy"):
@@ -3709,7 +3743,7 @@ progress{display:block;width:100%;height:6px;border:0;border-radius:3px;backgrou
 @media(max-width:760px){.ep{grid-template-columns:120px minmax(0,1fr);column-gap:11px}body{grid-template:minmax(0,1fr) auto auto/minmax(0,1fr)}nav{grid-row:3;flex-direction:row;padding:4px;overflow:hidden}nav>button{flex:1;flex-direction:column;gap:2px;height:54px;font-size:10.5px;padding:4px 0;justify-content:center;position:relative}nav i{position:absolute;top:2px;right:16%}.logo,nav .gap,#sp{display:none}#ub{position:fixed;left:14px;right:14px;bottom:70px;z-index:5;box-shadow:0 10px 30px #000a}
 main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;overflow:visible}#sn{flex:none!important;overflow:visible!important}#sn .chips{flex-wrap:nowrap;overflow:auto;max-width:100%;scrollbar-width:none}#sn .chip{flex:none}#wt td:nth-child(3){display:none}#bar>span:not(.n){display:none}.act{margin:0 -14px;padding:10px 14px;position:sticky;bottom:0;z-index:3}#dr .act input,.act .grow{flex:1 1 120px}.act select{flex:1 1 130px}.act>.lb,.m2{display:none}#bar{grid-row:2;height:42px;grid-template-columns:1fr auto;padding:0 14px}#bar progress,#bar .dim{display:none}
 .two,#li .two{grid-template-columns:minmax(0,1fr);gap:14px;overflow:visible;flex:none}.secs{display:flex;overflow:auto}.sec{width:auto;flex:none}.sec small,#li .two>.pst{display:none}.str{grid-template-columns:repeat(3,1fr)}.str>span:nth-child(5){grid-column:2/-1}.grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}#clt img{display:none}td:last-child{white-space:normal;padding-right:0}td:last-child button{margin:2px 0}input,select{font-size:16px}.pop{position:fixed;top:auto;left:14px;right:14px;width:auto!important;margin-top:6px}}
-/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*PODSUMOWANIE*//*TRYB_TV*/</style></head><body>
+/*PRZEGLADANIE*//*ODTWARZACZ*//*REKOMENDACJE*//*KALENDARZ*//*KONTROLA*//*WYDAJNOSC*//*PODGLAD*//*PODSUMOWANIE*//*TRYB_TV*/</style></head><body>
 <nav aria-label="Widok"><div class="logo"><img src="/favicon.ico" alt="">Kinomat</div>
 <button type="button" data-v=""><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l5 5"/></svg>Szukaj</button>
 <button type="button" data-v="watchlista"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2.5h10v15l-5-4-5 4z"/></svg>Watchlista<i id="wn"></i></button>
@@ -3742,11 +3776,11 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="fill" id="ww"><table><thead><tr><th style="width:32%">Tytuł</th><th>Jakość</th><th class="m2">Rozmiar</th><th class="m2">Seedy</th><th class="hide">Dźwięk</th><th class="m2">Źródło</th><th></th></tr></thead><tbody id="wt"></tbody></table><p style="padding-top:12px"><button type="button" id="more" hidden></button></p></div>
 <div class="fill" id="wnow" hidden></div><div class="act" id="wgo" hidden></div></section>
 
-<section class="view" id="obx" hidden aria-label="Obserwowane seriale"><div class="row" id="otb"><h1>Obserwowane seriale</h1><span class="gap"></span><button type="button" id="or">Sprawdź teraz</button></div>
-<p id="om" class="dim s" role="status"></p>
-<div class="fill"><table id="ow"><thead><tr><th style="width:36%">Nowy odcinek</th><th>Jakość</th><th class="m2">Rozmiar</th><th class="m2">Seedy</th><th class="hide">Dźwięk</th><th class="m2">Źródło</th><th></th></tr></thead><tbody id="ot"></tbody></table><p style="padding-top:12px"><button type="button" id="omore" hidden></button></p>
+<section class="view" id="obx" data-t="" hidden aria-label="Seriale"><div class="row" id="otb"><h1>Seriale</h1><!--KALENDARZ_ZAKLADKI--><span class="gap"></span><button type="button" id="or">Sprawdź teraz</button></div>
+<!--KALENDARZ_TIMER--><p id="om" class="dim s" role="status"></p>
+<div class="fill" id="obf"><table id="ow"><thead><tr><th style="width:36%">Nowy odcinek</th><th>Jakość</th><th class="m2">Rozmiar</th><th class="m2">Seedy</th><th class="hide">Dźwięk</th><th class="m2">Źródło</th><th></th></tr></thead><tbody id="ot"></tbody></table><p style="padding-top:12px"><button type="button" id="omore" hidden></button></p>
 <div id="osh" class="stack" style="padding-top:16px"></div></div>
-<div class="act" id="ogo" hidden></div></section>
+<div class="act" id="ogo" hidden></div><!--KALENDARZ--></section>
 
 <section class="view" id="lib" hidden aria-label="Biblioteka"><div id="ll" style="display:contents"><div class="row"><h1>Biblioteka</h1><span class="tabs" role="tablist" aria-label="Biblioteka"><button type="button" role="tab" aria-selected="true" data-h="biblioteka">Pobrane</button><button type="button" role="tab" aria-selected="false" data-h="historia">Historia</button><button type="button" role="tab" aria-selected="false" data-h="podsumowanie">Podsumowanie</button></span><button type="button" id="ltb" aria-controls="ltg">Filtry</button><input class="grow" id="lq" style="flex-basis:90px;min-width:0" type="search" aria-label="Szukaj w bibliotece" placeholder="Szukaj"><select id="lgr" aria-label="Podział na rzędy"><option value="gatunki">Rzędy: gatunki</option><option value="dekady">Rzędy: dekady</option><option value="">Wszystkie razem</option></select><select id="ls" aria-label="Kolejność"><option value="added">Ostatnio dodane</option><option value="name">Od A do Z</option><option value="year">Najnowsze</option><option value="rating">Najlepiej oceniane</option><option value="size">Największe</option></select>
 <details id="lf"><summary>Foldery</summary><div class="pop stack" style="width:380px"><h2>Foldery biblioteki</h2><div class="stack s" id="lfl"></div><button id="lfa" class="dom" type="button">Dodaj folder</button><p class="dim s">Foldery, do których pobiera aplikacja, dodają się same. Usunięcie folderu z tej listy nie kasuje plików.</p></div></details><button id="knb" type="button" title="Sprawdź i napraw napisy w całej bibliotece">Napisy</button><button id="lr" type="button">Odśwież</button></div>
@@ -4139,9 +4173,10 @@ $('wgoto').onclick=()=>{location.hash='#ustawienia/watchlista';setTimeout(()=>$(
 $('wx').onclick=guard(async()=>{await api('watchlist',{url:''});wreset();wsel=new Set;await wload();msg('Watchlista z Letterboxd odłączona.')});
 $('wr').onclick=guard(async()=>{$('wm2').className='dim s';$('wm2').textContent='Odświeżam…';wreset();await wload(true)});
 $('more').onclick=()=>{wmax+=10;wtable();wfind()};
+//KALENDARZ
 // ---------- obserwowane seriale ----------
 // osrc: zrodla odcinka i kiedy ich szukano, bo swiezy odcinek z kazda godzina ma ich wiecej
-let ob={shows:[],items:[]},osrc={},osel=new Set,obusy=new Set,orun=0,omax=20,oT=0;
+let ob={shows:[],items:[],dates:[]},osrc={},osel=new Set,obusy=new Set,orun=0,omax=20,oT=0;
 const inOb=()=>location.hash==='#seriale',follows=id=>ob.shows.some(s=>s.id===id),day=t=>new Date(t*1000).toLocaleDateString('pl',{weekday:'short',day:'numeric',month:'long'});
 const oinfo=o=>({id:o.sid,kind:'series',title:o.name,year:o.year,season:o.season,episode:o.episode});
 const opick=o=>{let b=null,top=-1;for(const s of fits(o,osrc[o.id]?.l||[])){const r=rate(s,hours(o),$('ws').value);if(r>top){top=r;b=s}}return b};
@@ -4158,11 +4193,11 @@ function auBtn(m,b=el('button',{type:'button'})){auLabel(m,b);b.onclick=guard(as
 function obPair(m,a,f){a=auBtn(m,a);f=obBtn(m,f);const go=f.onclick;f.onclick=async()=>{await go();auLabel(m,a)};a.obok=()=>obLabel(m,f);return[a,f]}
 const followBtn=()=>{if(cur?.kind==='series'&&!cur.ep)obPair(cur,$('tau'),$('tfo'))};
 async function ofollow(m,on){oset(await api('obserwowane',{id:m.id,on,name:m.name,year:m.year,poster:m.poster}));const s=ob.shows.find(s=>s.id===m.id);
- msg(!on?`Nie obserwujesz już „${m.name}”.`:`Obserwujesz „${m.name}”. `+(s?.new?`Do pobrania: ${many(s.new,'odcinek','odcinki','odcinków')}.`:s?.next?`Następny odcinek: ${day(s.next.at)}.`:'Pokażę nowy odcinek, gdy wyjdzie.'))}
+ msg(!on?`Nie obserwujesz już „${m.name}”.`:`Obserwujesz „${m.name}”. `+(s?.new?`Do pobrania: ${many(s.new,'odcinek','odcinki','odcinków')}.`:s?.next?`Następny odcinek: ${KAL.when(s.next)}.`:'Pokażę nowy odcinek, gdy wyjdzie.'))}
 const oload=async refresh=>oset(await api('obserwowane'+(refresh?'?refresh=1':'')));
 function oset(r){ob=r;clearTimeout(oT);if(r.busy)oT=setTimeout(()=>oload().catch(()=>{}),1500);const n=r.items.filter(o=>!o.state&&!o.auto).length;$('on').textContent=n||'';osel=new Set([...osel].filter(i=>r.items.some(o=>o.id===i&&!o.state)));
  $('or').disabled=r.busy;$('or').hidden=!r.shows.length;$('om').className=r.error?'err s':'dim s';$('om').textContent=r.busy?'Sprawdzam, czy wyszły nowe odcinki…':r.error||(!r.shows.length?'Znajdź serial i kliknij „Obserwuj”, a pokażę tu każdy nowy odcinek. Sam pobierze się tylko tam, gdzie to włączysz.':r.items.length?r.shows.some(s=>s.auto)?'Same pobierają się tylko seriale z włączonym autopobieraniem. Reszta czeka na kliknięcie.':'Odcinki czekają na kliknięcie. Autopobieranie włączysz przy serialu niżej.':'Nie ma nowych odcinków.');
- if(!$('ogo').go&&st.addons)target($('ogo'),'series_dir',ogo,()=>{},true);otable();oshows();followBtn();ofind()}
+ if(!$('ogo').go&&st.addons)target($('ogo'),'series_dir',ogo,()=>{},true);otable();oshows();KAL.data();followBtn();ofind()}
 function otable(){const v=ob.items.slice(0,omax),picks=ob.items.filter(o=>osel.has(o.id)).map(opick).filter(Boolean),focus=document.activeElement?.id;$('ow').hidden=!v.length;
  $('ot').replaceChildren(...v.map(o=>{const s=o.state?null:opick(o),got=osrc[o.id]?.l,au=o.auto&&!o.state,c=el('input',{type:'checkbox',id:'o_'+o.id,checked:osel.has(o.id),disabled:!s,onchange:()=>{c.checked?osel.add(o.id):osel.delete(o.id);otable()}}),
  why=o.state?'w kolejce pobierania':s?s.addon+(s.ready||!s.note?'':' · '+s.note):obusy.has(o.id)?'szukam…':!got?!st.addons||st.addons.length?'':'dodaj najpierw dodatek ze źródłami':got.length?unfit(got):'jeszcze nie ma źródeł';
@@ -4174,7 +4209,7 @@ function otable(){const v=ob.items.slice(0,omax),picks=ob.items.filter(o=>osel.h
  $('ogo').hidden=!picks.length;$('ogo').say?.(picks);b.textContent=`Pobierz zaznaczone (${picks.length}, ${about_(picks)})`;if(focus?.startsWith('o_'))$(focus)?.focus()}
 function oshows(){const lib=shelf.filter(m=>m.kind==='series'&&m.id&&!follows(m.id)).slice(0,8);
  $('osh').replaceChildren(...(ob.shows.length?[el('h2',{textContent:'Obserwujesz'}),el('table',{},el('tbody',{},...ob.shows.map(s=>el('tr',{},el('td',{style:'width:36%'},el('label',{style:'cursor:default'},...(/^https?:/.test(s.poster)?[el('img',{src:s.poster,alt:'',loading:'lazy',onerror:e=>e.target.remove()})]:[]),el('span',{textContent:yr(s)}))),
-  el('td',{},el('div',{className:'row',style:'gap:6px 24px'},el('span',{className:'dim',style:'flex:0 1 270px',textContent:s.next?`S${s.next.season}E${s.next.episode} wychodzi ${day(s.next.at)}`:'Data następnego odcinka nie jest znana'}),el('label',{},el('input',{type:'checkbox',checked:s.auto,ariaLabel:`Pobieraj automatycznie nowe odcinki: ${s.name}`,onchange:guard(async e=>{const b=e.target;try{await oauto(s,b.checked)}catch(x){b.checked=s.auto;throw x}})}),'Pobieraj automatycznie'))),
+  el('td',{},el('div',{className:'row',style:'gap:6px 24px'},el('span',{className:'dim',style:'flex:0 1 270px',textContent:s.next?`S${s.next.season}E${s.next.episode} wychodzi ${KAL.when(s.next)}`:'Data następnego odcinka nie jest znana'}),el('label',{},el('input',{type:'checkbox',checked:s.auto,ariaLabel:`Pobieraj automatycznie nowe odcinki: ${s.name}`,onchange:guard(async e=>{const b=e.target;try{await oauto(s,b.checked)}catch(x){b.checked=s.auto;throw x}})}),'Pobieraj automatycznie'))),
   el('td',{},el('button',{type:'button',textContent:'Odcinki',onclick:guard(()=>pick('series',s))}),' ',el('button',{type:'button',className:'bare',textContent:'Nie obserwuj',onclick:guard(()=>ofollow(s,false))}))))))]:
   lib.length?[el('h2',{textContent:'Masz w bibliotece'}),...lib.map(m=>el('div',{className:'row'},el('span',{style:'flex:0 1 320px',textContent:yr(m)}),obBtn(m)))]:[]))}
 async function ofind(){if(!inOb()||!st.addons?.length)return;const n=orun,old=Date.now()-36e5,todo=ob.items.slice(0,omax).filter(o=>!o.state&&!obusy.has(o.id)&&!(osrc[o.id]?.t>old));if(!todo.length)return;todo.forEach(o=>obusy.add(o.id));otable();
@@ -4384,7 +4419,7 @@ function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','wa
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['obejrzane','napisy','historia','podsumowanie','ogladaj'].includes(v)?'biblioteka':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale';
  if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
- if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
+ if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return;$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h)serial=pgQ=false;if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
 window.onhashchange=view;
@@ -4400,6 +4435,7 @@ setInterval(jobs,1000);jobs();shelfLoad();histLoad().catch(()=>{});guard(async()
 </script></body></html>"""
 for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE-->", przegladanie.HTML), ("<!--PRZEGLADANIE_DOL-->", przegladanie.HTML_DOL),
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML), ("//ODTWARZACZ", odtwarzacz_strona.JS),
+                    ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
                     ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
                     ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):

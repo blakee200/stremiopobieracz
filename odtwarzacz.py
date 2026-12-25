@@ -248,6 +248,26 @@ def film(sciezka, od, dzwiek, przekoduj, jakosc=0):
     return proces(cmd, stderr=bledy), bledy
 
 
+def klatka(sciezka, t):
+    """Jedna klatka z oryginalnego pliku jako PNG w pełnej rozdzielczości, bez napisów. t = sekunda na pasku odtwarzacza."""
+    v = obraz(sonda(sciezka))
+    if not v:
+        raise BladOdtwarzacza("W tym pliku nie ma obrazu.")
+    ff = programy()[0]
+    a, _, b = str(v.get("avg_frame_rate") or "").partition("/")
+    klatki = liczba(a) / (liczba(b) or 1)
+    od = max(0.0, t - (1 / klatki - .002 if klatki > 0 else 0))      # na ekranie jest ostatnia klatka sprzed t, a nie pierwsza po nim
+    f = filtr_obrazu(ff, v, 99999).removesuffix(",format=yuv420p")
+    # bez opisu kolorów ffmpeg liczy jak dla SD, a przeglądarka dla HD przyjmuje BT.709
+    nieznane = v.get("color_space") in (None, "unknown") and int(v.get("height") or 0) >= 720
+    f += f",scale='trunc(iw*if(sar,sar,1)/2)*2':ih{':in_color_matrix=bt709' if nieznane else ''},format=rgb24"
+    b = wynik([ff, "-v", "error", "-nostdin", "-ss", f"{od:.3f}", "-i", sciezka, "-map", f"0:{v['index']}", "-frames:v", "1", "-vf", f,
+               "-c:v", "png", "-f", "image2pipe", "pipe:1"], 60)
+    if not b:
+        raise BladOdtwarzacza("Nie udało się odczytać tej klatki.")
+    return b
+
+
 # ---------- napisy ----------
 def czas(t):
     h, m, s = t.split(":")

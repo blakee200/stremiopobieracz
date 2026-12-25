@@ -1,4 +1,4 @@
-# Kinomat: instrukcja
+# Komado: instrukcja
 
 [← Strona główna i uruchamianie](../README.md)
 
@@ -6,6 +6,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 
 **Spis treści**
 
+- [Własne okno (Windows)](#własne-okno-windows)
 - [Działanie w tle i powiadomienia](#działanie-w-tle-i-powiadomienia)
 - [Przeglądanie po gatunkach i latach](#przeglądanie-po-gatunkach-i-latach)
 - [Cały sezon albo kilka odcinków naraz](#cały-sezon-albo-kilka-odcinków-naraz)
@@ -25,6 +26,12 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 - [Oglądanie na telewizorze bez komputera](#oglądanie-na-telewizorze-bez-komputera)
 - [Dźwięk i napisy na liście](#dźwięk-i-napisy-na-liście)
 - [Real-Debrid](#real-debrid)
+
+## Własne okno (Windows)
+
+Komado z instalatora ma w sobie wszystko, czego potrzebuje, i otwiera się we własnym oknie zamiast w przeglądarce. Zamknięcie okna go nie wyłącza: pobieranie i dostęp zdalny działają dalej, a kliknięcie ikony przy zegarze otwiera okno z powrotem. Pod prawym przyciskiem ikony są „Pobieranie”, „Ustawienia”, „Otwórz w przeglądarce” i „Wyłącz”.
+
+Instalator przejmuje ustawienia, historię i kolejkę kopii z ZIP-a, a z wersji testowej postęp czytania mang i nowsze miejsca w filmach. Plik nie jest podpisany, więc Windows może ostrzec przy uruchomieniu: wybierz „Więcej informacji” → „Uruchom mimo to”. Po odinstalowaniu ustawienia zostają w `%LOCALAPPDATA%\stremiopobieracz`.
 
 ## Działanie w tle i powiadomienia
 
@@ -86,7 +93,7 @@ Biblioteka rozpoznaje też pliki nazwane japońskim tytułem albo tytułem sezon
 
 **Twoja lista:** ekran Watchlista ma zakładki Oglądane, AniList i Letterboxd. W Ustawieniach, w „Watchlista”, wpisz nazwę użytkownika AniList, a w jego zakładce pojawi się anime, które oglądasz albo planujesz. Zakładka „Oglądane” pokazuje to, co masz teraz na AniList w „Watching”: ile odcinków obejrzano i który jest następny. Ten odcinek otworzysz albo pobierzesz jednym przyciskiem. Profil musi być publiczny, chyba że zalogujesz się do AniList w „Obejrzane”. Aplikacja tylko odczytuje listę i niczego w niej nie zmienia.
 
-**Obejrzane w Jellyfinie i Stremio:** anime obejrzane poza Kinomatem też może trafiać na AniList. W Ustawieniach, w „Obejrzane”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. To, co oglądasz w Kinomacie, [zapisuje się osobno](#obejrzane-w-kinomacie).
+**Obejrzane w Jellyfinie i Stremio:** anime obejrzane poza Komado też może trafiać na AniList. W Ustawieniach, w „Obejrzane”, zaloguj się do AniList i podłącz Jellyfin lub Stremio. Aplikacja najpierw pokaże, co zapisze, a po włączeniu co kwadrans dopisuje nowe odcinki. Postępu nigdy nie cofa, a ukończonych i oglądanych od nowa pozycji nie zmienia. Pomija odcinki specjalne i seriale, w których numerów odcinków nie da się dopasować na pewno, np. część bardzo długich serii. To, co oglądasz w Komado, [zapisuje się osobno](#obejrzane-w-kinomacie).
 
 Numery AniList i IMDb łączy lista [Fribb/anime-lists](https://github.com/Fribb/anime-lists), pobierana co kilka dni.
 
@@ -182,7 +189,7 @@ Filmu nie trzeba pobierać od nowa: obraz i dźwięk są kopiowane bez zmian, a 
 
 Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie zaznacza. Obejrzyj wtedy fragment i kliknij „Są dobre” albo zaznacz go, żeby poszukać innych napisów. Napisów zapisanych jako obrazki (PGS, VobSub) nie da się w ten sposób sprawdzić, więc aplikacja zostawia je bez zmian.
 
-**Znaki wodne:** podpisy grup i tłumaczy (np. „[Mioro-Subs]”), adresy stron z napisami i reklamy znikają same. Nowe napisy są czyszczone od razu, odtwarzacz ukrywa rozpoznane podpisy, a pliki, które już masz, aplikacja przegląda w tle po jednym, od tytułów oglądanych ostatnio. Czeka, gdy coś oglądasz w Kinomacie. Obraz, dźwięk i czasy zostają bez zmian. Na ekranie „Napisy” widać postęp, przycisk „Wstrzymaj” i listę „Co usunięto”. Napisy sprzed zmiany są w folderze danych aplikacji, w `napisy_przed_czyszczeniem`. W plikach innych niż MKV czyszczone są tylko osobne napisy obok filmu, a znaków będących częścią obrazu nie da się usunąć.
+**Znaki wodne:** podpisy grup i tłumaczy (np. „[Mioro-Subs]”), adresy stron z napisami i reklamy znikają same. Nowe napisy są czyszczone od razu, odtwarzacz ukrywa rozpoznane podpisy, a pliki, które już masz, aplikacja przegląda w tle po jednym, od tytułów oglądanych ostatnio. Czeka, gdy coś oglądasz w Komado. Obraz, dźwięk i czasy zostają bez zmian. Na ekranie „Napisy” widać postęp, przycisk „Wstrzymaj” i listę „Co usunięto”. Napisy sprzed zmiany są w folderze danych aplikacji, w `napisy_przed_czyszczeniem`. W plikach innych niż MKV czyszczone są tylko osobne napisy obok filmu, a znaków będących częścią obrazu nie da się usunąć.
 
 **Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” w menu „⋯”. Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
 
@@ -206,7 +213,7 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje.
 
-### Obejrzane w Kinomacie
+### Obejrzane w Komado
 
 Film albo odcinek obejrzany do końca, także na telewizorze, sam oznacza się jako obejrzany w Bibliotece i na kontach połączonych w Ustawieniach, w „Obejrzane” i „Jellyfin”:
 
@@ -236,15 +243,15 @@ Wielkość liter i plakatów dopasowuje się do ekranu, a zmienisz ją w „Ster
 
 ### Historia oglądania
 
-Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans. Trafia do niej też to, co [obejrzysz w Kinomacie](#obejrzane-w-kinomacie), gdy połączysz któreś z tych kont.
+Zakładka „Historia” w Bibliotece zbiera filmy i seriale obejrzane w Jellyfinie i Stremio, także te, których nie ma na dysku. Pokazuje, które odcinki obejrzano, kiedy ostatnio i gdzie. Obejrzane filmy i odcinki są też oznaczone wśród pobranych. Stremio podłączysz w Ustawieniach, w „Obejrzane”. Lista odświeża się co kwadrans. Trafia do niej też to, co [obejrzysz w Komado](#obejrzane-w-kinomacie), gdy połączysz któreś z tych kont.
 
 ### Podsumowanie roku
 
 Zakładka „Podsumowanie” w Bibliotece pokazuje rok w liczbach: godziny, filmy i odcinki, najdłużej oglądane seriale, gatunki, miesiące i rekordowy dzień. Przycisk „Odtwórz mój rok” puszcza to jako plansze na cały ekran. Dalej przechodzisz kliknięciem albo strzałką, a spacja wstrzymuje.
 
-Liczy się to, co obejrzano do końca w odtwarzaczu Kinomatu, Jellyfinie, Stremio i na AniList. Ten sam odcinek z kilku miejsc liczy się raz. Kinomat prowadzi własny dziennik na tym komputerze, więc obejrzane zostaje w podsumowaniu także po skasowaniu pliku.
+Liczy się to, co obejrzano do końca w odtwarzaczu Komado, Jellyfinie, Stremio i na AniList. Ten sam odcinek z kilku miejsc liczy się raz. Komado prowadzi własny dziennik na tym komputerze, więc obejrzane zostaje w podsumowaniu także po skasowaniu pliku.
 
-- Stremio podaje datę tylko ostatniego odcinka serialu. Starsze odcinki liczą się, gdy na pewno obejrzano je w danym roku, czyli gdy serial dodano albo odcinek wyszedł w tym samym roku. Kolejne Kinomat datuje już sam.
+- Stremio podaje datę tylko ostatniego odcinka serialu. Starsze odcinki liczą się, gdy na pewno obejrzano je w danym roku, czyli gdy serial dodano albo odcinek wyszedł w tym samym roku. Kolejne Komado datuje już samo.
 - Odcinki oznaczone hurtem jako obejrzane nie są liczone, ale możesz je doliczyć jednym kliknięciem.
 
 ### Sprzątanie obejrzanych
@@ -278,7 +285,7 @@ Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co
 
 ## Mangi i webtoony
 
-W „Mangach” czytasz własne pliki: CBZ, CBR, ZIP, EPUB, PDF i foldery z obrazkami. Kinomat sam niczego tu nie pobiera.
+W „Mangach” czytasz własne pliki: CBZ, CBR, ZIP, EPUB, PDF i foldery z obrazkami. Komado samo niczego tu nie pobiera.
 
 - **Dodawanie:** kliknij „Dodaj plik” albo przeciągnij pliki lub cały folder na stronę. Działa to też na iPadzie i MacBooku przez [dostęp zdalny](#dostęp-zdalny-z-laptopa). Aplikacja rozpoznaje serię, tom i rozdział z nazwy. Pliki leżą w folderze „Mangi” obok folderów z filmami, każda seria w swoim podfolderze, więc możesz je tam też wrzucać ręcznie. Inny folder wybierzesz w menu „⋯”, w „Gdzie leżą mangi”.
 - **Układ:** webtoony (wysokie paski) otwierają się jako ciągłe przewijanie, a mangi stronami od prawej do lewej. Na szerokim ekranie widać dwie strony obok siebie, a rozkładówki w całości. Układ, kierunek, dopasowanie i przycinanie marginesów zmienisz ikoną suwaków i aplikacja pamięta je osobno dla serii.
@@ -289,18 +296,18 @@ W „Mangach” czytasz własne pliki: CBZ, CBR, ZIP, EPUB, PDF i foldery z obra
 
 ## Na iPada i Maca, bez internetu
 
-Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internetu. Kinomat robi z niego osobny plik MP4 z polskimi napisami, a oryginał zostaje bez zmian.
+Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internetu. Komado robi z niego osobny plik MP4 z polskimi napisami, a oryginał zostaje bez zmian.
 
 1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo ikonę pobierania (strzałkę w dół) przy odcinku. „Cały sezon” nad odcinkami przygotuje wszystkie pobrane odcinki sezonu.
 2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Postęp widać na ekranie „Pobieranie”.
-3. Na iPadzie albo Macu otwórz Kinomat przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane.
+3. Na iPadzie albo Macu otwórz Komado przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane.
 
 - **Cały sezon:** „Pobierz cały sezon” w „Pobieranie” pobiera odcinki po kolei, także te, które dopiero się przygotowują. Zostaw ten ekran otwarty, dopóki nie skończy. Przeglądarka może zapytać o zgodę na pobranie kilku plików albo o każdy z osobna.
 - **Napisy na stałe w obrazie** (domyślnie) widać w każdym odtwarzaczu, a w anime zostają ozdobne style. Obraz jest wtedy przeliczany do H.264, najwyżej 1080p, więc trwa to dłużej.
 - **Napisy do włączenia w odtwarzaczu** nie zmieniają obrazu i są gotowe szybciej, ale to odtwarzacz decyduje, czy je pokaże. Napisy zapisane jako obrazki (PGS, VobSub) da się dodać tylko na stałe.
 - Ręczne przesunięcie napisów z odtwarzacza obowiązuje też tutaj.
 - Gotowe pliki leżą w ukrytym folderze `.kinomat-offline` obok folderu z serialami i znikają same: dobę po pobraniu, a niepobrane po tygodniu. Plik na iPadzie albo Macu zostaje, dopóki go nie usuniesz.
-- Obejrzenie pobranego pliku nie zapisuje się w historii Kinomatu.
+- Obejrzenie pobranego pliku nie zapisuje się w historii Komado.
 
 ## Dostęp zdalny z laptopa
 
@@ -332,7 +339,7 @@ Aplikacja przy uruchomieniu i potem co 5 minut sprawdza GitHuba. Gdy jest nowa w
 
 Repo jest publiczne, więc token nie jest potrzebny. Gdyby znów było prywatne, potrzebny będzie token. [Utwórz go](https://github.com/settings/personal-access-tokens/new) z dostępem „Only select repositories” → stremiopobieracz i uprawnieniem „Contents: Read-only”, a potem wklej w Ustawieniach, w „Aplikacja i aktualizacje”.
 
-Aktualizuje się tylko kopia z ZIP-a. Folder sklonowany przez git zostaje nietknięty.
+Aktualizuje się kopia z instalatora i z ZIP-a. Folder sklonowany przez git zostaje nietknięty.
 
 ## Wydajność
 
@@ -371,7 +378,7 @@ Jeśli pobrany film ma już w sobie pełne napisy w Twoim języku (także bez po
 - **Są przesunięte:** aplikacja je poprawia, też bez pobierania nowych.
 - **Nie pasują, są niepełne albo nie ma pewności:** szuka w bazach, a powód widać przy filmie.
 
-Polskie napisy zapisane jako obrazki (z Blu-ray albo DVD) nie wystarczają, bo odtwarzacz Kinomatu ich nie pokaże, więc aplikacja szuka wtedy tekstowych.
+Polskie napisy zapisane jako obrazki (z Blu-ray albo DVD) nie wystarczają, bo odtwarzacz Komado ich nie pokaże, więc aplikacja szuka wtedy tekstowych.
 
 Napisy z baz dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwponaco-org/lapse) z pakietu [AutoSubSync](https://github.com/denizsafak/AutoSubSync), który poprawia przesunięcie, inną liczbę klatek na sekundę i wycięte sceny oraz podaje, jak bardzo jest pewny wyniku. Gdy jest pewny, na tym koniec. Gdy nie jest, pozostałe dwa silniki ruszają jednocześnie: ffsubsync też słucha dźwięku, a trzeci dopasowuje polskie napisy do angielskich z filmu (tekstowych albo obrazkowych z Blu-ray; gdy ich nie ma, do innych obcych). Potem wspólny miernik (`miernik.py`) sprawdza, jak dobrze każdy wynik pokrywa się z mową i z obcymi napisami, i wybiera najlepszy. Od 7 punktów napisy pasują, obce mają do 5. Dopiero potem aplikacja próbuje kolejnych napisów z baz. Tak samo działa sprawdzanie biblioteki. Niepewnych nie wbudowuje bez pytania: zapisuje najlepsze z nich obok filmu i pisze, czy mogą nie pasować, czy raczej są do innego filmu.
 

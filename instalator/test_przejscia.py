@@ -85,7 +85,9 @@ def main():
         p.parent.mkdir(parents=True)
         p.write_bytes(b"0" * 1000)
         filmy.append(str(p))
-        pytaj(STARY + "api/odtwarzacz/pozycja", {"path": str(p), "pos": 600, "dur": 5000})
+        # odtwarzacz przyjmuje tylko pliki, które widzi biblioteka
+        czekaj("biblioteka widzi film", lambda: pytaj(STARY + "api/biblioteka/odswiez", {}) and pytaj(STARY + "api/biblioteka") and
+               pytaj(STARY + "api/odtwarzacz/pozycja", {"path": str(p), "pos": 600, "dur": 5000})[0] == 200, 60)
     miejsca = lambda d: {Path(k).stem: v["pos"] for k, v in json.loads((d / "odtwarzacz.json").read_text("utf-8"))["pozycje"].items()}
     ok("Kinomat pamięta miejsca", miejsca(STARE) == {"Nosferatu (1922)": 600, "Metropolis (1927)": 600}, miejsca(STARE))
     (STARE / "notatki").mkdir(exist_ok=True)
@@ -95,7 +97,7 @@ def main():
     # wersja testowa: dalej obejrzany film i postęp w mandze, której Kinomat nie zna
     zainstaluj(TESTOWY)
     czekaj("wersja testowa działa", lambda: pytaj(TEST + "api/state")[0] == 200 and okna())
-    pytaj(TEST + "api/odtwarzacz/pozycja", {"path": filmy[0], "pos": 1200, "dur": 5000})
+    czekaj("wersja testowa zapisuje miejsce", lambda: pytaj(TEST + "api/odtwarzacz/pozycja", {"path": filmy[0], "pos": 1200, "dur": 5000})[0] == 200, 60)
     manga = {"postep": {"Próba/Próba 01.cbz": {"n": 5}}, "serie": {}, "zakladki": {}}
     (TEST_DANE / "manga.json").write_text(json.dumps(manga), "utf-8")
     time.sleep(2)

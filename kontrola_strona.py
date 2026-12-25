@@ -6,7 +6,7 @@ CSS = r"""
 """
 
 HTML = r"""<section class="view" id="kn" hidden aria-label="Napisy w bibliotece"><div class="row"><button type="button" id="knx">Wróć</button><h1>Napisy w bibliotece</h1><span class="gap"></span><button type="button" id="kns" class="main"></button></div>
-<div class="stack" style="gap:8px"><p class="dim s" id="knm" role="status"></p><progress id="knp" aria-label="Postęp sprawdzania" hidden></progress></div>
+<div class="stack" style="gap:8px"><p class="dim s" id="knm" role="status"></p><progress id="knp" aria-label="Postęp sprawdzania" hidden></progress><p class="dim s" id="knz"></p></div>
 <div class="chips" id="knf" role="group" aria-label="Co pokazać"></div><div class="fill" id="knt"></div><div class="act" id="kngo" hidden></div></section>"""
 
 JS = r"""
@@ -24,8 +24,16 @@ const LANG=()=>st.sub_lang==='pl'||!st.sub_lang?'polskich':'Twoich',
  title=x=>x.name+(x.season!=null&&x.episode!=null?` S${String(x.season).padStart(2,'0')}E${String(x.episode).padStart(2,'0')}`:''),
  shown=()=>d.items.filter(x=>!kind||x.kinds.includes(kind)),can=x=>!x.waiting&&!x.kinds.includes('blad'),
  order=(co,paths)=>api('kontrola',{do:co,paths});
-async function load(){clearTimeout(timer);const r=await api('kontrola?v='+(d.version||0));d={...d,...r};if(r.items)for(const x of r.items)if(!seen.has(x.path+x.kinds)){seen.add(x.path+x.kinds);if(auto(x))sel.add(x.path)}
- show(!!r.items);if(location.hash==='#napisy')timer=setTimeout(()=>load().catch(()=>{}),d.state?1500:15000)}
+// znaki wodne w napisach znikaja same, w tle; tu widac postep i co zniklo
+function marks(m){const p=$('knz'),b=(t,f)=>el('button',{type:'button',className:'sm',textContent:t,onclick:guard(f)}),f=p.contains(document.activeElement)&&document.activeElement.textContent;
+ p.replaceChildren(`Znaki wodne w napisach (podpisy grup, adresy stron, reklamy) usuwam sam. Przejrzane: ${m.seen} z ${m.all}`+(m.clean?`, oczyszczone: ${m.clean}`:'')+(m.failed?`, spróbuję ponownie: ${m.failed}`:'')+'.'+(m.paused?' Wstrzymane.':m.file?` Teraz: ${m.file}.`:'')+' ',
+  ...(m.clean||m.failed?[b('Co usunięto',removed),' ']:[]),...(m.paused?[b('Wznów',()=>mark('wznow'))]:m.seen<m.all?[b('Wstrzymaj',()=>mark('wstrzymaj'))]:[]));if(f)[...p.querySelectorAll('button')].find(x=>x.textContent===f)?.focus({preventScroll:true})}
+const mark=async co=>{await api('znaki',{do:co});await load()};
+async function removed(){const r=await api('znaki'),D=$('fix'),no=el('button',{type:'button',textContent:'Zamknij',onclick:()=>D.close()});
+ D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Usunięte znaki wodne'}),el('div',{style:'max-height:55vh;overflow:auto'},el('table',{},el('tbody',{},...r.items.map(x=>el('tr',{},el('td',{textContent:title(x)}),el('td',{className:x.error?'err':'dim',style:'overflow-wrap:anywhere;white-space:normal',textContent:x.error?`Jeszcze nie: ${x.error}`:x.texts.join(' · ')})))))),
+  el('p',{className:'dim s',textContent:'Napisy sprzed zmiany są spakowane w folderze danych aplikacji.'}),el('div',{className:'row'},el('span',{className:'gap'}),no)));D.showModal();no.focus()}
+async function load(){clearTimeout(timer);const r=await api('kontrola?v='+(d.version||0));d={...d,...r};marks(r.marks);if(r.items)for(const x of r.items)if(!seen.has(x.path+x.kinds)){seen.add(x.path+x.kinds);if(auto(x))sel.add(x.path)}
+ show(!!r.items);if(location.hash==='#napisy')timer=setTimeout(()=>load().catch(()=>{}),d.state||d.marks.file?1500:15000)}
 function show(all){const l=d.items,run=d.state,b=$('kns'),m=$('knm'),p=$('knp');
  b.textContent=run?d.stopping?'Kończę…':'Zatrzymaj':d.ever?'Sprawdź ponownie':'Sprawdź bibliotekę';b.disabled=!!d.stopping;b.className=run||l.length?'':'main';
  const count=d.of?`${d.n} z ${d.of}`:'';

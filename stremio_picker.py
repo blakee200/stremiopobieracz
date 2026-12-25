@@ -34,6 +34,7 @@ import aktualizacja
 import anime
 import biblioteka
 import czcionka
+import czyszczenie
 import grupy
 import historia
 import jellyfin
@@ -2824,6 +2825,20 @@ kontrola.zajety = lambda path: any(j["path"] == path and j["status"] in ACTIVE f
 kontrola.po_pracy = lambda: biblioteka.odswiez(library_dirs, wymus=True)
 
 
+czyszczenie.otworz(CONFIG.with_name("znaki.json"))
+czyszczenie.zajete = lambda: przesylanie.trwa() or bool(UPDATE["restart"])
+
+
+def watch_marks():
+    """Znaki wodne w napisach: cala biblioteka po kolei, a potem kazdy nowy plik."""
+    while not UPDATE["restart"]:
+        try:
+            czyszczenie.przejrzyj()
+        except Exception as e:
+            print("Znaki wodne:", explain(e))
+        time.sleep(MARKS_EVERY)
+
+
 def to_tv(job):
     """Kopia gotowego filmu na dysk USB do telewizora. Blad nie psuje pobranego filmu."""
     job.update(status="telewizor", step="", tv="")
@@ -2874,16 +2889,19 @@ LIFE = {"boot": True, "info": "", "used": 0.0}   # used = kiedy ostatnio ktos co
 
 CHECK = int(os.environ.get("PICKER_CHECK", "300"))
 IDLE = int(os.environ.get("PICKER_IDLE", "1800"))
+MARKS_EVERY = float(os.environ.get("PICKER_MARKS", "60"))
 SUBS_EVERY = float(os.environ.get("PICKER_SUBS", "60"))
 
 
 def busy():
-    return any(j["status"] in ACTIVE for j in list(JOBS.values())) or any(b["state"] == "run" for b in list(BATCHES)) or kontrola.naprawia() or offline.trwa()
+    return any(j["status"] in ACTIVE for j in list(JOBS.values())) or any(b["state"] == "run" for b in list(BATCHES)) or kontrola.naprawia() or czyszczenie.zapisuje() or offline.trwa()
 
 
 def quit_app():
     if kontrola.naprawia():
         raise AppError("Trwa naprawa napisów. Poczekaj, aż się skończy, albo ją zatrzymaj.")
+    if czyszczenie.zapisuje():
+        raise AppError("Właśnie zapisuję film bez znaków wodnych w napisach. Spróbuj za minutę.")
     if offline.trwa():
         raise AppError("Trwa przygotowywanie albo pobieranie pliku na iPada lub Maca. Poczekaj, aż się skończy, albo go usuń w „Pobieranie”.")
     if busy():
@@ -3730,7 +3748,12 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/biblioteka/obejrzane"):
             return cleanup(body)
         if key == ("GET", "/api/kontrola"):
-            return kontrola.spis(int(a.get("v") or 0))
+            return {**kontrola.spis(int(a.get("v") or 0)), "marks": czyszczenie.stan()}
+        if key == ("GET", "/api/znaki"):
+            return czyszczenie.lista()
+        if key == ("POST", "/api/znaki"):
+            czyszczenie.rozkaz(body.get("do"))
+            return {}
         if key == ("GET", "/api/kontrola/pliki"):
             return kontrola.stany(biblioteka.sciezki(a["key"]))
         if key == ("GET", "/api/wydajnosc"):
@@ -4750,6 +4773,7 @@ def main():
     threading.Thread(target=watch_batches, daemon=True).start()
     threading.Thread(target=watch_episodes, daemon=True).start()
     threading.Thread(target=watch_subs, daemon=True).start()
+    threading.Thread(target=watch_marks, daemon=True).start()
     threading.Thread(target=watch_premieres, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")

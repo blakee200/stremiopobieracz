@@ -162,6 +162,8 @@ Filmu nie trzeba pobierać od nowa: obraz i dźwięk są kopiowane bez zmian, a 
 
 Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie zaznacza. Obejrzyj wtedy fragment i kliknij „Są dobre” albo zaznacz go, żeby poszukać innych napisów. Napisów zapisanych jako obrazki (PGS, VobSub) nie da się w ten sposób sprawdzić, więc aplikacja zostawia je bez zmian.
 
+**Znaki wodne:** podpisy grup i tłumaczy (np. „[Mioro-Subs]”), adresy stron z napisami i reklamy znikają same. Nowe napisy są czyszczone od razu, odtwarzacz ukrywa rozpoznane podpisy, a pliki, które już masz, aplikacja przegląda w tle po jednym, od tytułów oglądanych ostatnio. Czeka, gdy coś oglądasz w Kinomacie. Obraz, dźwięk i czasy zostają bez zmian. Na ekranie „Napisy” widać postęp, przycisk „Wstrzymaj” i listę „Co usunięto”. Napisy sprzed zmiany są w folderze danych aplikacji, w `napisy_przed_czyszczeniem`. W plikach innych niż MKV czyszczone są tylko osobne napisy obok filmu, a znaków będących częścią obrazu nie da się usunąć.
+
 **Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” przy filmie albo odcinku. Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
 
 ### Odtwarzacz

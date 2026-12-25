@@ -3,6 +3,7 @@
 Przeglądarka nie czyta MKV ani dźwięku AC3/DTS, więc ffmpeg na bieżąco przepakowuje plik do MP4. Obraz zostaje bez zmian,
 chyba że przeglądarka nie zna jego formatu. Nic nie zapisuje się na dysku, a oryginał jest tylko czytany.
 """
+import contextlib
 import json
 import os
 import random
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import biblioteka
 import napisy
+import znaki
 
 LOCK = threading.RLock()
 DANE = {"pozycje": {}, "segmenty": {}, "przesuniecia": {}}
@@ -290,7 +292,10 @@ def kwestia(linia, start=0.0):
         s, e = czas(pola[1]) - start, czas(pola[2]) - start
     except ValueError:
         return None
-    if not tekst or e <= s:
+    if e <= s or e - s >= znaki.WISI_S:     # napis wiszący na ekranie całymi minutami to podpis grupy
+        return None
+    tekst = "\n".join(znaki.wiersze(tekst.split("\n"), s < znaki.SKRAJ_S)[0])
+    if not tekst:
         return None
     return {"s": round(s, 2), "e": round(e, 2), "t": tekst, "top": bool(re.search(r"\\an?[789](?!\d)|\\pos|\\move", surowy))}
 
@@ -394,6 +399,21 @@ def zapisz_przesuniecie(sciezka, ktore, ile):
             w[ktore] = [round(ile, 1), *znak]
         if not w:
             del DANE["przesuniecia"][sciezka]
+        zapisz()
+
+
+@contextlib.contextmanager
+def te_same_czasy(sciezka):
+    """Na czas podmiany pliku, w którym czasy zostają takie same: ręczne przesunięcia napisów i czasy openingu nadal pasują."""
+    st, stare = os.stat(sciezka), przesuniecia(sciezka)
+    yield
+    nowe = os.stat(sciezka)
+    with LOCK:
+        for ktore, ile in stare.items():
+            DANE["przesuniecia"][sciezka][ktore] = [ile, *(znak_napisow(sciezka, ktore) or [0, 0])]
+        w = DANE["segmenty"].get(sciezka)
+        if w and (w["size"], w["mtime"]) == (st.st_size, st.st_mtime):
+            w.update(size=nowe.st_size, mtime=nowe.st_mtime)
         zapisz()
 
 

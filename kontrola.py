@@ -348,6 +348,16 @@ def osobne(e):
     return [o["plik"] for o in e["obok"] if o["jezyk"] == e["jezyk"] and (o["pewne"] or o["plik"] == uzyty)]
 
 
+def te_same_napisy(s, stary):
+    """Z napisów zniknęły tylko znaki wodne, więc wynik porównania z dźwiękiem zostaje. stary: [rozmiar, data, ...] pliku sprzed zmiany."""
+    p = Path(s)
+    with LOCK:
+        e = DANE["pliki"].get(s)
+        if e and e["odcisk"][:2] == stary[:2]:
+            e["odcisk"] = json.loads(json.dumps(odcisk(p, napisy_obok(p, list(p.parent.iterdir())))))
+            zapisz()
+
+
 def problemy(e):
     if e["blad"]:
         return ["blad"]

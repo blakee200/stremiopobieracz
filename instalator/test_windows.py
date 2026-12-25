@@ -2,6 +2,7 @@
 
 python test_windows.py instalator.exe folder_na_zrzuty      (GitHub Actions; na zwykłym komputerze nie uruchamiać,
 bo podstawia własne ustawienia w %LOCALAPPDATA%\\stremiopobieracz)"""
+import base64
 import ctypes
 import hashlib
 import json
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.request
 import winreg
@@ -60,10 +62,14 @@ def czekaj(co, f, s=60):
 
 
 def zrzut(nazwa):
+    """Zmniejszony obraz ekranu, także w dzienniku (base64), bo stamtąd najłatwiej go odczytać."""
     ZRZUTY.mkdir(parents=True, exist_ok=True)
+    plik = ZRZUTY / (nazwa + ".jpg")
     subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -A System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;"
-                    "$b=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$b.Save($env:PLIK)"],
-                   env=dict(os.environ, PLIK=str(ZRZUTY / (nazwa + ".png"))))
+                    "$b=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$b.Save($env:PLIK,[Drawing.Imaging.ImageFormat]::Jpeg)"],
+                   env=dict(os.environ, PLIK=str(plik)))
+    if plik.exists():
+        print(f"ZRZUT {nazwa} {base64.b64encode(plik.read_bytes()).decode()}", flush=True)
 
 
 def okna():
@@ -253,4 +259,10 @@ def main():
     print("WSZYSTKO DZIAŁA")
 
 
-main()
+try:
+    main()
+except Exception:
+    traceback.print_exc()
+    print(subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process|?{$_.Name -match 'webview|Kinomat'}|%{$_.CommandLine}"], capture_output=True, text=True).stdout[:3000])
+    print("okna:", okna())
+    ok("bez wyjątków", False)

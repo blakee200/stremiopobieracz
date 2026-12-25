@@ -18,7 +18,7 @@ if ($Test) { Set-Content "$pliki\wersja.txt" "test $wersja" }
 # pełny Python z python.org, podpisany przez Python Software Foundation
 $podpis = Get-AuthenticodeSignature "$Python\python.exe"
 if ($podpis.Status -ne 'Valid' -or $podpis.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw "To nie jest Python z python.org: $($podpis.Status)" }
-robocopy $Python "$pliki\python" /E /NFL /NDL /NJH /NJS /XD "$Python\Lib\test" "$Python\Lib\idlelib" "$Python\Lib\site-packages" "$Python\Scripts" "$Python\Doc" "$Python\Tools" "$Python\include" "$Python\libs" __pycache__ /XF *.pdb *_d.* *.exe.lib | Out-Null
+robocopy $Python "$pliki\python" /E /NFL /NDL /NJH /NJS /XD "$Python\Lib\test" "$Python\Lib\idlelib" "$Python\Lib\site-packages" "$Python\Scripts" "$Python\Doc" "$Python\Tools" "$Python\include" "$Python\libs" __pycache__ /XF *.pdb *_d.* NEWS.txt "python-3*.exe" | Out-Null
 if ($LASTEXITCODE -ge 8) { throw 'robocopy' }
 & "$pliki\python\python.exe" -c "import ssl, tkinter, venv, ensurepip, ctypes, sqlite3"; Sprawdz 'Python w paczce'
 Get-ChildItem "$pliki\python" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force

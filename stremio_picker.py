@@ -39,7 +39,6 @@ import grupy
 import ikony_strona
 import historia
 import jellyfin
-import manga
 import kontrola
 import kontrola_strona
 import kanon
@@ -1558,15 +1557,9 @@ SECTIONS = ("film", "serial", "anime", "manga")
 MANGA_ABOUT = {}        # numer AniList -> opis
 
 
-def anilist_account(cfg):
-    """-> (nazwa profilu, token). Token tylko wtedy, gdy nalezy do tego profilu."""
-    acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
-    return name, acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else ""
-
-
 def manga_pool(source):
     """-> (tytuly do zaproponowania, wpisy z AniList, blad). Zaczete, przeczytane i porzucone odpadaja."""
-    name, token = anilist_account(load_config())
+    token, name, _ = manga_account()
     mine, disk, error = {}, manga.na_dysku(), ""
     if name:
         try:
@@ -1591,8 +1584,7 @@ def manga_pool(source):
 def recommend_manga(source):
     films, mine, error = manga_pool(source)
     ranked = rekomendacje.ocen(films, [], premiery.profil("manga", []))
-    name, token = anilist_account(load_config())
-    return {"items": [{k: v for k, v in f.items() if k not in ("director", "lists")} for f in ranked], "linked": bool(name), "error": error, "watched": len(mine)}
+    return {"items": [{k: v for k, v in f.items() if k not in ("director", "lists")} for f in ranked], "linked": bool(manga_account()[1]), "error": error, "watched": len(mine)}
 
 
 def persuade_manga(key):
@@ -1614,12 +1606,12 @@ def persuade_manga(key):
                 known[rekomendacje.osoba(author)] = (x["title"], x["score"] / 10)
     return {**m, **rekomendacje.powody_mangi(m, premiery.profil("manga", []), known), "cast": [], "description": anime.czysty_opis(more),
             "background": more.get("bannerImage") or "", "poster": (more.get("coverImage") or {}).get("extraLarge") or m["poster"],
-            "url": f"https://anilist.co/manga/{nr}", "can_plan": bool(anilist_account(load_config())[1])}
+            "url": f"https://anilist.co/manga/{nr}", "can_plan": bool(manga_account()[0])}
 
 
 def plan_manga(key):
     """Dopisuje do planowanych na AniList. Wpisu, ktory juz tam jest, nie zmienia."""
-    name, token = anilist_account(load_config())
+    token, name, _ = manga_account()
     if not token:
         raise AppError("Zaloguj się do AniList w Ustawieniach, w „Obejrzane”.")
     if key not in kanon.BAZA["manga"]:
@@ -1704,7 +1696,9 @@ def collect_premieres():
         shows.setdefault(vid, {})
     shows = [{"id": vid} for vid in shows if biblioteka.IMDB.fullmatch(vid) and not anime.to_anime(vid, ())]
     ask_letterboxd([])
-    premiery.zbierz(cfg["tmdb"].get("klucz", ""), shows[:80], *anilist_account(cfg))
+    acc, name = cfg["postep"], cfg["anime"].get("anilist") or cfg["postep"].get("anilist_nazwa", "")
+    premiery.zbierz(cfg["tmdb"].get("klucz", ""), shows[:80], name,
+                    acc.get("anilist_token", "") if name.lower() == acc.get("anilist_nazwa", "").lower() else "")
 
 
 def watch_premieres():

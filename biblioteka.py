@@ -665,6 +665,11 @@ def do_rekomendacji():
         return out
 
 
+def sciezki(k):
+    with LOCK:
+        return [s for s, _ in grupy().get(k) or []]
+
+
 def pozycja(k):
     polskie = bool(klucz_tmdb())
     with LOCK:

@@ -157,6 +157,8 @@ Filmu nie trzeba pobierać od nowa: obraz i dźwięk są kopiowane bez zmian, a 
 
 Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie zaznacza. Obejrzyj wtedy fragment i kliknij „Są dobre” albo zaznacz go, żeby poszukać innych napisów. Napisów zapisanych jako obrazki (PGS, VobSub) nie da się w ten sposób sprawdzić, więc aplikacja zostawia je bez zmian.
 
+**Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” przy filmie albo odcinku. Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
+
 ### Odtwarzacz
 
 „Oglądaj” włącza film albo odcinek w przeglądarce, prosto z pliku na dysku. Działa z MKV, MP4, AVI i innymi, także z dźwiękiem AC3 i DTS, którego przeglądarki nie znają. Obraz idzie bez zmian, a gdy przeglądarka nie zna jego formatu, aplikacja przekodowuje go na bieżąco (kartą graficzną, jeśli to możliwe). Niczego nie zapisuje na dysku i nie zmienia pliku. Potrzebuje ffmpeg: jeśli jeszcze go nie ma, zainstaluje go przy pierwszym filmie, co potrwa kilka minut.

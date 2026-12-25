@@ -19,7 +19,7 @@ import biblioteka
 import napisy
 
 LOCK = threading.RLock()
-DANE = {"pozycje": {}, "segmenty": {}}
+DANE = {"pozycje": {}, "segmenty": {}, "przesuniecia": {}}
 # pozycje:  ścieżka -> {"pos", "dur", "at", "done"}: gdzie przerwano i czy obejrzane do końca
 # segmenty: ścieżka -> {"size", "mtime", "ile", "op", "ed"}: czas openingu i endingu; ile = z iloma odcinkami można było porównać
 PO_OBEJRZENIU = []          # funkcje (nazwa(ścieżka), długość w sekundach) wołane, gdy coś obejrzano do końca
@@ -340,6 +340,43 @@ def nazwa(sciezka):
                 "name": o.get("name") or w["title"], "year": str(o.get("year") or w["year"] or "")[:4], "poster": o.get("poster", ""), "season": s, "episode": e, "title": tytul}
 
 
+# ---------- ręczne przesunięcie napisów ----------
+def znak_napisow(sciezka, ktore):
+    """Rozmiar i data pliku, w którym są te napisy. Po ich podmianie albo poprawieniu stare przesunięcie już nie pasuje."""
+    p = sciezka
+    if ktore.startswith("x"):
+        pliki = obok(sciezka)
+        if not ktore[1:].isdigit() or int(ktore[1:]) >= len(pliki):
+            return None
+        p = pliki[int(ktore[1:])]
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    return [st.st_size, st.st_mtime]
+
+
+def przesuniecia(sciezka):
+    """-> {napisy: sekundy}; dodatnie pokazują napisy później"""
+    with LOCK:
+        w = dict(DANE["przesuniecia"].get(sciezka) or {})
+    return {k: x[0] for k, x in w.items() if x[1:] == znak_napisow(sciezka, k)}
+
+
+def zapisz_przesuniecie(sciezka, ktore, ile):
+    znak = znak_napisow(sciezka, ktore)
+    if not ktore or not znak or not abs(ile) <= 60:
+        return
+    with LOCK:
+        w = DANE["przesuniecia"].setdefault(sciezka, {})
+        w.pop(ktore, None)
+        if round(ile, 1):
+            w[ktore] = [round(ile, 1), *znak]
+        if not w:
+            del DANE["przesuniecia"][sciezka]
+        zapisz()
+
+
 # ---------- gdzie przerwano ----------
 def zapisz_pozycje(sciezka, pos, dur, koniec=False):
     if not (0 <= pos < 1e6 and 0 < dur < 1e6):
@@ -360,7 +397,7 @@ def zapisz_pozycje(sciezka, pos, dur, koniec=False):
 
 
 def przenies(stara, nowa):
-    """Plik ma nową ścieżkę, a miejsce oglądania i openingi zostają."""
+    """Plik ma nową ścieżkę, a miejsce oglądania, openingi i przesunięcie napisów zostają."""
     with LOCK:
         for v in DANE.values():
             if stara in v:

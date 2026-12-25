@@ -426,7 +426,7 @@ def player_open(body):
         install_player()
         return {"prepare": True}
     after = odtwarzacz.nastepny(path)
-    return {**odtwarzacz.nazwa(path), **odtwarzacz.opis(odtwarzacz.sonda(path), path), "watch": odtwarzacz.pozycja(path),
+    return {**odtwarzacz.nazwa(path), **odtwarzacz.opis(odtwarzacz.sonda(path), path), "watch": odtwarzacz.pozycja(path), "delays": odtwarzacz.przesuniecia(path),
             "next": odtwarzacz.nazwa(after) if after else None, "sub_lang": load_config()["sub_lang"]}
 
 
@@ -3448,6 +3448,9 @@ class Handler(BaseHTTPRequestHandler):
             return odtwarzacz.segmenty(player_file(a.get("path")))
         if key == ("POST", "/api/odtwarzacz/pozycja"):
             odtwarzacz.zapisz_pozycje(player_file(body.get("path")), float(body["pos"]), float(body["dur"]), bool(body.get("end")))
+            return {}
+        if key == ("POST", "/api/odtwarzacz/przesuniecie"):
+            odtwarzacz.zapisz_przesuniecie(player_file(body.get("path")), str(body.get("s") or ""), float(body["delay"]))
             return {}
         if key == ("GET", "/api/odtwarzacz/ostatnie"):
             return odtwarzacz.ostatnie()

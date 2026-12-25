@@ -12,6 +12,7 @@ body[data-v=ogladaj] #up,body[data-v=ogladaj] #ub{display:none}
 #odkb.on::before{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:3px;border-radius:2px;background:var(--acc2)}#odqb b{padding:3px 5px;border:2px solid;border-radius:5px;font-size:12px;font-weight:800;line-height:1}#odqb{width:auto!important;min-width:46px;padding:0 6px!important;border-radius:23px!important}
 .odvo{display:flex;align-items:center}.odvo #odv2{width:0;opacity:0;transition:width .15s,opacity .15s}.odvo:focus-within #odv2{width:84px;opacity:1;margin-right:8px}#odd{margin-left:8px}#odz{margin-left:8px}
 #odmn{position:absolute;z-index:1;right:22px;bottom:118px;min-width:250px;max-width:min(460px,calc(100% - 44px));max-height:calc(100% - 200px);overflow:auto;background:#1b1926f7;border-radius:14px;padding:8px 0;box-shadow:0 16px 40px #000a}#odmn h2{padding:8px 18px 10px;font-size:15px}#odmn button{width:100%;height:auto;min-height:42px;padding:9px 20px 9px 48px;border:0;border-radius:0;background:none;text-align:left;white-space:normal;font-size:15px;font-weight:500;position:relative}#odmn button:hover,#odmn button:focus-visible{background:#ffffff1f}#odmn button:disabled{opacity:.45}#odmn [aria-checked=true]::before{content:"";position:absolute;left:21px;top:13px;width:6px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+#odmn .odso{border-top:1px solid var(--line);margin-top:8px;padding:12px 18px 6px;display:grid;gap:10px}#odmn .odso output{font-variant-numeric:tabular-nums;font-weight:600}#odmn .odso .bs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#odmn .odso button{min-height:42px;padding:0 6px;border-radius:10px;background:#ffffff1f;text-align:center;white-space:nowrap}#odmn .odso button:hover{background:#ffffff38}
 #odv2{width:96px;padding:0;height:24px;accent-color:#fff;background:none;border:0}
 #odpas{position:relative;height:22px;cursor:pointer;touch-action:none}#odpas i{position:absolute;top:8px;height:6px;border-radius:3px;left:0;background:#ffffff38}#odpas .all{right:0}#odpas .buf{background:#ffffff4d}#odpas .pos{background:#fff}#odpas .seg{background:#8f63ff;top:6px;height:10px;border-radius:3px}#odpas .dot{width:14px;height:14px;top:4px;margin-left:-7px;border-radius:50%;background:#fff}
 #odx{position:absolute;bottom:24px;transform:translateX(-50%);background:#000d;padding:2px 8px;border-radius:6px;font-size:13px;pointer-events:none;white-space:nowrap}
@@ -50,13 +51,12 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><div class="o
 <label class="fld">Kolor <input type="color" data-k="color"></label>
 <label class="fld">Tło <select data-k="bg"><option value="outline">obrys liter</option><option value="shadow">cień</option><option value="half">półprzezroczyste</option><option value="black">czarne</option><option value="none">brak</option></select></label>
 <label class="fld">Czcionka <select data-k="font"><option value="sans">zwykła</option><option value="bold">pogrubiona</option><option value="serif">szeryfowa</option><option value="mono">maszynowa</option></select></label>
-<label class="fld">Przesuń w czasie <output></output><input type="range" data-k="delay" min="-10" max="10" step="0.1"></label>
 <button type="button" id="odr">Przywróć domyślny wygląd</button>
 <h2>Odtwarzanie</h2>
 <label class="fld">Strzałki przewijają o <output></output><input type="range" data-k="step" min="0" max="5" step="0.1"></label>
 <label class="fld">Prędkość <select data-k="rate"><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
 <label class="ln s"><input type="checkbox" data-k="op"> Pomijaj openingi</label><label class="ln s"><input type="checkbox" data-k="ed"> Pomijaj endingi</label><label class="ln s"><input type="checkbox" data-k="next"> Włączaj następny odcinek</label>
-<p class="dim s">Spacja: pauza. ← →: przewijanie. ↑ ↓: głośność. F: pełny ekran. T: telewizor. M: wycisz. N: następny odcinek. E: spis odcinków. S: pomiń opening lub ending. Esc: wróć.</p></div></div>
+<p class="dim s">Spacja: pauza. ← →: przewijanie. ↑ ↓: głośność. F: pełny ekran. T: telewizor. M: wycisz. N: następny odcinek. E: spis odcinków. S: pomiń opening lub ending. G i H: napisy wcześniej lub później o 0,1 s, z Shiftem o 1 s. Esc: wróć.</p></div></div>
 <div id="tvp" hidden><button type="button" id="tvo" title="Otwórz pilota"></button><button type="button" class="sm" id="tvb"></button><button type="button" class="sm" id="tvx">Zakończ</button></div>
 """
 
@@ -125,14 +125,19 @@ v.onerror=()=>{if(cur&&v.getAttribute('src'))recode()};
 const play=()=>{want=true;v.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;note();ui();if(PAD())flash('Naciśnij raz dowolny klawisz albo kliknij, a film ruszy')}})};
 function seek(t,by){if(!F)return;t=Math.min(Math.max(0,t),Math.max(0,F.dur-.5));if(tv){tv.pos=t;tvAt=Date.now();clearTimeout(seekT);seekT=setTimeout(()=>tvDo('seek',t),350);return ui()}if(!by)for(const k of['op','ed'])if(segs[k]&&t>=segs[k][0]&&t<segs[k][1])free[k]=true;
  stay=false;card();clearTimeout(seekT);const s=span(t),e=span(v.currentTime)?.[1];if(s||flow&&target===null&&e&&t>=e&&t<e+8){target=null;own=v.currentTime=t}else{target=t;note(true);seekT=setTimeout(()=>{tries=0;start(t)},180)}
- if(subI&&(t<subA||!subE&&t>subZ+30))subs(t);ui();draw()}
+ subsAt(t);ui();draw()}
 // ---- napisy ----
+const subsAt=t=>{if(subI&&!tv&&(t-delay<subA||!subE&&t-delay>subZ+30))subs(t)};
 let subI='',cues=[],subA=0,subZ=0,subE=false,subC=null,shown='';
-async function subs(t){subC?.abort();cues=[];cuesOff();shown='';draw();if(!subI)return;const c=subC=new AbortController,had=new Set;subA=subZ=Math.max(0,t-20);subE=false;
+async function subs(t){subC?.abort();cues=[];cuesOff();shown='';draw();if(!subI)return;const c=subC=new AbortController,had=new Set;subA=subZ=Math.max(0,t-delay-20);subE=false;
  try{const r=await fetch('/api/odtwarzacz/napisy?'+new URLSearchParams({path:cur,s:subI,t:subI[0]==='x'?0:subA}),{headers:{'X-Picker':'1'},signal:c.signal});if(!r.ok)throw Error((await r.json()).error);if(subI[0]==='x')subA=0;
   const rd=r.body.pipeThrough(new TextDecoderStream).getReader();let rest='';for(;;){const{done,value}=await rd.read();if(c!==subC)return;if(done)break;const l=(rest+value).split('\n');rest=l.pop();
    for(const x of l){const q=JSON.parse(x),k=q.s+q.t;if(!had.has(k)){had.add(k);cues.push(q);if(nat)cue(q);subZ=Math.max(subZ,q.s)}}}subE=true}
  catch(e){if(c===subC&&e.name!=='AbortError')flash(e.message)}}
+// reczne przesuniecie, pamietane osobno dla kazdego pliku i kazdych jego napisow
+const secs=x=>(x>0?'+':x<0?'−':'')+dec(Math.abs(x))+' s',shiftSet=x=>{delay=x;const o=$('odso');if(o){o.textContent=secs(x);$('odsz').disabled=!x}};
+let shiftT=0;function shift(d){if(!F)return;if(!subI)return flash('Napisy są wyłączone');const f=F,s=subI,x=d&&Math.min(60,Math.max(-60,Math.round((delay+d)*10)/10));shiftSet(x);f.delays[s]=x;if(!$('odso'))flash('Napisy '+secs(x)+(x?x>0?' (później)':' (wcześniej)':''));shown='';subsAt(now());if(nat){cuesOff();cues.forEach(cue)}draw();
+ clearTimeout(shiftT);shiftT=setTimeout(()=>{api('odtwarzacz/przesuniecie',{path:f.path,s,delay:x}).catch(e=>flash(e.message));if(tv&&F===f&&subI===s)tvDo('delay',x)},tv?1200:300)}
 function draw(){const t=now()-delay,on=cur&&subI&&!tv?cues.filter(q=>t>=q.s&&t<q.e):[],demo=!on.length&&!$('odp').hidden,k=demo?'demo':JSON.stringify(on.map(q=>q.t));if(k===shown)return;shown=k;
  const row=l=>[...new Set(l.map(q=>q.t))].slice(-4).map(x=>el('span',{textContent:x}));$('ods1').replaceChildren(...row(on.filter(q=>!q.top)),...(demo?[el('span',{textContent:'Tak będą wyglądać napisy'})]:[]));$('ods2').replaceChildren(...row(on.filter(q=>q.top)));look()}
 const edge=(n,b)=>[[n,0],[-n,0],[0,n],[0,-n],[n,n],[-n,-n],[n,-n],[-n,n]].map(([x,y])=>`${x}em ${y}em ${b}em #000`).join();
@@ -167,7 +172,7 @@ async function open_(p,at){cur=p;F=null;segs={};free={};stay=false;moved=false;w
  try{let r,again=at!==undefined;for(;;){r=await api('odtwarzacz/otworz',{path:p,again});if(cur!==p)return;if(!r.prepare)break;again=false;note('Przygotowuję odtwarzacz. To jednorazowa instalacja i potrwa kilka minut…');await sleep(2500);if(cur!==p)return}
   F=r;$('odn').textContent=label(F);$('odo').hidden=!F.next;$('odj').hidden=F.kind!=='series';
   aud=(F.audio.find(a=>S.audio&&a.lang===S.audio)||F.audio.find(a=>a.main)||F.audio[0])?.i??-1;const al=F.audio.find(a=>a.i===aud)?.lang,L=F.subs.filter(s=>s.ok),of=(l,f)=>L.find(s=>s.lang===l&&s.forced===f);
-  subI=(S.sub==='off'?null:S.sub!=='auto'?of(S.sub,false)||of(S.sub,true)||of(F.sub_lang,false):al===F.sub_lang?of(al,true):of(F.sub_lang,false)||L.find(s=>s.main&&!s.forced)||L.find(s=>!s.lang&&!s.forced))?.i||'';
+  subI=(S.sub==='off'?null:S.sub!=='auto'?of(S.sub,false)||of(S.sub,true)||of(F.sub_lang,false):al===F.sub_lang?of(al,true):of(F.sub_lang,false)||L.find(s=>s.main&&!s.forced)||L.find(s=>!s.lang&&!s.forced))?.i||'';shiftSet(F.delays[subI]||0);
   const nm=x=>[x.name||(x.title?'':'nieznany język'),x.title,x.info].filter(Boolean).join(', ');
   $('oda').replaceChildren(...(F.audio.length?F.audio.map(a=>el('option',{value:a.i,textContent:nm(a),selected:a.i===aud})):[el('option',{textContent:'brak'})]));
   $('odk').replaceChildren(el('option',{value:'',textContent:'wyłączone'}),...F.subs.map(s=>el('option',{value:s.i,textContent:nm(s)+(s.forced?', wymuszone':'')+(s.ok?'':' (obrazkowe, nieobsługiwane)'),disabled:!s.ok,selected:s.i===subI})));
@@ -225,20 +230,22 @@ $('odv2').oninput=e=>{if(tv)return tvSet(e.target.value*100);S.vol=+e.target.val
 // menu napisow, dzwieku i jakosci: wybor trzymaja ukryte listy, a menu tylko je pokazuje
 const MENU={odkb:'odk',odab:'oda',odqb:'odqs'};let opener=null;
 function state(){$('odkb').classList.toggle('on',!!subI);$('odkb').disabled=!F.subs.length;$('odqb').innerHTML=`<b>${q?q+'p':F.height>=2160?'4K':F.height+'p'}</b>`}
-function menu(b,key){const m=$('odmn'),old=opener,back=!m.hidden&&m.contains(document.activeElement)&&(PAD()||document.activeElement.matches(':focus-visible'));opener=null;m.hidden=true;old?.setAttribute('aria-expanded',false);if(back)old?.focus();if(!b||b===old||!F)return wake();
+const shiftBox=()=>{const b=(t,d,l)=>{const e=btn(t,()=>shift(d));e.setAttribute('aria-label',l);return e},z=btn('Wyzeruj',()=>shift(0));z.id='odsz';
+ return el('div',{className:'odso'},el('div',{className:'row'},el('span',{className:'gap',textContent:'Przesuń w czasie'}),el('output',{id:'odso'})),el('div',{className:'bs'},b('−1 s',-1,'Napisy wcześniej o sekundę'),b('−0,1 s',-.1,'Napisy wcześniej o 0,1 sekundy'),b('+0,1 s',.1,'Napisy później o 0,1 sekundy'),b('+1 s',1,'Napisy później o sekundę')),z,el('span',{className:'dim s',textContent:'Minus pokazuje napisy wcześniej, plus później.'+(tv?' Telewizor na chwilę przerwie film.':matchMedia('(hover:hover)').matches?' Klawisze: G i H.':'')}))};
+function menu(b,key){const m=$('odmn'),old=opener,back=!m.hidden&&m.contains(document.activeElement)&&(PAD()||document.activeElement.matches(':focus-visible'));opener=null;m.hidden=true;m.replaceChildren();old?.setAttribute('aria-expanded',false);if(back)old?.focus();if(!b||b===old||!F)return wake();
  openList(false);panel(false);tvPanel(false);const s=$(MENU[b.id]);opener=b;b.setAttribute('aria-expanded',true);m.setAttribute('aria-label',s.getAttribute('aria-label'));
- m.replaceChildren(el('h2',{textContent:s.getAttribute('aria-label')}),...[...s.options].map(o=>{const i=el('button',{type:'button',textContent:o.textContent,disabled:o.disabled,onclick:()=>{menu();if(s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change'))}}});i.setAttribute('role','menuitemradio');i.setAttribute('aria-checked',o.selected);return i}));
+ m.replaceChildren(el('h2',{textContent:s.getAttribute('aria-label')}),...[...s.options].map(o=>{const i=el('button',{type:'button',textContent:o.textContent,disabled:o.disabled,onclick:()=>{menu();if(s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('change'))}}});i.setAttribute('role','menuitemradio');i.setAttribute('aria-checked',o.selected);return i}),...(b.id==='odkb'&&subI?[shiftBox()]:[]));shiftSet(delay);
  m.hidden=false;if(key)m.querySelector('[aria-checked=true]')?.focus();wake()}
 for(const i in MENU)$(i).onclick=e=>menu(e.currentTarget,!e.detail);
 $('odmn').onkeydown=e=>{const d={ArrowDown:1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const l=[...$('odmn').querySelectorAll('button:enabled')];l[(l.indexOf(document.activeElement)+d+l.length)%l.length].focus()};
 $('odqs').onchange=e=>{S.q=+e.target.value;keep();e.target.blur();quality();tries=0;start(now())};
 $('oda').onchange=e=>{aud=+e.target.value;S.audio=F.audio.find(a=>a.i===aud)?.lang||'';keep();e.target.blur();tries=0;tv?tvDo('audio',aud):start(now())};
-$('odk').onchange=e=>{subI=e.target.value;state();S.sub=subI?F.subs.find(s=>s.i===subI).lang||'auto':'off';keep();e.target.blur();tv?tvDo('subs',subI):subs(now())};
+$('odk').onchange=e=>{subI=e.target.value;shiftSet(F.delays[subI]||0);state();S.sub=subI?F.subs.find(s=>s.i===subI).lang||'auto':'off';keep();e.target.blur();tv?tvDo('subs',subI):subs(now())};
 {const L=$('odpas'),at=e=>{const r=L.getBoundingClientRect();return Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))},tip=e=>{if(!F)return;const x=at(e);$('odx').hidden=false;$('odx').style.left=x*100+'%';$('odx').textContent=hms(x*F.dur)};let drag=false;
  L.onpointermove=e=>{tip(e);if(drag){L.querySelector('.pos').style.width=L.querySelector('.dot').style.left=at(e)*100+'%'}};L.onpointerleave=()=>$('odx').hidden=true;L.onpointerdown=e=>{if(!F||e.button)return;drag=true;L.setPointerCapture(e.pointerId)};L.onpointerup=e=>{if(drag){drag=false;seek(at(e)*F.dur);L.blur()}};L.onpointercancel=()=>{drag=false;ui()}}
 function panel(on){if(on!==undefined){$('odp').hidden=!on;$('ode').setAttribute('aria-expanded',on);shown='';draw();wake()}
- for(const i of $('odp').querySelectorAll('[data-k]')){const k=i.dataset.k,x=k==='delay'?delay:S[k],o=i.parentNode.querySelector('output');if(i.type==='checkbox')i.checked=x;else i.value=x;if(o)o.textContent=k==='size'||k==='pos'?x+'%':dec(x)+' s'}}
-for(const i of $('odp').querySelectorAll('[data-k]'))i.oninput=()=>{const k=i.dataset.k,x=i.type==='checkbox'?i.checked:i.type==='range'||k==='rate'?+i.value:i.value;if(k==='delay')delay=x;else{S[k]=x;keep();clock();if(tv&&['op','ed','next'].includes(k))tvDo('options',{[k]:x})}if(k==='rate')v.playbackRate=v.defaultPlaybackRate=x;panel();shown='';draw();look()};
+ for(const i of $('odp').querySelectorAll('[data-k]')){const k=i.dataset.k,x=S[k],o=i.parentNode.querySelector('output');if(i.type==='checkbox')i.checked=x;else i.value=x;if(o)o.textContent=k==='size'||k==='pos'?x+'%':dec(x)+' s'}}
+for(const i of $('odp').querySelectorAll('[data-k]'))i.oninput=()=>{const k=i.dataset.k,x=i.type==='checkbox'?i.checked:i.type==='range'||k==='rate'?+i.value:i.value;S[k]=x;keep();clock();if(tv&&['op','ed','next'].includes(k))tvDo('options',{[k]:x});if(k==='rate')v.playbackRate=v.defaultPlaybackRate=x;panel();shown='';draw();look()};
 // ---- telewizor: Samsung i Android TV ----
 const tvDo=(d,value)=>api('tv/rozkaz',{do:d,value}).catch(e=>flash(e.message)),tvSet=x=>{tv.vol=Math.round(Math.min(100,Math.max(0,x)));ui();flash('Głośność telewizora '+tv.vol+'%');clearTimeout(tvSet.t);tvSet.t=setTimeout(()=>{if(tv)tvDo('volume',tv.vol)},150)};
 const tvBox=(t,sub,...b)=>$('odm').replaceChildren(el('b',{textContent:t}),el('span',{className:'dim',textContent:sub}),el('div',{className:'row'},...b));
@@ -262,13 +269,13 @@ $('odt4').onclick=()=>tvPanel($('odtv').hidden);$('odtr').onclick=()=>tvFind();$
 let pillT=0;async function pill(){clearTimeout(pillT);let r=null;try{r=await api('tv/stan')}catch{}const on=!!r?.active;$('tvp').hidden=!on;if(on){const n=r.path.split(/[\\/]/).pop(),p=r.state==='pauza';$('tvo').replaceChildren(el('b',{textContent:r.title||n}),el('span',{className:'dim s',textContent:(p?'Pauza na: ':'Gra na: ')+r.device}));$('tvo').onclick=()=>watch(r.path);$('tvb').textContent=p?'Wznów':'Pauza';$('tvb').onclick=async()=>{await tvDo(p?'play':'pause');setTimeout(pill,700)};$('tvx').onclick=async()=>{await tvDo('stop');setTimeout(pill,700)}}
  pillT=setTimeout(pill,on?3000:20000)}
 pill();addEventListener('hashchange',()=>setTimeout(pill,300));
-$('ode').onclick=()=>{menu();tvPanel(false);openList(false);panel($('odp').hidden)};$('odr').onclick=()=>{Object.assign(S,LOOK);delay=0;keep();panel();shown='';draw()};
+$('ode').onclick=()=>{menu();tvPanel(false);openList(false);panel($('odp').hidden)};$('odr').onclick=()=>{Object.assign(S,LOOK);keep();panel();shown='';draw()};
 const esc=()=>{if(!$('odmn').hidden)menu();else if(!$('odi').hidden)openList(false);else if(!$('odtv').hidden)tvPanel(false);else if(!$('odp').hidden)panel(false);else quit()},list_=()=>{if(F?.kind==='series')openList($('odi').hidden)},skip=()=>{for(const x of['op','ed'])if(segs[x]&&now()>=segs[x][0]&&now()<segs[x][1])return past(x)};
 document.addEventListener('keydown',e=>{if(!cur||$('pk').open||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.length===1?e.key.toLowerCase():e.key,t=e.target;
  if(k==='Escape'){e.preventDefault();if(!fsEl()||open1())esc();return}
  if(t.closest?.('#odp,#odtv,#odmn')||t.tagName==='SELECT'||(k===' '||k==='Enter')&&t.tagName==='BUTTON'&&t.matches(':focus-visible'))return;
- const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:list_,s:skip}[k];
- if(!f)return;e.preventDefault();if(e.repeat&&!k.startsWith('Arrow'))return;f();wake()},true);
+ const f={' ':toggle,k:toggle,ArrowLeft:()=>arrow(-1),ArrowRight:()=>arrow(1),ArrowUp:()=>vol(.05),ArrowDown:()=>vol(-.05),f:full,t:()=>tvPanel($('odtv').hidden),m:mute,n:go,e:list_,s:skip,g:()=>shift(e.shiftKey?-1:-.1),h:()=>shift(e.shiftKey?1:.1)}[k];
+ if(!f)return;e.preventDefault();if(e.repeat&&!k.startsWith('Arrow')&&k!=='g'&&k!=='h')return;f();wake()},true);
 // ---- ostatnio ogladane ----
 async function recent(l){l=l||await api('odtwarzacz/ostatnie');$('lo').hidden=!l.length;if(!l.length)return;
  $('lo').replaceChildren(el('h2',{textContent:'Ostatnio oglądane'}),el('div',{},...l.map(x=>{const p=el('progress',{max:x.dur||1,value:x.pos}),del=el('button',{type:'button',className:'x',textContent:'×',title:'Usuń z tej listy',onclick:guard(async()=>{if(!del.classList.contains('tak'))return ask(true);clearTimeout(t);recent(await api('odtwarzacz/zapomnij',{key:x.key}))}),onblur:()=>ask(false)});let t;

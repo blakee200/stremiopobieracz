@@ -106,7 +106,11 @@ Kliknij „Obserwuj” na liście odcinków serialu albo w jego widoku w bibliot
 
 Aplikacja zaczyna od ostatniego odcinka, który już masz na dysku albo w Jellyfin. Jeśli nie masz żadnego albo brakuje Ci więcej niż 26, pokazuje tylko odcinki, które wyjdą od tej pory. Pobrany odcinek nie wraca na listę, gdy usuniesz go po obejrzeniu. Odcinki specjalne są pomijane.
 
-Daty premier pochodzą z katalogu Stremio (Cinemeta) i są sprawdzane co kilka godzin. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
+**Odliczanie i kalendarz:** nad listą odcinków widać najbliższe premiery obserwowanych seriali z zegarem do każdej z nich. Zakładka „Kalendarz” pokazuje je w układzie miesiąca, a kliknięcie wpisu otwiera listę odcinków.
+
+**Premiery anime:** trzecia zakładka to wszystkie anime z wybranego sezonu (zima, wiosna, lato, jesień), z datą i godziną pierwszego odcinka. Strzałki zmieniają sezon, a listy z prawej zostawiają tylko nowe tytuły, kolejne sezony albo filmy. „Obserwuj” działa też przed premierą. Najświeższych zapowiedzi dodatki ze źródłami mogą jeszcze nie znać, wtedy aplikacja o tym mówi.
+
+Dni premier pochodzą z katalogu Stremio (Cinemeta), a godziny z [TVmaze](https://www.tvmaze.com), przy anime z AniList (to godzina emisji w Japonii). Wszystkie są przeliczone na Twój czas i sprawdzane co kilka godzin. Gdy godzina nie jest znana, widać sam dzień, który może się wtedy różnić o jeden od polskiej premiery. Zaraz po premierze odcinek może nie mieć jeszcze źródeł. Aplikacja szuka ich ponownie, gdy otworzysz ekran po godzinie albo klikniesz „Sprawdź teraz”.
 
 Na Windowsie dostaniesz też powiadomienie, nawet przy zamkniętej karcie. Przychodzi, gdy odcinek ma już źródła i można go pobrać, a jego kliknięcie otwiera ekran „Seriale”. Kilka odcinków naraz ma jedno wspólne powiadomienie. Przy autopobieraniu powiadomienie przychodzi, gdy odcinek jest już pobrany. Wyłączysz je razem z pozostałymi w Ustawieniach, w „Aplikacja i aktualizacje”.
 

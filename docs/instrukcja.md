@@ -256,10 +256,11 @@ Oceny i opinie z Letterboxd aplikacja bierze z dodatku Stremboxd, tego samego co
 
 Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internetu. Kinomat robi z niego osobny plik MP4 z polskimi napisami, a oryginał zostaje bez zmian.
 
-1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo odcinku. „Sezon na iPada lub Maca” przygotuje wszystkie odcinki sezonu.
+1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo odcinku. „Cały sezon na iPada lub Maca” przygotuje wszystkie pobrane odcinki sezonu.
 2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Postęp widać na ekranie „Pobieranie”.
 3. Na iPadzie albo Macu otwórz Kinomat przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane.
 
+- **Cały sezon:** „Pobierz cały sezon” w „Pobieranie” pobiera odcinki po kolei, także te, które dopiero się przygotowują. Zostaw ten ekran otwarty, dopóki nie skończy. Przeglądarka może zapytać o zgodę na pobranie kilku plików albo o każdy z osobna.
 - **Napisy na stałe w obrazie** (domyślnie) widać w każdym odtwarzaczu, a w anime zostają ozdobne style. Obraz jest wtedy przeliczany do H.264, najwyżej 1080p, więc trwa to dłużej.
 - **Napisy do włączenia w odtwarzaczu** nie zmieniają obrazu i są gotowe szybciej, ale to odtwarzacz decyduje, czy je pokaże. Napisy zapisane jako obrazki (PGS, VobSub) da się dodać tylko na stałe.
 - Ręczne przesunięcie napisów z odtwarzacza obowiązuje też tutaj.

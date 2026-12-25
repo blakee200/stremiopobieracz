@@ -5,10 +5,11 @@ import struct
 import subprocess
 from xml.sax.saxutils import escape, quoteattr
 
+import okno
 import skrot
 
 DOSTEPNE = os.name == "nt"
-ID = "StremioPicker"        # pod tym wpisem Windows trzyma nazwę, ikonę i zgodę na powiadomienia
+ID = okno.ID        # pod tym wpisem Windows trzyma nazwę, ikonę i zgodę na powiadomienia
 
 # treść idzie przez zmienne środowiskowe, żeby tytuł filmu nie mógł stać się częścią polecenia
 KOD = ("$ErrorActionPreference='Stop';"
@@ -49,7 +50,7 @@ def zarejestruj(folder):
         folder.mkdir(parents=True, exist_ok=True)
         png.write_bytes(najwieksza_ikona())
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{ID}") as k:
-        winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Kinomat")
+        winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, okno.NAZWA)
         winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, str(png))
 
 

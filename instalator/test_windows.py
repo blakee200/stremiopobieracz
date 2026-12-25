@@ -1,0 +1,255 @@
+"""Sprawdza instalator „Kinomat Test” na czystym Windowsie: obok działającego, zwykłego Kinomatu.
+
+python test_windows.py instalator.exe folder_na_zrzuty      (GitHub Actions; na zwykłym komputerze nie uruchamiać,
+bo podstawia własne ustawienia w %LOCALAPPDATA%\\stremiopobieracz)"""
+import ctypes
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import winreg
+from ctypes import wintypes
+from pathlib import Path
+
+INSTALATOR, ZRZUTY = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+REPO = Path(__file__).resolve().parent.parent
+LOKALNE = Path(os.environ["LOCALAPPDATA"])
+STARE, NOWE = LOKALNE / "stremiopobieracz", LOKALNE / "Kinomat Test"
+APKA = LOKALNE / "Programs" / "Kinomat Test"
+STARY, NOWY = "http://127.0.0.1:8765/", "http://127.0.0.1:8775/"
+KONTO = {"host": "dom.tail1234.ts.net", "login": "ktos@example.com"}
+FILMY = Path("C:/filmy test")
+u32 = ctypes.windll.user32
+
+
+def ok(co, warunek, *szczegoly):
+    print("OK  " if warunek else "ZLE ", co, *szczegoly, flush=True)
+    if not warunek:
+        zrzut("blad")
+        for d in (STARE, NOWE):
+            if (d / "dziennik.txt").exists():
+                print("---", d, (d / "dziennik.txt").read_text("utf-8", "replace")[-3000:])
+        sys.exit(1)
+
+
+def pytaj(url, dane=None, naglowki=()):
+    r = urllib.request.Request(url, None if dane is None else json.dumps(dane).encode(), {"X-Picker": "1", **dict(naglowki)})
+    try:
+        with urllib.request.urlopen(r, timeout=60) as o:
+            t = o.read()
+            return o.status, json.loads(t) if o.headers["Content-Type"].startswith("application/json") else t
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except OSError:
+        return 0, {}
+
+
+def czekaj(co, f, s=60):
+    k = time.time() + s
+    while time.time() < k:
+        w = f()
+        if w:
+            return w
+        time.sleep(0.5)
+    ok(co, False, "za długo")
+
+
+def zrzut(nazwa):
+    ZRZUTY.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -A System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;"
+                    "$b=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size);$b.Save($env:PLIK)"],
+                   env=dict(os.environ, PLIK=str(ZRZUTY / (nazwa + ".png"))))
+
+
+def okna():
+    """Widoczne okna procesu Kinomat.exe -> [(uchwyt, tytuł)]"""
+    wynik, pidy = [], set(procesy("Kinomat.exe"))
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def kazde(h, _):
+        pid, t = wintypes.DWORD(), ctypes.create_unicode_buffer(300)
+        u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value in pidy and u32.IsWindowVisible(h) and u32.GetWindowTextW(h, t, 300):
+            wynik.append((h, t.value))
+        return True
+    u32.EnumWindows(kazde, 0)
+    return wynik
+
+
+def procesy(nazwa):
+    t = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {nazwa}", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace").stdout
+    return [int(l.split('","')[1]) for l in t.splitlines() if l.startswith('"')]
+
+
+def rejestr(klucz, nazwa):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, klucz) as k:
+            return winreg.QueryValueEx(k, nazwa)[0]
+    except OSError:
+        return None
+
+
+RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+pulpit = lambda: Path(subprocess.run(["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"], capture_output=True, text=True).stdout.strip())
+zdalnie = {"X-Forwarded-Host": KONTO["host"], "Tailscale-User-Login": KONTO["login"], "Host": KONTO["host"]}
+
+
+# ---------- zwykły Kinomat, taki jak dziś u użytkownika ----------
+def zwykly():
+    subprocess.run(["git", "-C", str(REPO), "archive", "--format=zip", "-o", "C:\\stary.zip", "origin/main"], check=True)
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Expand-Archive C:\\stary.zip C:\\stary"], check=True)
+    for d in ("Filmy", "Seriale", "Anime"):
+        (FILMY / d).mkdir(parents=True)
+    kod = ("import stremio_picker as s,json,sys;c=s.load_config();c.update(json.loads(sys.argv[1]));s.save_config(c);"
+           "s.JOBS['x']={'id':'x','status':'błąd','error':'e','cancel':False,'path':'','part':'C:/nic.part','url':'','name':'n','info':{}};s.QUEUE_READ.append(1);s.save_queue()")
+    cfg = {"movie_dir": str(FILMY / "Filmy"), "series_dir": str(FILMY / "Seriale"), "anime_dir": str(FILMY / "Anime"), "zdalny": KONTO,
+           "addons": [{"url": "https://przyklad.test/tajny-klucz/manifest.json", "name": "Przykład"}], "autostart": True, "notify": False}
+    subprocess.run([sys.executable, "-c", kod, json.dumps(cfg)], cwd="C:\\stary", check=True)
+    (STARE / "kolejka.json").unlink(missing_ok=True)        # wpis służył tylko do sprawdzenia, że zapis działa
+    subprocess.Popen(["cmd", "/c", "start.bat"], cwd="C:\\stary", env=dict(os.environ, PICKER_NO_BROWSER="1"), stdin=subprocess.DEVNULL)
+    czekaj("zwykły Kinomat startuje", lambda: pytaj(STARY + "api/state")[0] == 200)
+    czekaj("zwykły ma ikonę i autostart", lambda: rejestr(RUN, "StremioPicker") and (pulpit() / "Kinomat.lnk").exists())
+
+
+def slad():
+    """Wszystko, czego wersja testowa nie może ruszyć."""
+    return {"config": hashlib.sha256((STARE / "config.json").read_bytes()).hexdigest(), "autostart": rejestr(RUN, "StremioPicker"),
+            "ikona": hashlib.sha256((pulpit() / "Kinomat.lnk").read_bytes()).hexdigest(), "nazwa": rejestr(r"Software\Classes\AppUserModelId\StremioPicker", "DisplayName"),
+            "zdalny": pytaj(STARY + "api/state", naglowki=zdalnie)[0], "dziala": pytaj(STARY + "api/state")[0]}
+
+
+def zainstaluj():
+    p = subprocess.run([str(INSTALATOR), "/VERYSILENT", "/SUPPRESSMSGBOXES", f"/LOG={ZRZUTY / 'instalacja.log'}"], timeout=600)
+    ok("instalator kończy się dobrze", p.returncode == 0, p.returncode)
+
+
+def filmy():
+    """Prawdziwa instalacja silnika napisów Pythonem z paczki, a potem dwa krótkie filmy."""
+    py = APKA / "python" / "python.exe"
+    r = subprocess.run([str(py), "-c", "import napisy;napisy.przygotuj_silnik();print(napisy.ffmpeg()[0])"], cwd=APKA, capture_output=True, text=True, errors="replace")
+    ok("silnik napisów instaluje się Pythonem z paczki", r.returncode == 0, r.stderr[-800:])
+    ff = r.stdout.strip().splitlines()[-1]
+    (FILMY / "a.srt").write_text("1\n00:00:01,000 --> 00:00:20,000\nZażółć gęślą jaźń\n", "utf-8")
+    for nazwa, k in (("Nosferatu (1922)", ["libx264", "-pix_fmt", "yuv420p"]), ("Metropolis (1927)", ["libx265", "-pix_fmt", "yuv420p10le"])):
+        d = FILMY / "Filmy" / nazwa
+        d.mkdir()
+        subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=60", "-f", "lavfi", "-i", "sine=d=60", "-i", str(FILMY / "a.srt"), "-c:v", k[0],
+                        "-preset", "ultrafast", *k[1:], "-c:a", "aac", "-c:s", "srt", "-metadata:s:s:0", "language=pol", str(d / (nazwa + ".mkv"))], check=True)
+
+
+def strona(pw):
+    b = pw.chromium.connect_over_cdp("http://127.0.0.1:9333")
+    return b, czekaj("strona w oknie", lambda: next((p for c in b.contexts for p in c.pages if p.url.startswith(NOWY)), None))
+
+
+def odtwarzacz(p):
+    for tytul in ("Nosferatu", "Metropolis"):
+        plik = str(next((FILMY / "Filmy").rglob(tytul + "*.mkv")))
+        p.evaluate("p=>location.hash='#ogladaj/'+encodeURIComponent(p)", plik)
+        gra = "[...document.querySelectorAll('video')].some(v=>v.currentTime>2&&!v.paused&&v.videoWidth>0)"
+        czekaj(f"film gra sam, bez kliknięcia: {tytul}", lambda: p.evaluate(gra), 90)
+        ok(f"film gra: {tytul}", True)
+        zrzut("film-" + tytul)
+        p.evaluate("location.hash='#biblioteka'")
+        time.sleep(2)
+    print("kodeki:", p.evaluate("""()=>Object.fromEntries(['avc1.640028','hvc1.1.6.L120.B0','hvc1.2.4.L120.B0','av01.0.08M.08','vp09.00.40.08']
+        .map(k=>[k,MediaSource.isTypeSupported('video/mp4; codecs="'+k+'"')]))"""), "pad:", p.evaluate("typeof navigator.getGamepads"))
+
+
+def prostokat(h):
+    r = wintypes.RECT()
+    u32.GetWindowRect(h, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+    u32.SetProcessDPIAware()
+    ZRZUTY.mkdir(parents=True, exist_ok=True)
+    zwykly()
+    przed = slad()
+    ok("zwykły działa, także przez nagłówki Tailscale", przed["dziala"] == przed["zdalny"] == 200, przed)
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required"
+
+    zainstaluj()
+    czekaj("wersja testowa startuje", lambda: pytaj(NOWY + "api/state")[0] == 200)
+    stan = pytaj(NOWY + "api/state")[1]
+    ok("ustawienia skopiowane i odszyfrowane", stan["addons"] and "warn" in stan and not stan["warn"], stan["addons"], stan["warn"])
+    akt = pytaj(NOWY + "api/update")[1]
+    ok("bez aktualizacji z main i bez autostartu", not akt["available"] and not akt["autostart"] and not rejestr(RUN, "KinomatTest"), akt)
+    ok("nie przejmuje dostępu zdalnego", pytaj(NOWY + "api/state", naglowki=zdalnie)[0] == 403)
+    ok("kolejka nie jest kopiowana", not (NOWE / "kolejka.json").exists())
+    ok("ikony na pulpicie i w menu Start", (pulpit() / "Kinomat Test.lnk").exists() and (Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Kinomat Test.lnk").exists())
+    ok("bez przeglądarki", not procesy("msedge.exe"), procesy("msedge.exe"))
+    h, tytul = czekaj("okno się pokazuje", okna)[0]
+    ok("tytuł okna", "Kinomat Test" in tytul, tytul)
+
+    filmy()
+    pytaj(NOWY + "api/biblioteka")
+    with sync_playwright() as pw:
+        b, p = strona(pw)
+        p.evaluate("location.hash='#biblioteka'")
+        time.sleep(8)
+        zrzut("okno")
+        odtwarzacz(p)
+        ekran = (u32.GetSystemMetrics(0), u32.GetSystemMetrics(1))
+        zwykle = prostokat(h)
+        s = p.context.new_cdp_session(p)
+        pelny = lambda x: s.send("Runtime.evaluate", {"expression": x, "userGesture": True})
+        pelny("document.documentElement.requestFullscreen()")
+        czekaj("pełny ekran zajmuje cały monitor", lambda: prostokat(h) == (0, 0, *ekran), 10)
+        zrzut("pelny-ekran")
+        pelny("document.exitFullscreen()")
+        czekaj("powrót z pełnego ekranu", lambda: prostokat(h) == zwykle, 10)
+        ok("pełny ekran i powrót", True)
+        p.evaluate("localStorage.proba='1'")
+        film = str(next((FILMY / "Filmy").rglob("Nosferatu*.mkv")))
+        p.evaluate("p=>location.hash='#ogladaj/'+encodeURIComponent(p)", film)
+        time.sleep(8)
+        # zamknięcie krzyżykiem
+        u32.PostMessageW(h, 0x10, 0, 0)
+        czekaj("okno znika", lambda: not okna(), 15)
+    time.sleep(6)
+    ok("po zamknięciu okna aplikacja działa w tle", procesy("Kinomat.exe") and pytaj(NOWY + "api/state")[0] == 200)
+    zrzut("po-zamknieciu")
+    poz = json.loads((NOWE / "odtwarzacz.json").read_text("utf-8"))["pozycje"]
+    ok("zamknięcie okna zapisuje miejsce w filmie", any("Nosferatu" in k and (v.get("pos") or v.get("t") or 0) > 1 for k, v in poz.items()), poz)
+
+    # powiadomienie, potem drugie kliknięcie ikony
+    os.startfile("kinomat-test:pobieranie")
+    czekaj("powiadomienie otwiera okno", okna, 30)
+    with sync_playwright() as pw:
+        b, p = strona(pw)
+        czekaj("na ekranie Pobieranie", lambda: p.url.endswith("#pobieranie"), 20)
+        ok("okno pamięta ustawienia widoku", p.evaluate("localStorage.proba") == "1")
+        os.startfile("kinomat-test:ustawienia")
+        czekaj("drugie powiadomienie przełącza ekran", lambda: p.url.endswith("#ustawienia"), 20)
+        subprocess.run([str(APKA / "Kinomat.exe")])
+        ok("jedno okno i jeden program", len(okna()) == 1 and len(procesy("Kinomat.exe")) == 1, okna())
+
+    ok("zwykły Kinomat nietknięty", slad() == przed, slad())
+    zainstaluj()        # ponowna instalacja na działającą wersję
+    czekaj("po ponownej instalacji działa", lambda: pytaj(NOWY + "api/state")[0] == 200 and okna())
+    ok("ustawienia zostały", pytaj(NOWY + "api/state")[1]["addons"])
+
+    # „Wyłącz aplikację” na stronie
+    pytaj(NOWY + "api/quit", {})
+    czekaj("wyłączenie na stronie zamyka też ikonę", lambda: not procesy("Kinomat.exe") and not pytaj(NOWY)[0], 30)
+    subprocess.run(["cmd", "/c", "start", "", str(APKA / "Kinomat.exe"), "--start"])
+    czekaj("start z Windowsem", lambda: pytaj(NOWY + "api/state")[0] == 200)
+    time.sleep(3)
+    ok("start z Windowsem nie otwiera okna", not okna())
+
+    subprocess.run([str(APKA / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES"])
+    czekaj("odinstalowanie sprząta", lambda: not APKA.exists() and not NOWE.exists() and not (pulpit() / "Kinomat Test.lnk").exists() and not procesy("Kinomat.exe"), 60)
+    ok("wpisy w rejestrze znikają", rejestr(r"Software\Classes\kinomat-test", "URL Protocol") is None)
+    ok("filmy zostają", len(list((FILMY / "Filmy").rglob("*.mkv"))) == 2)
+    ok("zwykły Kinomat nietknięty do końca", slad() == przed, slad())
+    print("WSZYSTKO DZIAŁA")
+
+
+main()

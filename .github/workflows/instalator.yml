@@ -1,0 +1,48 @@
+# Buduje instalator dla Windows, sprawdza go na czystym Windowsie i wystawia do pobrania.
+# Na razie tylko wersja testowa „Kinomat Test”; main i zwykły Kinomat zostają bez zmian.
+name: Instalator
+on:
+  push:
+    branches: [claude/project-thread-h9fwb7]
+    paths: ['**.py', 'instalator/**', '.github/workflows/instalator.yml']
+permissions:
+  contents: read
+concurrency:
+  group: instalator-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  buduj:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.14'}
+      - name: Buduj
+        shell: pwsh
+        run: instalator/zbuduj.ps1 -Python $env:pythonLocation -Test
+      - name: Sprawdź
+        shell: pwsh
+        env: {PYTHONUTF8: '1'}
+        run: |
+          pip install playwright
+          python instalator/test_windows.py instalator/Kinomat-Test-instalator.exe zrzuty
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: zrzuty, path: zrzuty, if-no-files-found: ignore}
+      - uses: actions/upload-artifact@v4
+        with: {name: instalator, path: instalator/Kinomat-Test-instalator.exe}
+  wystaw:
+    needs: buduj
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: instalator}
+      - name: Wydanie próbne
+        env: {GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}'}
+        run: |
+          gh release view test >/dev/null 2>&1 || gh release create test --prerelease --latest=false --target "$GITHUB_SHA" --title "Kinomat Test (wersja do sprawdzenia)" --notes "Kinomat we własnym oknie i z ikoną przy zegarze. Stoi obok zwykłego Kinomatu i korzysta z kopii jego ustawień. Tylko Windows 10 i 11."
+          gh release upload test Kinomat-Test-instalator.exe --clobber

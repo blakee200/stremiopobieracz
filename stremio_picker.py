@@ -55,6 +55,7 @@ import odtwarzacz
 import odtwarzacz_strona
 import offline
 import offline_strona
+import okno
 import partie
 import podglad_strona
 import podsumowanie
@@ -92,6 +93,8 @@ if MAC:
     DATA_DIR = Path.home() / "Library/Application Support/stremiopobieracz"
 else:
     DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".config") / "stremiopobieracz"
+DATA_DIR = Path(os.environ.get("PICKER_DANE") or DATA_DIR)
+COPIED = okno.JEST and okno.skopiuj_dane(DATA_DIR)      # zanim moduly otworza swoje pliki
 CONFIG = Path(os.environ.get("PICKER_CONFIG", DATA_DIR / "config.json"))
 OLD_CONFIG = Path(__file__).resolve().parent / "config.json"
 UA = "Mozilla/5.0 (StremioPicker/1.0)"
@@ -491,7 +494,7 @@ def watch_recaps():
 def offline_dir():
     """Obok folderow z filmami, bo tam jest miejsce na duze pliki. Kropka na poczatku chowa folder na Macu."""
     base = os.path.dirname(os.path.normpath(load_config()["series_dir"]))
-    return os.path.join(base if os.path.isdir(base) else str(CONFIG.parent), ".kinomat-offline")
+    return os.path.join(base if os.path.isdir(base) else str(CONFIG.parent), ".kinomat-offline-test" if okno.TEST else ".kinomat-offline")
 
 
 def offline_tools():
@@ -1809,8 +1812,9 @@ def watch_episodes():
     while not UPDATE["restart"]:
         try:
             obserwowane.odswiez(dated_episodes)
-            auto_downloads()
-            announce()
+            if not okno.TEST:       # to samo robi obok zwykly Kinomat, w tych samych folderach
+                auto_downloads()
+                announce()
         except Exception as e:
             print("Nowe odcinki:", explain(e))
         NEW_NOW.wait(NEW_EVERY)
@@ -2646,7 +2650,7 @@ def send_news(key):
 
 
 def send_note(title, text, screen="pobieranie"):
-    powiadomienia.pokaz(DATA_DIR, title, text, f"http://127.0.0.1:{PORT}/#{screen}")
+    powiadomienia.pokaz(DATA_DIR, title, text, okno.adres(f"http://127.0.0.1:{PORT}/", screen))
 
 
 def save_notify(body):
@@ -2695,7 +2699,7 @@ def subs_turn(job):
 
 def read_ahead(job):
     """Nastepny w kolejce: jego dzwiek czytamy, gdy poprzedni film jest dopasowywany."""
-    if (napisy.SILNIK / "gotowe.txt").exists() and os.path.isfile(job["path"]):
+    if napisy.silnik_gotowy() and os.path.isfile(job["path"]):
         napisy.z_wyprzedzeniem(Path(job["path"]), lambda: job["cancel"])
 
 
@@ -4788,7 +4792,7 @@ class Server(ThreadingHTTPServer):
 
 
 def open_page(url):
-    if "PICKER_NO_BROWSER" not in os.environ and "PICKER_RELOAD" not in os.environ:
+    if not okno.JEST and "PICKER_NO_BROWSER" not in os.environ and "PICKER_RELOAD" not in os.environ:
         webbrowser.open(url)
         os.environ["PICKER_RELOAD"] = "1"       # po aktualizacji ta sama karta odswiezy sie sama
 
@@ -4804,6 +4808,8 @@ def main():
         if not code or updated:     # po aktualizacji kod bledu przywraca poprzednia wersje
             return code
         print("Nie udało się uruchomić w tle, zostaję w tym oknie.")
+    if COPIED and okno.TEST:
+        save_config(okno.ustaw_kopie(load_config()))
     try:
         zdalny.WLASCICIEL.update(load_config()["zdalny"])
     except Exception as e:      # bez tego dziala wszystko poza dostepem zdalnym
@@ -4852,20 +4858,20 @@ def main():
     LIFE.update(boot=False, used=time.monotonic())
     wydajnosc.uruchomiono(time.monotonic() - STARTED)
     biblioteka.odswiez(library_dirs)
-    kontrola.wznow()
+    if not okno.TEST:
+        kontrola.wznow()
     offline.uruchom()
     try:
         year_backfill()
     except Exception as e:
         print("Podsumowanie roku:", explain(e))
     threading.Thread(target=watch_updates, daemon=True).start()
-    threading.Thread(target=watch_progress, daemon=True).start()
     threading.Thread(target=watch_watched, daemon=True).start()
     threading.Thread(target=watch_recaps, daemon=True).start()
     threading.Thread(target=watch_batches, daemon=True).start()
     threading.Thread(target=watch_episodes, daemon=True).start()
-    threading.Thread(target=watch_subs, daemon=True).start()
-    threading.Thread(target=watch_marks, daemon=True).start()
+    for work in () if okno.TEST else (watch_progress, watch_subs, watch_marks):     # zapisuja we wspolnych plikach i na kontach
+        threading.Thread(target=work, daemon=True).start()
     threading.Thread(target=watch_premieres, daemon=True).start()
     if skrot.W_TLE:
         print(f"Działa w tle: {url}")
@@ -4883,6 +4889,7 @@ def main():
     if UPDATE["restart"]:
         os.environ["PICKER_RELOAD"] = "1"       # karta jest juz otwarta i sama sie odswiezy
         return aktualizacja.uruchom_nowa()
+    okno.koniec()
     return 0
 
 

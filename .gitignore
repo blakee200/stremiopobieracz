@@ -4,3 +4,10 @@ __pycache__/
 *.part
 .poprzednia/
 *.nowy
+instalator/pliki/
+instalator/wynik/
+instalator/app.zip
+instalator/ikona.ico
+instalator/*.exe
+instalator/okno/bin/
+instalator/okno/obj/

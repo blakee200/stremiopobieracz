@@ -191,9 +191,20 @@ def znajdz_pythona():
     raise BladApi("Synchronizacja wymaga Pythona 3.10-3.14 (64-bit). Zainstaluj 3.13 z python.org i spróbuj ponownie.")
 
 
+def silnik_gotowy():
+    """Silnik korzysta z Pythona, z którego powstał. Gdy ktoś go odinstaluje, trzeba zainstalować silnik od nowa."""
+    if not ((SILNIK / "gotowe.txt").exists() and assy().exists()):
+        return False
+    try:
+        dom = re.search(r"(?m)^home\s*=\s*(.+?)\s*$", (SILNIK / "pyvenv.cfg").read_text("utf-8", "replace"))
+    except OSError:
+        return False
+    return not dom or os.path.isdir(dom[1])
+
+
 def przygotuj_silnik():
     gotowy = SILNIK / "gotowe.txt"
-    if gotowy.exists() and assy().exists():
+    if silnik_gotowy():
         return
     mow("Instaluję AutoSubSync (tylko za pierwszym razem, kilka minut)...")
     r = uruchom(znajdz_pythona() + ["-m", "venv", "--clear", SILNIK])

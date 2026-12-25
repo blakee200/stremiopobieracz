@@ -8,6 +8,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import okno
+
 TU = Path(__file__).resolve().parent
 APKA = TU / "stremio_picker.py"
 BEZ_OKNA = 0x08000000       # CREATE_NO_WINDOW
@@ -59,13 +61,14 @@ def przejdz_w_tlo(url):
 def autostart(wlacz):
     """Wpis w rejestrze bieżącego użytkownika. Wyłączenie w Menedżerze zadań Windows trzyma osobno i też działa."""
     import winreg
-    cel = Path(sys.executable).with_name("pythonw.exe")
+    cel = okno.PROGRAM if okno.JEST else Path(sys.executable).with_name("pythonw.exe")
+    polecenie = f'"{cel}" --start' if okno.JEST else f'"{cel}" "{APKA}" --start'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
         if wlacz and cel.exists():
-            winreg.SetValueEx(k, "StremioPicker", 0, winreg.REG_SZ, f'"{cel}" "{APKA}" --start')
+            winreg.SetValueEx(k, okno.ID, 0, winreg.REG_SZ, polecenie)
         else:
             try:
-                winreg.DeleteValue(k, "StremioPicker")
+                winreg.DeleteValue(k, okno.ID)
             except FileNotFoundError:
                 pass
 
@@ -88,6 +91,8 @@ def zrob_ikone(folder):
     """Ikona na pulpicie, raz dla danego położenia aplikacji i Pythona: usuniętej nie przywraca.
     -> "nowa", "nazwa" (stara ikona dostała nową nazwę) albo "" (bez zmian)"""
     cel = Path(sys.executable).with_name("pythonw.exe")
+    if okno.JEST:       # ikonę Kinomat.exe zakłada instalator
+        return ""
     znak, stary = folder / "ikona.txt", f"{cel}\n{APKA}"
     opis = stary + "\nKinomat"
     bylo = znak.read_text("utf-8") if znak.exists() else ""

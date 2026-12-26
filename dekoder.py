@@ -43,6 +43,7 @@ odcinki_z_sieci = lambda vid: []            # zdjęcia i opisy odcinków
 ustawienia = lambda: {}                     # {"lang": język napisów, "token": klucz GitHuba}
 odtwarzanie = lambda zmiana=None: {}         # język dźwięku i wygląd napisów, wspólne z odtwarzaczem na komputerze
 zainstaluj = lambda: None                   # ffmpeg, gdy go nie ma
+oznacz = lambda sciezki, tak, kiedy: None    # ręczne „obejrzane” albo jego cofnięcie
 uzywane = lambda: None                      # ktoś korzysta z aplikacji
 
 TYPY = {**przesylanie.MIME, ".mpg": "video/mpeg", ".mpeg": "video/mpeg", ".wmv": "video/x-ms-wmv"}
@@ -293,6 +294,20 @@ def zapisz_miejsce(b):
         if (odtwarzacz.DANE["pozycje"].get(s) or {}).get("at", 0) > kiedy + 2:
             return {}
     odtwarzacz.zapisz_pozycje(s, float(b["pos"]), float(b["dur"]), bool(b.get("end")))
+    return {}
+
+
+def oznacz_obejrzane(b):
+    """Ręczne oznaczenie z telewizora, być może sprzed chwili, gdy nie było połączenia."""
+    pliki, blad = [], None
+    for nr in list(b["ids"])[:2000]:
+        try:
+            pliki.append(sciezka(nr))
+        except BladDekodera as e:
+            blad = e
+    if blad and not pliki:
+        raise blad
+    oznacz(pliki, bool(b["on"]), time.time() - max(0.0, float(b.get("ago") or 0)))
     return {}
 
 
@@ -625,6 +640,7 @@ DROGI = {
     ("GET", "/tv/ustawienia"): lambda a: odtwarzanie(),
     ("POST", "/tv/ustawienia"): lambda b: odtwarzanie({k: b[k] for k in ("audio", "look") if k in b}),
     ("POST", "/tv/zapomnij"): lambda b: odtwarzacz.zapomnij(str(b["key"])) or {},
+    ("POST", "/tv/obejrzane"): oznacz_obejrzane,
     ("POST", "/tv/dziennik"): lambda b: samsung.dziennik(b.get("linie") or []),
     ("GET", "/api/segmenty"): lambda a: odtwarzacz.segmenty(sciezka(a["id"])),
     ("GET", "/api/klatka"): lambda a: {"t": przesylanie.klatka(sciezka(a["id"]), float(a["t"]))},

@@ -235,7 +235,7 @@ def obejrzane(dane, konto, pliki):
 
 
 def zaznacz(dane, konto, w):
-    """Oznacza film albo odcinek jako obejrzany na tym koncie. w = {"kind", "path", "id", "title", "year", "miejsca": [(sezon, odcinek)], "at"}
+    """Oznacza film albo odcinek jako obejrzany na tym koncie, a z „cofnij” zdejmuje oznaczenie. w = {"kind", "path", "id", "title", "year", "miejsca": [(sezon, odcinek)], "at"}
     -> czy coś się zmieniło; czego nie ma w bibliotece Jellyfina, tego nie da się oznaczyć"""
     typ = "Episode" if w["kind"] == "series" else "Movie"
     x = next((x for x in zapytaj(dane, userId=konto, IncludeItemTypes=typ, Fields="Path") if x.get("Path") and sciezka_id(x["Path"]) == sciezka_id(w["path"])), None)
@@ -247,15 +247,17 @@ def zaznacz(dane, konto, w):
                         and o["IndexNumber"] <= nr <= (o.get("IndexNumberEnd") or o["IndexNumber"])]
             if trafione:
                 break
-    nowe = [o for o in trafione if not (o.get("UserData") or {}).get("Played")]
+    cofnij = bool(w.get("cofnij"))
+    nowe = [o for o in trafione if bool((o.get("UserData") or {}).get("Played")) == cofnij]
     for o in nowe:
-        kiedy = {"datePlayed": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(w["at"]))}
+        kiedy = {} if cofnij else {"datePlayed": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(w["at"]))}
+        metoda = "DELETE" if cofnij else "POST"
         try:
-            otworz(dane, f"/UserPlayedItems/{o['Id']}", {"userId": konto, **kiedy}, metoda="POST")
+            otworz(dane, f"/UserPlayedItems/{o['Id']}", {"userId": konto, **kiedy}, metoda=metoda)
         except BladJellyfin as e:
             if e.kod not in (404, 405):
                 raise
-            otworz(dane, f"/Users/{konto}/PlayedItems/{o['Id']}", kiedy, metoda="POST")      # Jellyfin starszy niż 10.9
+            otworz(dane, f"/Users/{konto}/PlayedItems/{o['Id']}", kiedy, metoda=metoda)      # Jellyfin starszy niż 10.9
     if nowe:
         zapomnij()
     return bool(nowe)

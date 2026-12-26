@@ -233,6 +233,8 @@ Film albo odcinek obejrzany do końca, także na telewizorze, sam oznacza się j
 
 Koniec to początek endingu albo 93% filmu. Zapis dotyczy tego, co obejrzysz od połączenia konta, a starszych pozycji aplikacja nie dopisuje. Gdy serwis nie odpowiada, zapis czeka w kolejce do 30 dni i ponawia się sam. W „Obejrzane” zobaczysz ostatnie zapisy i wyłączysz całość jednym polem.
 
+**Ręcznie:** w Bibliotece otwórz menu „⋯” przy odcinku, sezonie, serialu albo filmie i wybierz „Oznacz jako obejrzane”. Tak samo cofniesz oznaczenie. W aplikacji na Samsunga przytrzymaj OK na odcinku albo użyj przycisku przy sezonie i filmie. Oznaczenie trafia na te same konta, a cofnięcie na wszystkie oprócz AniList, bo tam postęp nigdy się nie cofa.
+
 ### Tryb telewizorowy i kontroler
 
 „Tryb telewizorowy” w menu z boku otwiera na pełnym ekranie dużą, czytelną z kanapy bibliotekę. Są w nim tylko pobrane filmy i seriale oraz odtwarzacz, bez szukania i pobierania. Pobierania rozpoczęte wcześniej idą dalej w tle. Zwykły widok działa jak dotąd.
@@ -516,10 +518,11 @@ Przycisk „Ustawienia” jest na górze ekranu.
 - **Język dźwięku:** pierwszy i drugi, osobno dla filmów, seriali i anime. Wspólny z komputerem.
 - **Wygląd napisów:** wielkość, kolor, tło, czcionka i odległość od dołu, z podglądem. Wartość zmienisz strzałkami ← →. Wielkość dotyczy tylko telewizora, reszta jest wspólna z komputerem. To samo znajdziesz w filmie, w „Napisy” → „Wygląd napisów”.
 - **Jakość pobierania:** oryginał, 1080p, 720p, 480p albo pytanie za każdym razem. Gdy zabraknie miejsca, Komado i tak zapyta.
+- **Usuwaj obejrzane odcinki:** odcinek pobrany na telewizor sam z niego znika po obejrzeniu albo ręcznym oznaczeniu, gdy tylko komputer zapisze, że go obejrzano. Pliki na komputerze i pobrane filmy zostają. Domyślnie włączone.
 
 ### Pilot, pobieranie i ograniczenia
 
-- Pilot działa tak samo jak [na dekoderze](#pilot). Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu. Przytrzymaj tam OK na tytule, żeby usunąć go z tej listy (także na komputerze, pliki zostają).
+- Pilot działa tak samo jak [na dekoderze](#pilot). Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu. Przytrzymaj tam OK na tytule, żeby usunąć go z tej listy (także na komputerze, pliki zostają) albo oznaczyć jako obejrzany.
 - Pobieranie trwa tylko wtedy, gdy Komado jest otwarte na telewizorze. Telewizory mają mało pamięci, więc zwykle zmieści się kilka odcinków. Ile jest wolnego i ile zajmują filmy z Komado, widać w „Pobrane” i przed pobraniem. Żeby usunąć kilka plików naraz, kliknij tam „Zaznacz” (albo przytrzymaj OK na filmie), zaznacz pliki przyciskiem OK i wybierz „Usuń zaznaczone”. Pliki na komputerze zostają. Można też podłączyć dysk USB.
 - Odinstalowanie aplikacji usuwa pliki z pamięci telewizora.
 - Dźwięku DTS i TrueHD telewizor nie zna, więc komputer przelicza go w trakcie na Dolby Digital. Obraz zostaje wtedy oryginalny.

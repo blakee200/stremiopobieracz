@@ -61,7 +61,7 @@ function card_(m,sub,open,seen_){const p=pic(m);if(m.pos>5&&m.dur)p.append(el('p
 const row=(t,l)=>l.length?[el('section',{className:'tvs'},el('h2',{textContent:t}),el('div',{className:'tvl'},...l))]:[];
 let homeH='';async function home(){await ODT.left;const[r,l]=await Promise.all([api('biblioteka'),api('odtwarzacz/ostatnie').catch(()=>[])]);if(!TV()||key_()||B.dataset.v!=='tv')return;shelf=r.items;
  const h=JSON.stringify([r.items,l,hist.items.length]);if(h===homeH&&$('tvr').firstChild)return;homeH=h;full_.clear();
- const go=m=>()=>location.hash='#tv/'+encodeURIComponent(m.key),tile=m=>card_(m,'',go(m),m.kind==='movie'&&seen(m)),by=k=>r.items.filter(m=>m.kind===k).sort((a,b)=>a.name.localeCompare(b.name,'pl')).map(tile);
+ const go=m=>()=>location.hash='#tv/'+encodeURIComponent(m.key),tile=m=>card_(m,'',go(m),m.kind==='movie'&&(seen(m)||m.seen?.length)),by=k=>r.items.filter(m=>m.kind===k).sort((a,b)=>a.name.localeCompare(b.name,'pl')).map(tile);
  const x=[...$('tvr').querySelectorAll('.tvl')].map(e=>e.scrollLeft),y=$('tvr').scrollTop;
  $('tvr').replaceChildren(...row('Oglądaj dalej',l.map(m=>card_(m,m.kind==='series'?`Sezon ${m.season}, odcinek ${m.episode}`:m.dur?`Zostało ${Math.max(1,Math.round((m.dur-m.pos)/60))} min`:'',()=>watch(m.path)))),
   ...(r.items.length>12?row('Ostatnio dodane',[...r.items].sort((a,b)=>b.added-a.added).slice(0,15).map(tile)):[]),...row('Filmy',by('movie')),...row('Seriale',by('series')));
@@ -69,7 +69,7 @@ let homeH='';async function home(){await ODT.left;const[r,l]=await Promise.all([
  if(!r.items.length){back_('');info(r.busy?'Wczytuję bibliotekę…':'Biblioteka jest pusta','','Tu pojawią się filmy i seriale, które pobierzesz w zwykłym widoku.')}}
 // ---- film albo serial: tylko to, co jest na dysku ----
 async function item(k){await ODT.left;full_.delete(k);const[m,rec]=await Promise.all([details(k),api('odtwarzacz/ostatnie').catch(()=>[])]);if(!TV()||key_()!==k||B.dataset.v!=='tv')return;const ser=m.kind==='series',hs=seen(m),play=f=>()=>watch(f.path),off=f=>f.there?'':' (dysk odłączony)';
- const intro=()=>info(m.name,about(m)+(hs&&!ser?'  ·  ✓ obejrzany':''),m.description);intro();back_(m.background);
+ const intro=()=>info(m.name,about(m)+((hs||m.files.some(f=>f.watch.done))&&!ser?'  ·  ✓ obejrzany':''),m.description);intro();back_(m.background);
  const b=(t,f,c,o)=>el('button',{type:'button',textContent:t,className:c||'',onclick:f,disabled:!!o,onfocus:intro}),start=f=>f.watch.pos>5?'Wznów od '+hms(f.watch.pos):'Oglądaj';
  if(!ser){$('tvb_').replaceChildren(...m.files.map((f,i)=>b(start(f)+(m.files.length>1?', '+(f.quality||'nieznana jakość')+' ('+sz(f.size)+')':'')+off(f),play(f),i?'':'main',!f.there)));$('tvr').replaceChildren();return}
  const done=f=>f.watch.done||epSeen(hs,f.season,f.episode),next=nextUp(m,rec.find(x=>x.key===k)?.path),S=[...new Set(m.files.map(f=>f.season))],nm=s=>s?'Sezon '+s:'Specjalne';

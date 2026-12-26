@@ -88,6 +88,20 @@ def zapomnij():
         STAN.update(czas=0.0, trwa=False, blad="", wersja=STAN["wersja"] + 1)
 
 
+def cofnij(kind, vid, odcinki):
+    """Zdjęto oznaczenie „obejrzane”: lista ma to pokazać od razu, zanim konta odpowiedzą."""
+    with LOCK:
+        for z, lista in ZRODLA.items():
+            nowa = []
+            for x in lista:
+                if vid and (x["kind"], x["id"]) == (kind, vid):
+                    x = {**x, "episodes": x["episodes"] - set(odcinki)}
+                    if kind == "movie" or not x["episodes"]:
+                        continue
+                nowa.append(x)
+            ZRODLA[z] = nowa
+
+
 def odswiez(zrodla, wymus=False):
     """zrodla = {nazwa: funkcja zwracająca pozycje}. Czyta w tle."""
     with LOCK:

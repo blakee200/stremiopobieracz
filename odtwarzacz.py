@@ -506,6 +506,51 @@ def pozycja(sciezka):
         return {"pos": p.get("pos", 0), "dur": p.get("dur", 0), "done": p.get("done", False)}
 
 
+def oznacz(sciezki, tak, kiedy=None):
+    """Ręczne „obejrzane” (tak) albo cofnięcie tego. Pomija pliki, które oglądano później niż kiedy.
+    „Oglądaj dalej” przesuwa się tylko przy tytule, który już tam jest, i nigdy wstecz. -> [nazwa(ścieżka)] zmienionych plików"""
+    kiedy, zmienione, nowe = kiedy or time.time(), [], []
+    kolejnosc = lambda n: (n["season"] or 0, n["episode"] or 0)
+    with LOCK:
+        pliki = sorted((n for n in map(nazwa, dict.fromkeys(sciezki)) if n), key=kolejnosc)
+        klucze, ostatnio = {n["key"] for n in pliki}, {}
+        for s, p in DANE["pozycje"].items():
+            n = nazwa(s) if p.get("at") else None
+            if n and n["key"] in klucze and p["at"] > ostatnio.get(n["key"], (0,))[0]:
+                ostatnio[n["key"]] = p["at"], n
+        for i, n in enumerate(pliki):
+            stara = DANE["pozycje"].get(n["path"]) or {}
+            if stara.get("at", 0) > kiedy + 2:
+                continue
+            at, teraz = stara.get("at", 0), (ostatnio.get(n["key"]) or (0, None))[1]
+            if tak and teraz and bool(teraz["season"]) == bool(n["season"]) and kolejnosc(n) >= kolejnosc(teraz):
+                at = kiedy + i / 1000
+            elif not tak and n["kind"] == "movie":      # cofnięcie nie wstawia filmu do „Oglądaj dalej”
+                at = 0
+            DANE["pozycje"][n["path"]] = {"pos": 0, "dur": stara.get("dur", 0), "at": at, "done": tak, "end": tak}
+            zmienione.append(n)
+            if tak and not stara.get("done"):
+                nowe.append((n, stara.get("dur") or (biblioteka.DANE["pliki"].get(n["path"]) or {}).get("minutes", 0) * 60))
+        zapisz()
+    for n, dur in nowe:
+        for f in PO_OBEJRZENIU:
+            try:
+                f(n, dur)
+            except Exception as e:
+                print("Po oznaczeniu:", repr(e))
+    return zmienione
+
+
+def obejrzane():
+    """-> {klucz pozycji w bibliotece: [(sezon, odcinek)]}, co obejrzano w Komado albo oznaczono ręcznie"""
+    with LOCK:
+        lista = [nazwa(s) for s, p in DANE["pozycje"].items() if p.get("done")]
+    out = {}
+    for n in filter(None, lista):
+        out.setdefault(n["key"], set()).add((n["season"], n["episode"]))
+    return {k: sorted(v, key=str) for k, v in out.items()}
+
+
 def zapomnij(klucz):
     """Usuwa tytuł z „Ostatnio oglądane”. Oznaczenie „obejrzany” zostaje."""
     with LOCK:

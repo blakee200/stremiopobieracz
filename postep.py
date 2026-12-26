@@ -133,9 +133,9 @@ def iso(t):
 
 
 def zapisz_stremio(klucz, w, odcinki):
-    """Oznacza film albo odcinek jako obejrzany w Stremio. w = {"kind", "id", "name", "season", "episode", "at"}, odcinki(numer) -> lista
+    """Oznacza film albo odcinek jako obejrzany w Stremio, a z „cofnij” zdejmuje oznaczenie. w = {"kind", "id", "name", "season", "episode", "at"}, odcinki(numer) -> lista
     z katalogu Stremio. Zmieniamy tylko świeżo odczytany wpis, a resztę jego pól odsyłamy bez zmian. -> czy coś zapisano"""
-    vid, serial = w["id"], w["kind"] == "series"
+    vid, serial, cofnij = w["id"], w["kind"] == "series", bool(w.get("cofnij"))
     if not re.fullmatch(r"tt\d+", vid):     # tytuły spoza Cinemeta mają w Stremio różne numery, zależnie od dodatku
         return False
     lista = w_kolejnosci(odcinki(vid)) if serial else []
@@ -145,6 +145,8 @@ def zapisz_stremio(klucz, w, odcinki):
     if serial and teraz is None:
         return False
     x = next((x for x in stremio("datastoreGet", authKey=klucz, collection="libraryItem", ids=[vid], all=False) if x.get("_id") == vid), None)
+    if not x and cofnij:
+        return False
     if not x:       # tak samo zapisuje Stremio, gdy ogląda się coś spoza biblioteki: jest w historii, a do biblioteki nie trafia
         x = {"_id": vid, "name": w["name"], "type": w["kind"], "poster": f"https://images.metahub.space/poster/small/{vid}/img", "posterShape": "poster",
              "removed": True, "temp": True, "_ctime": iso(time.time()),
@@ -155,19 +157,20 @@ def zapisz_stremio(klucz, w, odcinki):
     if serial:
         kolejnosc = [o["id"] for o in lista]
         juz = obejrzane_wideo(s["watched"], kolejnosc) if s.get("watched") else []
-        if juz is None or kolejnosc[teraz] in juz:      # nieczytelnej historii nie nadpisujemy, żeby jej nie skasować
+        if juz is None or (kolejnosc[teraz] in juz) != cofnij:      # nieczytelnej historii nie nadpisujemy, żeby jej nie skasować
             return False
-        s["watched"] = spakuj_wideo({*juz, kolejnosc[teraz]}, kolejnosc)
-        if s.get("video_id") == kolejnosc[teraz]:       # „Kontynuuj oglądanie” przechodzi na następny odcinek
+        s["watched"] = spakuj_wideo({*juz} ^ {kolejnosc[teraz]}, kolejnosc)
+        if not cofnij and s.get("video_id") == kolejnosc[teraz]:       # „Kontynuuj oglądanie” przechodzi na następny odcinek
             nast = next((o for o in lista[teraz + 1:] if w["season"] and o["released"] and o["released"] <= time.strftime("%Y-%m-%d")), None)
             s.update(timeOffset=1 if nast else 0, timeWatched=0, flaggedWatched=0, overallTimeWatched=(s.get("overallTimeWatched") or 0) + (s.get("timeWatched") or 0))
             if nast:
                 s["video_id"] = nast["id"]
     else:
-        if s.get("timesWatched") or s.get("flaggedWatched"):
+        if bool(s.get("timesWatched") or s.get("flaggedWatched")) != cofnij:
             return False
-        s.update(timesWatched=1, timeOffset=0)
-    s["lastWatched"] = max(str(s.get("lastWatched") or ""), iso(w["at"]))
+        s.update({"timesWatched": 0, "flaggedWatched": 0} if cofnij else {"timesWatched": 1, "timeOffset": 0})
+    if not cofnij:
+        s["lastWatched"] = max(str(s.get("lastWatched") or ""), iso(w["at"]))
     x["_mtime"] = iso(time.time())
     stremio("datastorePut", authKey=klucz, collection="libraryItem", changes=[x])
     return True

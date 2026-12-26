@@ -97,6 +97,24 @@ def z_kinomatu(n, dur, kiedy=None, zapis=True):
             zapisz()
 
 
+def cofnij(n):
+    """Zdjęto oznaczenie „obejrzane”. Znika tylko świeży wpis, bo starszy to prawdziwe oglądanie, a nie pomyłka."""
+    if not n or n["kind"] == "series" and None in (n["season"], n["episode"]):
+        return
+    with LOCK:
+        serial = n["kind"] == "series"
+        w = DZIENNIK["obejrzane"].get(f"{n['kind']}|{tytul(n['id'], n['name'], n.get('year'))}|{n['season'] if serial else ''}|{n['episode'] if serial else ''}")
+        daty = (w or {"kto": {}})["kto"].get("Kinomat")
+        if daty is None:
+            return
+        granica = datetime.fromtimestamp(time.time() - 86400).strftime("%Y-%m-%dT%H:%M:%S")
+        for rok in [r for r, d in daty.items() if d > granica]:
+            del daty[rok]
+        if not daty:
+            del w["kto"]["Kinomat"]
+        zapisz()
+
+
 def z_jellyfina(dane, konto):
     lista = jellyfin.obejrzenia(dane, konto)
     kto, zmiana = f"Jellyfin:{konto}", False

@@ -1443,7 +1443,7 @@ def watched_anilist(acc, x):
     if x["kind"] == "series" and not postep.z_katalogu(x["id"], episodes):
         raise AppError("Katalog odcinków nie odpowiada. Spróbuję później.")
     with SYNC_LOCK:
-        marks = postep.na_postep([(x["kind"], x["id"], x["season"], x["episode"])], episodes)
+        marks = postep.na_postep([(x["kind"], x["id"], s, e) for s, e in x.get("razem") or [(x["season"], x["episode"])]], episodes)
         todo = postep.plan(acc["anilist_nazwa"], marks, postep.stan_anilist(acc["anilist_token"]), swieze=True) if marks else []
         for t in todo:
             postep.zapisz_anilist(acc["anilist_token"], postep.WPISY[t["id"]][1], t["to"], t["status"])
@@ -1467,6 +1467,34 @@ def watched_here(path):
 
 
 odtwarzacz.po_obejrzeniu = watched_here
+
+
+def mark_watched(paths, on, when=None):
+    """Reczne „obejrzane” z Biblioteki albo z telewizora. Idzie na te same konta co obejrzane w odtwarzaczu, a cofniecie
+    na wszystkie oprocz AniList, bo tam postepu nigdy nie zmniejszamy."""
+    names, targets, titles, at = odtwarzacz.oznacz(paths, on, when), watched_targets(load_config()), {}, when or time.time()
+    for n in names:
+        with biblioteka.LOCK:
+            w = dict(biblioteka.DANE["pliki"].get(n["path"]) or {})
+        eps = titles.setdefault(n["key"], {})
+        if w and (n["season"], n["episode"]) not in eps:        # drugi plik z tym samym odcinkiem nic juz nie wnosi
+            eps[n["season"], n["episode"]] = {**{k: n[k] for k in ("path", "kind", "id", "name", "season", "episode")}, "year": w["year"],
+                                              "file": (w["season"], w["episode"]), "at": at, **({} if on else {"cofnij": True})}
+        if not on:
+            podsumowanie.cofnij(n)
+    others = [t for t in targets if t != "AniList"]
+    for eps in titles.values():
+        for x in eps.values():
+            obejrzane.dodaj(x, others)
+        last = list(eps.values())[-1] if eps else None
+        if last and not on:
+            obejrzane.zapomnij_razem(last["id"], set(eps))
+            historia.cofnij(last["kind"], last["id"], eps)
+        elif last and "AniList" in targets:     # jedno zapytanie na caly sezon, bo AniList przyjmuje ich malo
+            obejrzane.dodaj({**last, "path": "anilist|" + last["path"], "razem": list(eps)}, ["AniList"])
+
+
+dekoder.oznacz = mark_watched
 
 
 def watch_watched():
@@ -4210,7 +4238,13 @@ class Handler(BaseHTTPRequestHandler):
             return follow(body)
         if key == ("GET", "/api/biblioteka"):
             biblioteka.odswiez(library_dirs)
-            return {**biblioteka.spis(), "no_subs": len(kontrola.czekajace())}
+            shelf, seen = biblioteka.spis(), odtwarzacz.obejrzane()
+            for x in shelf["items"]:
+                x["seen"] = seen.get(x["key"], [])
+            return {**shelf, "no_subs": len(kontrola.czekajace())}
+        if key == ("POST", "/api/biblioteka/oznacz"):
+            mark_watched([str(p) for p in body["paths"]], bool(body.get("on")))
+            return {}
         if key == ("POST", "/api/biblioteka/odswiez"):
             biblioteka.odswiez(library_dirs, wymus=True)
             return {}
@@ -5149,7 +5183,7 @@ function libDel(m,files,name,sea,after,names=[]){const D=$('fix'),l=files.filter
 let hist={items:[],linked:[]},hmax=40,histT=0;
 const seen=m=>m.id?hist.items.find(x=>x.kind===m.kind&&x.id===m.id):null,epSeen=(h,s,e)=>!!h?.episodes.some(([z,l])=>z===s&&l.includes(e)),
  hday=x=>x?new Date(x+'Z').toLocaleDateString('pl',{day:'numeric',month:'long',year:'numeric'}):'',
- seenTxt=m=>{const h=seen(m);if(!h)return'';if(m.kind==='movie')return'✓ obejrzane';const n=m.eps.filter(([s,e])=>epSeen(h,s,e)).length;return n?n===m.eps.length?'✓ obejrzane':`✓ obejrzane ${n} z ${m.eps.length}`:''};
+ seenTxt=m=>{const h=seen(m),own=m.seen||[];if(!h&&!own.length)return'';if(m.kind==='movie')return'✓ obejrzane';const n=m.eps.filter(([s,e])=>epSeen(h,s,e)||own.some(x=>x[0]===s&&x[1]===e)).length;return n?n===m.eps.length?'✓ obejrzane':`✓ obejrzane ${n} z ${m.eps.length}`:''};
 // co wlaczyc: ostatnio ogladany odcinek (path), potem pierwszy nieobejrzany
 const nextUp=(m,path)=>{const h=seen(m),ok=m.files.filter(f=>f.there);return ok.find(f=>f.path===path)||ok.find(f=>!f.watch.done&&!epSeen(h,f.season,f.episode))||ok[0]};
 async function histLoad(refresh){clearTimeout(histT);const r=await api('historia'+(refresh?'?refresh=1':'')),h=JSON.stringify(r.items);hist=r;if(h!==(histLoad.h||'[]')){histLoad.h=h;if(inLib()){if(libKey())libItem(libKey(),libItem.sea).catch(()=>{});else libShow()}}
@@ -5187,29 +5221,33 @@ function clShow(){const l=cln.items,sum=x=>sz(x.reduce((a,i)=>a+i.size,0));clSel
 const clWhat=x=>clName(x)+(x.kind==='series'?`, odcinki ${spans(x.episodes)}`:'');
 $('clx').onclick=()=>location.hash='#biblioteka';$('clu').onchange=guard(async()=>{clSel=new Set;await clLoad({user:$('clu').value});await histLoad()});
 async function libItem(key,sea){const[m,rec]=await Promise.all([api('biblioteka/pozycja?key='+encodeURIComponent(key)),api('odtwarzacz/ostatnie').catch(()=>[])]);if(libKey()!==key)return;const ser=m.kind==='series',box=$('li'),hs=seen(m);
- const go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),
+ const isSeen=f=>f.watch.done||(ser?epSeen(hs,f.season,f.episode):!!hs),
+  // obejrzane oznacza sie razem z drugim plikiem tego samego odcinka albo filmu
+  mark=(l,what,ta)=>{if(!l.length)return[];const on=!l.every(isSeen),t=(on?'':'nie')+(/^odcinki/.test(what)?'obejrzane':'obejrzany'),all=m.files.filter(f=>l.some(x=>!ser||x.season===f.season&&x.episode===f.episode));
+   return[el('button',{type:'button',textContent:`Oznacz ${what} jako ${t}`,onclick:guard(async()=>{await api('biblioteka/oznacz',{paths:all.map(f=>f.path),on});const h=histLoad.h;await histLoad().catch(()=>{});if(h===histLoad.h)await libItem(key,libItem.sea);msg(`${ta} ${t}.`)})})]},
+  go=(f,folder)=>guard(()=>api('biblioteka/pokaz',{path:f.path,folder})),
   // przy odcinku na wierzchu sa tylko odtwarzanie, podsumowanie i pobieranie, reszta razem z danymi pliku w menu
-  more=(f,what=`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`)=>[SER.inf(f),KON.ui(f)[0],el('button',{type:'button',className:'dom',title:'W odtwarzaczu na komputerze',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),el('button',{type:'button',className:'dom',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],what,f.season)})];
+  more=(f,what=`„${m.name}”, sezon ${f.season}, odcinek ${f.episode}`)=>[SER.inf(f),...(ser?mark([f],'odcinek','Odcinek '+(f.episode??'')+' oznaczony jako'):[]),KON.ui(f)[0],el('button',{type:'button',className:'dom',title:'W odtwarzaczu na komputerze',textContent:'Otwórz plik',disabled:!f.there,onclick:go(f,false)}),el('button',{type:'button',className:'dom',textContent:'Pokaż w folderze',disabled:!f.there,onclick:go(f,true)}),el('button',{type:'button',textContent:'Usuń',disabled:!f.there,onclick:()=>libDel(m,[f],what,f.season)})];
  const D=$('fix'),q=el('input',{className:'grow',value:m.guess,required:true}),res=el('div',{className:'row'}),base=el('select',{},el('option',{value:m.kind,textContent:ser?'Serial':'Film'}),el('option',{value:'anime',textContent:'Anime'}));base.setAttribute('aria-label','Gdzie szukać');q.setAttribute('aria-label','Tytuł do dopasowania');
  const set=id=>guard(async()=>{const r=await api('biblioteka/popraw',{key,id});D.close();history.replaceState(null,'','#biblioteka/'+encodeURIComponent(r.key));await libItem(r.key);msg(id?'Tytuł poprawiony.':'Dopasowanie usunięte.')});
  const fix=()=>{res.replaceChildren();D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Wskaż właściwy tytuł'}),el('form',{className:'row',onsubmit:guard(async e=>{e.preventDefault();res.replaceChildren('Szukam…');const r=(await api(`search?kind=${base.value}&q=`+encodeURIComponent(q.value.trim())).catch(e=>{res.replaceChildren();throw e})).filter(x=>(x.kind||m.kind)===m.kind);
   res.replaceChildren(...(r.length?r.slice(0,12).map(x=>el('button',{type:'button',style:'height:auto;min-height:40px;white-space:normal',textContent:yr(x),onclick:set(x.id)})):['Brak wyników. Spróbuj tytułu angielskiego.']))})},base,q,el('button',{className:'main',textContent:'Szukaj'})),res,
   el('div',{className:'row'},...(m.id?[el('button',{type:'button',textContent:'Usuń dopasowanie',onclick:set('')})]:[]),el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}))));D.showModal();q.focus()};
  const wrong=el('button',{type:'button',textContent:m.id?'To nie ten tytuł?':'Wskaż właściwy tytuł',className:m.id?'':'szk',onclick:fix}),del=el('button',{type:'button',textContent:ser?'Usuń serial':'Usuń film',disabled:!m.files.some(f=>f.there),onclick:()=>libDel(m,m.files,`„${m.name}”`)}),[auto,obs]=ser&&m.id?obPair(m):[];
- const dl=l=>el('dl',{},...l.filter(x=>x[1]).flatMap(([n,v])=>[el('dt',{textContent:n}),el('dd',{textContent:v})])),size=sz(m.files.reduce((a,f)=>a+f.size,0)),one=!ser&&m.files.length<2,hero=el('div',{className:'hero_'}),czyn=el('div',{className:'czyn'}),under=[],heroMenu=ser?UI.menu('Więcej: cały serial',[...(m.id?[auto,wrong]:[]),del]):UI.menu('Więcej: cały film',[...(one?more(m.files[0],`„${m.name}”`).slice(0,-1):[]),...(m.id?[wrong]:[]),del]);
+ const dl=l=>el('dl',{},...l.filter(x=>x[1]).flatMap(([n,v])=>[el('dt',{textContent:n}),el('dd',{textContent:v})])),size=sz(m.files.reduce((a,f)=>a+f.size,0)),one=!ser&&m.files.length<2,hero=el('div',{className:'hero_'}),czyn=el('div',{className:'czyn'}),under=[],heroMenu=ser?UI.menu('Więcej: cały serial',[...mark(m.files,'cały serial','Serial oznaczony jako'),...(m.id?[auto,wrong]:[]),del]):UI.menu('Więcej: cały film',[...mark(m.files,'film','Film oznaczony jako'),...(one?more(m.files[0],`„${m.name}”`).slice(0,-1):[]),...(m.id?[wrong]:[]),del]);
  if(ser){const all=[...new Set(m.files.map(f=>f.season))],body=el('div',{className:'stack',style:'gap:16px'}),dn=el('span',{style:'display:contents'}),name=s=>s?'Sezon '+s:'Specjalne',next=nextUp(m,rec.find(x=>x.key===key)?.path);
   czyn.append(...SER.hero(next,all.filter(Boolean).length>1),dn,...heroMenu,...(next?KADR.left(next.watch.pos,next.watch.dur):[]));
   const show=s=>{sea=libItem.sea=s;const miss=m.missing.filter(e=>e.season===s),l=m.files.filter(f=>f.season===s);dn.replaceChildren(SER.down(l,s?`Pobierz cały sezon ${s} na iPada lub Maca`:'Pobierz odcinki specjalne na iPada lub Maca',[]));
    body.replaceChildren(el('div',{className:'row sez'},...all.map(x=>{const b=el('button',{type:'button',className:'chip',textContent:name(x),onclick:()=>show(x)});b.setAttribute('aria-pressed',x===s);return b}),
     ...(m.other||[]).map(x=>{const b=UI.both(el('button',{type:'button',className:'chip brak',title:'Niepobrany, wybierz odcinki',onclick:guard(()=>libGet(m,x,[]))}),'down',name(x));b.ariaLabel=name(x)+', niepobrany, wybierz odcinki';return b}),el('span',{className:'gap'}),
     ...(miss.length?[el('button',{type:'button',className:'bare',title:'Nie masz odcinków: '+spans(miss.map(e=>e.episode)),textContent:'Pobierz brakujące ('+miss.length+')',onclick:guard(()=>libGet(m,s,miss))})]:[]),
-    ...(all.length>1?UI.menu('Więcej: '+name(s).toLowerCase(),[el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!l.some(f=>f.there),onclick:()=>libDel(m,l,`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]):[])),
+    ...(all.length>1?UI.menu('Więcej: '+name(s).toLowerCase(),[...mark(l,s?'sezon':'odcinki specjalne',s?`Sezon ${s} oznaczony jako`:'Odcinki specjalne oznaczone jako'),el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!l.some(f=>f.there),onclick:()=>libDel(m,l,`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]):[])),
     SER.list(m,s,hs,more),...noSubsAll(l));KADR.move()};show(all.includes(sea)?sea:all[0]);under.push(body)}
  else{const row=(f,...x)=>[UI.both(el('button',{className:(one?'main ':'')+'hero',type:'button',disabled:!f.there,onclick:()=>watch(f.path)}),'play',f.watch.pos>5?'Wznów':'Oglądaj'),SER.down([f],'Pobierz na iPada lub Maca',[]),...x,...KADR.left(f.watch.pos,f.watch.dur)],gone=f=>f.there?[]:[el('p',{className:'err s',textContent:'Dysk jest odłączony.'})],why=f=>f.no_subs?.tekst?[noSubs([f],'Czemu bez napisów')]:[];under.push(SAG.line(m.id));
   if(one){const f=m.files[0];czyn.append(...row(f,...heroMenu));under.push(f.ui[1],...gone(f),...why(f))}
   else{czyn.append(...heroMenu);under.push(...m.files.map(f=>el('div',{className:'stack plik'},el('div',{className:'czyn'},...row(f,...UI.menu('Więcej: '+f.name,more(f,`„${f.name}”`)))),el('div',{className:'s dim',textContent:SER.facts(f)+'\n'+f.name}),f.ui[1],...gone(f),...why(f))))}}
  hero.append(KADR.title('h1',m),el('div',{className:'mt',textContent:[m.year,m.genres.slice(0,3).map(g=>gatPl(g).toLowerCase()).join(', '),!ser&&m.files[0].minutes?m.files[0].minutes+' min':m.runtime,m.rating&&'★\u00a0'+dec(m.rating)].filter(Boolean).join('  ·  ')}),
-  ...(hs?[el('p',{className:'own',textContent:'✓ '+(ser?'Ostatnio oglądane':'Obejrzane')+(hs.last?' '+hday(hs.last):'')+', '+hs.sources.join(' i ')})]:[]),el('p',{className:'dsc',textContent:m.description||(m.id?'Brak opisu.':'Nie wiem na pewno, co to za tytuł. Wskaż go, a pobiorę plakat i opis.')}),...(m.id?[]:[wrong]),czyn);
+  ...(hs?[el('p',{className:'own',textContent:'✓ '+(ser?'Ostatnio oglądane':'Obejrzane')+(hs.last?' '+hday(hs.last):'')+', '+hs.sources.join(' i ')})]:!ser&&m.files.some(f=>f.watch.done)?[el('p',{className:'own',textContent:'✓ Obejrzane'})]:[]),el('p',{className:'dsc',textContent:m.description||(m.id?'Brak opisu.':'Nie wiem na pewno, co to za tytuł. Wskaż go, a pobiorę plakat i opis.')}),...(m.id?[]:[wrong]),czyn);
  box.replaceChildren(el('div',{className:'row'},UI.ico(el('button',{type:'button',onclick:()=>location.hash='#biblioteka'}),'back','Wróć'),el('span',{className:'gap'}),...(obs?[obs]:[])),
   el('div',{className:'fill film'+(ser?' ser':'')},hero,...under,dl([['Reżyseria',m.director.join(', ')],['Obsada',m.cast.slice(0,5).join(', ')],['Na dysku',(ser?many(m.files.length,'odcinek','odcinki','odcinków')+', ':one?'':m.files.length+' pliki, ')+size]])));
  if(obs)obs.classList.add('szk');KADR.set(m);

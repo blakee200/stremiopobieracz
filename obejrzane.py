@@ -13,6 +13,7 @@ LOCK = threading.RLock()
 RUCH = threading.Event()            # coś doszło do kolejki albo zmieniły się konta
 DANE = {"kolejka": [], "zapisane": []}
 # kolejka:  {"kind", "id", "name", "year", "season", "episode", "path", "file": (sezon, odcinek) z nazwy pliku, "at", "gdzie": [serwisy], "proby", "od"}
+#           „cofnij” = zdjąć oznaczenie; „razem” = [(sezon, odcinek)] oznaczone naraz, dla AniList, które liczy tylko postęp
 # zapisane: {"kind", "name", "season", "episode", "at", "gdzie": [serwisy]}, najnowsze pierwsze
 STAN = {"plik": None, "bledy": {}}
 WAZNE = 30 * 86400                  # po miesiącu nieudanych prób rezygnujemy
@@ -46,9 +47,20 @@ def dodaj(wpis, serwisy):
     with LOCK:
         # ten sam odcinek obejrzany jeszcze raz, zanim zapisał się poprzedni
         DANE["kolejka"] = [x for x in DANE["kolejka"] if x["path"] != wpis["path"]]
-        DANE["kolejka"].append({**wpis, "at": time.time(), "gdzie": list(serwisy), "proby": 0, "od": 0})
+        DANE["kolejka"].append({"at": time.time(), **wpis, "gdzie": list(serwisy), "proby": 0, "od": 0})
         zapisz()
     RUCH.set()
+
+
+def zapomnij_razem(vid, odcinki):
+    """Cofnięto oznaczenie, zanim zapisało się na AniList."""
+    with LOCK:
+        for x in list(DANE["kolejka"]):
+            if x.get("razem") and x["id"] == vid:
+                x["razem"] = [p for p in x["razem"] if tuple(p) not in odcinki]
+                if not x["razem"]:
+                    DANE["kolejka"].remove(x)
+        zapisz()
 
 
 def ponow():
@@ -92,6 +104,7 @@ def przetworz(serwisy, opisz=str):
         with LOCK:
             if udane:
                 zapisano = True
+            if udane and not x.get("cofnij"):
                 wpis = {k: x[k] for k in ("kind", "name", "season", "episode", "at")}
                 stary = next((z for z in DANE["zapisane"] if all(z.get(k) == v for k, v in wpis.items())), None)
                 if stary:       # reszta serwisów zapisała to wcześniej

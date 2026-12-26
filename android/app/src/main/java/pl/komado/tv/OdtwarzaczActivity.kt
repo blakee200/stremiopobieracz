@@ -266,7 +266,8 @@ class OdtwarzaczActivity : Activity() {
     /** Te same zasady co w odtwarzaczu na komputerze: do polskiego dźwięku tylko napisy wymuszone, do obcego pełne. */
     private fun domyslneSciezki(o: JSONObject) {
         val a = o.lista("audio")
-        val chce = ustawienia.getString("dzwiek", "")!!
+        // ręczny wybór wygrywa z językami z Ustawień na komputerze tylko przy tym samym tytule
+        val chce = if (Mozliwosci.wybranyDzwiek(o) == null || ustawienia.getString("dzwiekTytul", "") == o.tekst("key")) ustawienia.getString("dzwiek", "")!! else ""
         val moj = a.firstOrNull { chce.isNotEmpty() && it.tekst("lang") == chce } ?: Mozliwosci.glownyDzwiek(o)
         audio = moj?.optInt("i") ?: -1
         val s = o.lista("subs").filter { it.optBoolean("ok") || lokalny == null || lokalny?.q == -1 }
@@ -601,7 +602,7 @@ class OdtwarzaczActivity : Activity() {
             Pozycja(nazwaSciezki(a), a.optInt("i") == audio) {
                 val t = teraz()
                 audio = a.optInt("i")
-                ustawienia.edit().putString("dzwiek", a.tekst("lang")).apply()
+                ustawienia.edit().putString("dzwiek", a.tekst("lang")).putString("dzwiekTytul", o.tekst("key")).apply()
                 if (strumien) ruszaj(t) else gracz?.let { wybierzSciezki(it.currentTracks) }
             }
         })

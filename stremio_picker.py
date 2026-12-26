@@ -282,6 +282,8 @@ def load_config():
     cfg.setdefault("auto_install", False)   # domyslnie tylko pokazujemy nowa wersje, a instaluje ja uzytkownik
     cfg.setdefault("zdalny", {})        # adres i konto Tailscale, gdy dostep zdalny jest wlaczony
     cfg.setdefault("dekoder", {})       # aplikacja na Android TV: czy wlaczona i ktore dekodery sa polaczone (same skroty kluczy)
+    cfg.setdefault("jezyki_audio", {})  # {"film" | "serial" | "anime": [pierwszy jezyk dzwieku, drugi]}
+    cfg.setdefault("styl_napisow", None)    # wyglad napisow w odtwarzaczu; None = jeszcze nikt go nie zmienil
     cfg.setdefault("autostart", True)   # tylko Windows
     cfg.setdefault("notify", True)      # powiadomienia, tylko Windows
     cfg.setdefault("sub_lang", "pl")
@@ -486,7 +488,35 @@ def player_open(body):
         return {"prepare": True}
     after = odtwarzacz.nastepny(path)
     return {**odtwarzacz.nazwa(path), **odtwarzacz.opis(odtwarzacz.sonda(path), path), "watch": odtwarzacz.pozycja(path), "delays": odtwarzacz.przesuniecia(path),
-            "next": odtwarzacz.nazwa(after) if after else None, "sub_lang": load_config()["sub_lang"]}
+            "next": odtwarzacz.nazwa(after) if after else None, "sub_lang": load_config()["sub_lang"], "look": load_config()["styl_napisow"]}
+
+
+KINDS, LOOK_KEYS = ("film", "serial", "anime"), {"size": (50, 250), "pos": (0, 40), "color": None, "bg": ("outline", "shadow", "half", "black", "none"), "font": ("sans", "bold", "serif", "mono")}
+odtwarzacz.jezyki_audio = lambda kind: load_config()["jezyki_audio"].get(kind) or []
+
+
+def playback_settings():
+    cfg = load_config()
+    return {"langs": biblioteka.jezyki_dzwieku(), "names": biblioteka.JEZYKI, "audio": cfg["jezyki_audio"], "look": cfg["styl_napisow"], "busy": biblioteka.STAN["trwa"]}
+
+
+def playback_save(body):
+    """Jezyki dzwieku (audio: {rodzaj: [pierwszy, drugi]}) i wyglad napisow (look), kazde osobno."""
+    audio, look = body.get("audio"), body.get("look")
+    if audio is not None and not (isinstance(audio, dict) and all(k in KINDS and isinstance(v, list) and len(v) <= 2 and all(isinstance(x, str) and re.fullmatch(r"[\w-]{2,12}", x) for x in v) for k, v in audio.items())):
+        raise AppError("Nie znam takiego języka dźwięku.")
+    if look is not None:
+        good = isinstance(look, dict) and set(look) == set(LOOK_KEYS) and re.fullmatch(r"#[0-9a-fA-F]{6}", str(look["color"])) and all(look[k] in LOOK_KEYS[k] for k in ("bg", "font")) \
+            and all(type(look[k]) in (int, float) and LOOK_KEYS[k][0] <= look[k] <= LOOK_KEYS[k][1] for k in ("size", "pos"))
+        if not good:
+            raise AppError("Nie udało się zapisać wyglądu napisów.")
+    with LOCK:
+        cfg = load_config()
+        cfg["jezyki_audio"].update(audio or {})
+        if look:
+            cfg["styl_napisow"] = look
+        save_config(cfg)
+    return playback_settings()
 
 
 # ---------- notatki o poprzednich odcinkach (notatki.py) ----------
@@ -4277,6 +4307,10 @@ class Handler(BaseHTTPRequestHandler):
             return shot_config(body)
         if key == ("POST", "/api/odtwarzacz/otworz"):
             return player_open(body)
+        if key == ("GET", "/api/odtwarzanie"):
+            return playback_settings()
+        if key == ("POST", "/api/odtwarzanie"):
+            return playback_save(body)
         if key == ("GET", "/api/offline"):
             return offline.lista()
         if key == ("GET", "/api/offline/opcje"):
@@ -4537,12 +4571,13 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="fill"><div id="ofl" hidden></div><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><div class="row"><h2>Zakończone</h2><span class="gap"></span><button type="button" class="sm" id="endall" title="Czyści tylko listę. Pobrane pliki zostają na dysku." hidden>Usuń wszystko</button></div><div id="jobsf"></div></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
-<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="zrzuty">Zrzuty ekranu<small id="zrst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="dekoder">Komado na dekoder<small id="dkst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
+<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="odtwarzanie">Odtwarzanie<small>język dźwięku, wygląd napisów</small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="zrzuty">Zrzuty ekranu<small id="zrst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="dekoder">Komado na dekoder<small id="dkst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
 <div class="pan"><div class="stack" id="p_dodatki"><h2>Dodatki</h2><div class="stack" id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
 <form class="stack" id="nf"><div class="row"><h2 class="grow">Napisy</h2><label class="ln">Język <input id="nl" size="4" maxlength="5" aria-label="Kod języka"></label><button class="main">Zapisz</button></div><p class="dim s">Zaznaczone źródła są sprawdzane po kolei, aż napisy będą pasować do dźwięku. Pełne napisy, które są już w pliku, mają zawsze pierwszeństwo.</p>
 <div id="srcs"></div><div id="tlum"></div><div id="tproba" hidden><button type="button" id="tpb">Wypróbuj na przykładowym dialogu</button><div id="tpw" class="s"></div></div><p class="dim s">Tłumaczy Gemini od Google: wiernie, bez zmieniania imion, „-san” i żartów na polskie. Klucz jest darmowy, z dziennym limitem. Gdy polskie napisy są, ale pod inną wersję odcinka, bierze ich tekst i ustawia go według angielskich. Ten sam klucz pisze streszczenia („Podsumowanie” przy odcinku), na osobnym limicie. Do Google trafia tytuł i tekst napisów, a w darmowej wersji Google może ich używać do ulepszania swoich usług.</p><p class="dim s">Klucze i hasła są zapisywane w postaci zaszyfrowanej. Puste pole oznacza „bez zmian”. Przy pierwszym filmie aplikacja doinstaluje AutoSubSync, co potrwa kilka minut.</p></form>
+<!--ODTWARZACZ_UST-->
 <form class="stack" id="tf"><h2>Telewizor</h2><p class="dim s">Kopiuje gotowe filmy na pendrive albo dysk USB, z którego odtworzysz je bez komputera. Dźwięk DTS, TrueHD i FLAC, którego telewizory Samsung nie odtwarzają, zamienia na Dolby Digital Plus. Dysk sformatuj jako exFAT.</p>
 <div class="row"><input class="grow" id="td" aria-label="Dysk do telewizora" placeholder="Dysk USB, np. F:\ albo /Volumes/FILMY"><button type="button" class="dom" id="tb">Wybierz dysk</button></div>
 <label class="ln"><input type="checkbox" id="ta"> Kopiuj automatycznie po każdym pobraniu</label><div><button class="main">Zapisz</button></div><p class="dim s">Zanim odłączysz dysk, wysuń go bezpiecznie w systemie.</p></form>
@@ -5176,7 +5211,7 @@ async function libItem(key,sea){const[m,rec]=await Promise.all([api('biblioteka/
 //SAGI
 //MANGA
 $('fix').onclose=()=>document.body.append($('msg'));
-const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',zrzuty:'zrf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',dekoder:'dk',wydajnosc:'wy',aplikacja:'uf'};
+const PANS={dodatki:'p_dodatki',napisy:'nf',odtwarzanie:'p_odtwarzanie',telewizor:'tf',zrzuty:'zrf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',dekoder:'dk',wydajnosc:'wy',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
 const came={},ERR=e=>msg(e.message,1);
 function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!['watchlista','seriale','biblioteka','historia'].includes(v)){if(key)histLoad().catch(()=>{});return}
@@ -5189,7 +5224,7 @@ function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','wa
  for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['pm',v==='pomylone'],['hi',v==='historia'],['pod',v==='podsumowanie'],['sag',v==='kolekcje'],['zr',v==='zrzuty'],['mg',v==='mangi'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['kolekcje','obejrzane','napisy','pomylone','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='czytaj'?'mangi':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else if(v==='kolekcje')$('sgh').insertBefore($('pf'),$('sgf'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale'||v==='kolekcje';
- if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='dekoder')DEK.enter();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
+ if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='odtwarzanie')ODT.prefs();if(s==='zdalny')zLoad();if(s==='dekoder')DEK.enter();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
  if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='kolekcje')SAG.enter();else SAG.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='mangi')MAN.enter();else MAN.leave();CZY.route(v==='czytaj');if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='pomylone')PML.enter();else PML.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return KADR.clear();$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h){serial=false;qEnd()}if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
@@ -5209,7 +5244,7 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML + pomylone_strona.HTML), ("//KONTROLA", kontrola_strona.JS + pomylone_strona.JS),
                     ("<!--DEKODER-->", dekoder_strona.HTML), ("//DEKODER", dekoder_strona.JS), ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
-                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("//SAGI", sagi_strona.JS), ("<!--MANGA_MENU-->", manga_strona.NAV), ("//MANGA", manga_strona.JS + manga_czytnik.JS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML + manga_czytnik.HTML), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + sagi_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS + manga_strona.CSS + manga_czytnik.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + sagi_strona.HTML + zrzuty_strona.HTML + manga_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
+                    ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("//SAGI", sagi_strona.JS), ("<!--MANGA_MENU-->", manga_strona.NAV), ("//MANGA", manga_strona.JS + manga_czytnik.JS), ("<!--ODTWARZACZ_UST-->", odtwarzacz_strona.USTAWIENIA), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML + manga_czytnik.HTML), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + sagi_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS + manga_strona.CSS + manga_czytnik.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + sagi_strona.HTML + zrzuty_strona.HTML + manga_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
 

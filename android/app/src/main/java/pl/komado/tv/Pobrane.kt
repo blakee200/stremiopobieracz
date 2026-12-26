@@ -258,7 +258,7 @@ class Pobieranie : Service() {
             val opcje = Siec.pytaj("/api/rozmiary", "id" to p.id)
             p.dane.put("ready", Siec.wyslij("/api/przygotuj", JSONObject().put("id", p.id).put("q", p.q)).getString("ready"))
             // w gotowym pliku jest jedna ścieżka dźwięku i najwyżej jedne napisy
-            val a = opcje.lista("audio").let { l -> l.firstOrNull { it.optBoolean("main") } ?: l.firstOrNull() }
+            val a = Mozliwosci.glownyDzwiek(opcje)
             val s = opcje.lista("subs").firstOrNull { it.optString("i") == opcje.tekst("sub") && it.optBoolean("ok") }
             p.dane.put("audio", JSONArray(listOfNotNull(a))).put("subs", JSONArray(listOfNotNull(s?.put("i", "0")))).put("delays", JSONObject())
             Pobrane.zmiana()

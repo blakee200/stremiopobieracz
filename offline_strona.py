@@ -17,7 +17,7 @@ const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body
    catch(e){D.close();throw e}if(!D.open)return}
   const sel=(l,v)=>{const s=el('select',{},...l.map(([k,t])=>el('option',{value:k,textContent:t})));if(l.some(x=>String(x[0])===String(v)))s.value=v;return s},fld=(t,s)=>el('label',{className:'fld'},t,s);
   const named=(x,i)=>[x.name||'nieznany język',x.title,x.info,x.forced&&'tylko wymuszone',x.ok===false&&'obrazkowe'].filter(Boolean).join(', ');
-  const subs=one?sel([...o.subs.map(x=>[x.i,named(x)]),['','bez napisów']],o.sub):null,audio=one&&o.audio.length>1?sel(o.audio.map(x=>[x.i,named(x)]),(o.audio.find(x=>x.main)||o.audio[0]).i):null;
+  const subs=one?sel([...o.subs.map(x=>[x.i,named(x)]),['','bez napisów']],o.sub):null,audio=one&&o.audio.length>1?sel(o.audio.map(x=>[x.i,named(x)]),(o.audio.find(x=>x.i===o.pref)||o.audio.find(x=>x.main)||o.audio[0]).i):null;
   const r=(v,t,d)=>{const i=el('input',{type:'radio',name:'ofb',value:v,checked:(S.burn===false?'0':'1')===v,onchange:()=>quality()});return el('label',{className:'ln'},i,el('span',{},t,el('small',{textContent:d})))};
   const burn=r('1','Na stałe w obrazie','Widać je w każdym odtwarzaczu, a w anime zostają ozdobne style. Przygotowanie trwa dłużej.'),soft=r('0','Do włączenia w odtwarzaczu','Szybciej i bez zmiany obrazu, ale odtwarzacz musi umieć je pokazać.'),how=el('div',{role:'radiogroup',ariaLabel:'Jak dodać napisy',className:'stack',style:'gap:8px'},burn,soft);
   const q=el('select'),info=el('p',{className:'dim s'}),pic=()=>one&&o.subs.find(x=>x.i===subs.value)?.ok===false,burned=()=>(!one||!!subs.value)&&(burn.querySelector('input').checked||pic());

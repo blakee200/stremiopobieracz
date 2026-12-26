@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -651,6 +652,27 @@ def policz(odcinki):
     """Ile sezonów i odcinków już wyszło, bez odcinków specjalnych -> (sezony, odcinki)"""
     wyszly = [s for s, _, _, kiedy in odcinki or [] if s > 0 and kiedy and kiedy <= time.strftime("%Y-%m-%d")]
     return len(set(wyszly)), len(wyszly)
+
+
+def rodzaj_wpisu(w):
+    vid = numer(w) or ""
+    return "anime" if anime.to_anime(vid, (DANE["opisy"].get(vid) or {}).get("genres", [])) else "serial" if w["kind"] == "series" else "film"
+
+
+def rodzaj(sciezka):
+    """-> „film”, „serial” albo „anime”, tak jak dzieli je Biblioteka (film anime to też anime)"""
+    with LOCK:
+        w = DANE["pliki"].get(sciezka)
+        return rodzaj_wpisu(w) if w else "film"
+
+
+def jezyki_dzwieku():
+    """Języki dźwięku, które naprawdę są w plikach -> {rodzaj: [{"code", "name", "count"}]}, od najczęstszych"""
+    kody, ile = {n: k for k, n in JEZYKI.items()}, {"film": Counter(), "serial": Counter(), "anime": Counter()}
+    with LOCK:
+        for w in DANE["pliki"].values():
+            ile[rodzaj_wpisu(w)].update({n for n in w.get("audio") or [] if n not in ("nieznany", "mul", "mis", "zxx")})
+    return {r: [{"code": kody.get(n, n), "name": n, "count": x} for n, x in sorted(c.items(), key=lambda p: (-p[1], p[0]))] for r, c in ile.items()}
 
 
 def do_rekomendacji():

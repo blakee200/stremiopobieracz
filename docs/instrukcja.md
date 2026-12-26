@@ -2,7 +2,7 @@
 
 [← Strona główna i uruchamianie](../README.md)
 
-Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlista, Szukaj, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, Komado na dekoder, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
+Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlista, Szukaj, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, odtwarzanie, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, Komado na dekoder, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
 **Spis treści**
 
@@ -217,6 +217,8 @@ Odcinka nie da się sprawdzić, gdy nie masz tego samego numeru z wcześniejszeg
 - **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
 - **Podsumowanie:** przycisk przy odcinkach (od drugiego), w Bibliotece i w spisie odcinków w odtwarzaczu (w trybie telewizorowym jeden, dla wybranego odcinka). Dopiero po kliknięciu powstaje kilka zdań o poprzednim odcinku albo o całym sezonie do tego miejsca. Pisze je Gemini z napisów, na tym samym kluczu co [tłumaczenie anime](#tłumaczenie-anime-z-angielskiego), ale na osobnym limicie. Dostaje tylko wcześniejsze odcinki, a gdy któryś nie jest oznaczony jako obejrzany, aplikacja najpierw zapyta. Tekst napisów obejrzanych odcinków zostaje na komputerze, więc streszczenie powstanie też po skasowaniu pliku. Gdy napisów nie ma, zostaje opis z katalogu. Gotowe streszczenia są zapamiętywane. Do Google trafia tytuł, opis i tekst napisów tych odcinków.
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Z robi zrzut ekranu, G i H przesuwają napisy, Esc wraca.
+- **Język dźwięku:** w Ustawieniach, w „Odtwarzanie”, wybierasz pierwszy i drugi język osobno dla filmów, seriali i anime. Lista pokazuje tylko języki, które są w Twojej bibliotece. Film włącza się od razu w pierwszym z nich, a gdy go nie ma, w drugim. Tak samo działa to w aplikacjach na telewizor i dekoder oraz przy pobieraniu na iPada lub Maca. Inny język wybrany w trakcie oglądania dotyczy tylko tego tytułu.
+- **Wygląd napisów** zapisuje się na komputerze z Komado, więc jest taki sam na każdym urządzeniu, na którym otwierasz odtwarzacz. Zmienisz go w odtwarzaczu albo w Ustawieniach, w „Odtwarzanie”, z podglądem. Aplikacje na telewizor i dekoder mają własną wielkość napisów.
 - **Ustawienia** w odtwarzaczu (koło zębate): ścieżka dźwiękowa, o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka i wysokość napisów, prędkość oraz wyłączniki trzech automatów powyżej.
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje.
@@ -402,6 +404,7 @@ Gdy polskich napisów do anime nie ma w żadnym źródle albo żadne nie pasują
 
 - „Wypróbuj na przykładowym dialogu” (widoczne po zapisaniu klucza) tłumaczy krótką scenę i pokazuje ją obok oryginału, żeby można było ocenić jakość.
 - Angielskie napisy bierze z pliku. Gdy są tam jako obrazki z Blu-ray (PGS), tekst odczytuje z nich najpierw Gemini, więc taki odcinek zużywa dwa zapytania zamiast jednego. Gdy nie ma ich wcale, z zaznaczonych źródeł, o ile na pewno pasują do dźwięku. Z innych języków nie tłumaczy.
+- Pilnuje, żeby każde tłumaczenie stało przy swojej kwestii. „Sprawdź napisy” wykrywa też gotowe napisy, w których tekst jest o kwestię obok, choć czasy się zgadzają, i „Napraw” ustawia je bez pobierania nowych.
 - Tłumaczy wiernie, bez lokalizacji: imiona, „-san”, nazwy i żarty zostają takie, jak w angielskich.
 - Gdy znalazły się polskie napisy pod inną wersję odcinka (najpierw z AnimeSub.info), ich tekst jest wzorem: aplikacja ustawia go w czasach angielskich, a brakujące kwestie tłumaczy.
 - Ścieżka w filmie nazywa się wtedy „Polski (tłumaczenie automatyczne)” albo „Polski (AnimeSub.info, dopasowane automatycznie)”. Angielskie napisy znikają z pliku tak samo, jak przy zwykłych.

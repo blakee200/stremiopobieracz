@@ -404,6 +404,7 @@ Gdy polskich napisów do anime nie ma w żadnym źródle albo żadne nie pasują
 
 - „Wypróbuj na przykładowym dialogu” (widoczne po zapisaniu klucza) tłumaczy krótką scenę i pokazuje ją obok oryginału, żeby można było ocenić jakość.
 - Angielskie napisy bierze z pliku. Gdy są tam jako obrazki z Blu-ray (PGS), tekst odczytuje z nich najpierw Gemini, więc taki odcinek zużywa dwa zapytania zamiast jednego. Gdy nie ma ich wcale, z zaznaczonych źródeł, o ile na pewno pasują do dźwięku. Z innych języków nie tłumaczy.
+- Pilnuje, żeby każde tłumaczenie stało przy swojej kwestii. „Sprawdź napisy” wykrywa też gotowe napisy, w których tekst jest o kwestię obok, choć czasy się zgadzają, i „Napraw” ustawia je bez pobierania nowych.
 - Tłumaczy wiernie, bez lokalizacji: imiona, „-san”, nazwy i żarty zostają takie, jak w angielskich.
 - Gdy znalazły się polskie napisy pod inną wersję odcinka (najpierw z AnimeSub.info), ich tekst jest wzorem: aplikacja ustawia go w czasach angielskich, a brakujące kwestie tłumaczy.
 - Ścieżka w filmie nazywa się wtedy „Polski (tłumaczenie automatyczne)” albo „Polski (AnimeSub.info, dopasowane automatycznie)”. Angielskie napisy znikają z pliku tak samo, jak przy zwykłych.

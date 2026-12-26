@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import biblioteka
+import kolejnosc
 import napisy
 import wydajnosc
 
@@ -300,7 +301,14 @@ def dokladnie(p, e):
                 if ile < max(5, 3 * e["minuty"]):       # same szyldy albo wstawki w obcym języku
                     wynik = ("niepelne", 0.0, None)
                 else:
+                    # dźwięk potwierdza tylko czasy; tekst przy złych kwestiach trzeba poprawić przed porównaniem
+                    popr = kolejnosc.popraw(srt) if plik.suffix == ".srt" else ""
+                    if popr:
+                        plik = t / f"tekst{nr}.srt"
+                        plik.write_text(popr, encoding="utf-8")
                     wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"], p)
+                    if popr and wynik[0] == "dobre":
+                        wynik = ("przesuniete", 0.0, plik)
             else:
                 zrodlo = p.with_name(n["plik"])
                 ass = zrodlo.suffix.lower() in (".ass", ".ssa")

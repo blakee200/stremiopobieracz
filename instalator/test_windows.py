@@ -3,6 +3,7 @@
 python test_windows.py instalator.exe folder_na_zrzuty      (GitHub Actions; na zwykłym komputerze nie uruchamiać,
 bo podstawia własne ustawienia w %LOCALAPPDATA%\\stremiopobieracz)"""
 import base64
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -215,7 +216,13 @@ def mangi(p):
     ok("Mangi: dodatek do PDF-ów działa", "pypdfium2" in w.stdout, w.stderr[-600:])
 
 
+def port_podgladu():
+    with contextlib.suppress(OSError), urllib.request.urlopen("http://127.0.0.1:9333/json/version", timeout=3):
+        return True
+
+
 def strona(pw):
+    czekaj("podgląd okna odpowiada", port_podgladu, 30)       # ramka okna pokazuje się, zanim wystartuje silnik strony
     b = pw.chromium.connect_over_cdp("http://127.0.0.1:9333")
     return b, czekaj("strona w oknie", lambda: next((p for c in b.contexts for p in c.pages if p.url.startswith(NOWY)), None))
 

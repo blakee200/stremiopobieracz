@@ -674,6 +674,12 @@ def napraw_jeden(s):
             zapamietaj_powod(out)
             dodano(str(out))
         except (napisy.Limit, napisy.Niedostepne, BrakNapisow) as x:
+            if p.is_file() and e["odcisk"][:2] != [p.stat().st_size, p.stat().st_mtime]:       # z anime zniknęło „Signs & Songs”
+                with contextlib.suppress(napisy.BladApi, OSError, ValueError):
+                    nowy = zawartosc(p)
+                    with LOCK:
+                        DANE["pliki"][s] = nowy
+                    zmieniono(s, s)
             nieudane(s, str(x))
             zapamietaj_powod(s, str(x), x.ponow, niepewne=bool(czeka and czeka.get("niepewne")))
             odloz_reszte(s)

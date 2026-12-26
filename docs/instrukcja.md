@@ -388,6 +388,8 @@ Jeśli pobrany film ma już w sobie pełne napisy w Twoim języku (także bez po
 - **Są przesunięte:** aplikacja je poprawia, też bez pobierania nowych.
 - **Nie pasują, są niepełne albo nie ma pewności:** szuka w bazach, a powód widać przy filmie.
 
+**Anime bez polskich napisów:** gdy nie ma ich nigdzie, a w pliku są pełne napisy i osobna ścieżka „Signs & Songs” w tym samym języku, ta druga znika, a pełne włączają się same. Jeśli „Signs & Songs” to jedyne napisy, zostają.
+
 Polskie napisy zapisane jako obrazki (z Blu-ray albo DVD) nie wystarczają, bo odtwarzacz Komado ich nie pokaże, więc aplikacja szuka wtedy tekstowych.
 
 Napisy z baz dopasowuje do dźwięku silnikiem [LAPSE](https://github.com/Schwponaco-org/lapse) z pakietu [AutoSubSync](https://github.com/denizsafak/AutoSubSync), który poprawia przesunięcie, inną liczbę klatek na sekundę i wycięte sceny oraz podaje, jak bardzo jest pewny wyniku. Gdy jest pewny, na tym koniec. Gdy nie jest, pozostałe dwa silniki ruszają jednocześnie: ffsubsync też słucha dźwięku, a trzeci dopasowuje polskie napisy do angielskich z filmu (tekstowych albo obrazkowych z Blu-ray; gdy ich nie ma, do innych obcych). Potem wspólny miernik (`miernik.py`) sprawdza, jak dobrze każdy wynik pokrywa się z mową i z obcymi napisami, i wybiera najlepszy. Od 7 punktów napisy pasują, obce mają do 5. Dopiero potem aplikacja próbuje kolejnych napisów z baz. Tak samo działa sprawdzanie biblioteki. Niepewnych nie wbudowuje bez pytania: zapisuje najlepsze z nich obok filmu i pisze, czy mogą nie pasować, czy raczej są do innego filmu.

@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.3"
-NUMER = 4           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.4"
+NUMER = 5           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -89,7 +89,7 @@ button{font:inherit;color:inherit;border:0;background:none;text-align:left}[hidd
 /* tytuł */
 .tyt .op{height:470px}.tyt .op h1{font-size:62px}.tyt .op .tr{-webkit-line-clamp:4}.tyt .rz{padding:30px 90px 0}.tyt .rz.s{padding-top:22px;flex-wrap:nowrap;overflow:hidden}.pod{padding:4px 90px 0;font-size:22px;color:var(--szary)}
 /* pobrane */
-.naz{padding:54px 90px 20px}.naz h1{font-size:54px}.pams{display:flex;gap:60px;margin-top:22px}.pam{flex:1;max-width:1100px}.pam .dim{font-size:23px}.pa{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#ffffff1f;margin:10px 0}.pa .ko{background:var(--fiolet2)}.pa .in{background:#8d889f}.ile{color:var(--fiolet2)}.wie{flex:1;overflow:hidden;padding:0 90px;scroll-behavior:smooth}.w{display:block;width:100%;padding:20px 32px;margin:8px 0;border-radius:16px;background:#ffffff18}.w b,.w small{display:block}.w small{font-size:22px;color:var(--szary)}.w .c{height:6px;border-radius:3px;background:#ffffff26;margin-top:12px}.w .c i{display:block;height:100%;border-radius:3px;background:var(--fiolet2)}.w.on{background:var(--jasny);color:var(--ciemny)}.w.on small{color:#55506a}
+.naz{padding:54px 90px 20px}.naz h1{font-size:54px}.pams{display:flex;gap:60px;margin-top:22px}.pam{flex:1;max-width:1100px}.pam .dim{font-size:23px}.pa{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#ffffff1f;margin:10px 0}.pa .ko{background:var(--fiolet2)}.pa .in{background:#8d889f}.ile{color:var(--fiolet2)}.wie{flex:1;overflow:hidden;padding:0 90px;scroll-behavior:smooth}.w{display:block;width:100%;padding:20px 32px;margin:8px 0;border-radius:16px;background:#ffffff18}.w b,.w small{display:block}.w small{font-size:22px;color:var(--szary)}.w .c{height:6px;border-radius:3px;background:#ffffff26;margin-top:12px}.w .c i{display:block;height:100%;border-radius:3px;background:var(--fiolet2)}.zn .w{position:relative;padding-left:100px}.zn .w::before{content:'';position:absolute;left:32px;top:50%;width:36px;height:36px;margin-top:-20px;border:3px solid #8d889f;border-radius:10px;box-sizing:border-box;font:700 26px/30px sans-serif;text-align:center;color:#fff}.zn .w.tak::before{content:'✓';background:var(--fiolet2);border-color:var(--fiolet2);color:var(--ciemny)}.w.on{background:var(--jasny);color:var(--ciemny)}.w.on small{color:#55506a}
 /* łączenie */
 .lacz{align-items:center;justify-content:center;text-align:center;gap:30px;padding:0 200px}.lacz h1{font-size:58px}.kod{font-size:130px;font-weight:800;letter-spacing:.15em;color:var(--fiolet2);line-height:1;padding-left:.15em}.lacz p{font-size:30px;color:var(--szary);white-space:pre-line;max-width:1200px;line-height:1.5}
 /* okno */
@@ -176,7 +176,7 @@ function klawisz(e){const k=KLAW[e.keyCode],w=okna().length?okna()[okna().length
  if(k==='wyjdz')return zamknijApke();
  if(k!=='ok'){clearTimeout(dlugo);wcis=null}
  if(!w&&ODT.id&&ODT.klawisz(k,e.repeat))return;
- if(k==='wstecz'){if(e.repeat)return;if(w)return w._zamknij(true);if(ODT.id)return ODT.zamknij();return cofnij()}
+ if(k==='wstecz'){if(e.repeat)return;if(w)return w._zamknij(true);if(ODT.id)return ODT.zamknij();const e_=EKR[EKR.length-1];if(e_&&e_.wstecz&&e_.wstecz())return;return cofnij()}
  if(k==='ok'){if(e.repeat||wcis)return;wcis=FOK;const f=FOK;if(f&&f._dlugo)dlugo=setTimeout(()=>{wcis=null;if(FOK===f)f._dlugo()},650);return}
  if(['lewo','prawo','gora','dol'].includes(k))ruch(k)}
 document.addEventListener('keydown',klawisz);
@@ -237,7 +237,10 @@ const Pobrane={l:ls.daj('pobrane',[]),sl:new Set,trwa:null,sprawdzone:0,
  opis(p){return p.stan==='gotowe'?(this.jestPlik(p)?gb(p.jest||p.rozmiar)+(p.q>0?`, ${p.q}p`:''):'Dysk z tym plikiem nie jest podłączony'):p.stan==='pobiera'?`Pobieranie: ${gb(p.jest)} z ${gb(p.rozmiar)}`:p.stan==='przygotowanie'?`Komputer przygotowuje plik${p.pct?`: ${Math.round(p.pct)}%`:''}`:p.stan==='blad'?p.blad||'Nie udało się pobrać':p.stan==='pauza'?'Wstrzymane':'Czeka w kolejce'},
  proc(p){return p.stan==='przygotowanie'?p.pct||0:p.rozmiar?Math.min(100,(p.jest||0)/p.rozmiar*100):0},
  dodaj(film,q,dysk){if(this.daj(film.id))return;this.l.push({id:film.id,film,q,kat:dysk.kat,glowny:dysk.glowny||'',stan:'czeka',rozmiar:q<0?film.size:0,jest:0,plik:'',napisy:{}});this.zmiana();this.rusz()},
- async usun(p){if(this.trwa===p){p.stop=true;if(p.nr!==undefined)mus(()=>TZ.download.cancel(p.nr))}this.l=this.l.filter(x=>x!==p);this.zmiana();for(const f of[p.plik,...Object.values(p.napisy||{}),p.plakat,p.kadr])await Pliki.usun(f);if(p.przyg)pyt('/api/przygotowany/usun',null,{id:p.przyg}).catch(()=>{});this.zmiana()},
+ usun(p){return this.usunWiele([p])},
+ /** Najpierw wszystkie znikają z listy, żeby kolejka nie zaczęła pobierać czegoś, co też jest do usunięcia. */
+ async usunWiele(l){for(const p of l)if(this.trwa===p){p.stop=true;if(p.nr!==undefined)mus(()=>TZ.download.cancel(p.nr))}this.l=this.l.filter(x=>!l.includes(x));this.zmiana();
+  for(const p of l){for(const f of[p.plik,...Object.values(p.napisy||{}),p.plakat,p.kadr])await Pliki.usun(f);if(p.przyg)pyt('/api/przygotowany/usun',null,{id:p.przyg}).catch(()=>{})}this.zmiana()},
  wstrzymaj(p){const byl=p.stan;p.stan='pauza';if(this.trwa===p&&byl==='pobiera'){mus(()=>TZ.download.pause(p.nr))}this.zmiana()},
  wznow(p){p.blad='';if(this.trwa===p&&p.nr!==undefined){p.stan='pobiera';try{TZ.download.resume(p.nr)}catch(e){p.stan='czeka'}}else p.stan='czeka';this.zmiana();this.rusz()},
  start(){for(const p of this.l){delete p.stop;delete p.nr;if(['pobiera','przygotowanie'].includes(p.stan))p.stan='czeka'}this.rusz()},
@@ -256,6 +259,7 @@ const Pobrane={l:ls.daj('pobrane',[]),sl:new Set,trwa:null,sprawdzone:0,
   for(const[k,u]of[['plakat',p.film.poster],['kadr',p.film.background]])if(u)p[k]=await this.plikiem(sam,obraz(u),p.id+'-'+k+'.jpg').catch(()=>'');
   p.stan='gotowe';if(p.przyg)pyt('/api/przygotowany/usun',null,{id:p.przyg}).catch(()=>{})}};
 const tekst=(url,ms)=>new Promise((ok,zle)=>{const x=new XMLHttpRequest();x.open('GET',url);x.timeout=ms;x.onload=()=>x.status===200?ok(x.responseText):zle(new Error('błąd '+x.status));x.onerror=x.ontimeout=()=>zle(new Error(BRAK));x.send()});
+const plikow=n=>n+(n===1?' plik':n%10>1&&n%10<5&&(n%100<12||n%100>14)?' pliki':' plików');
 /** Ile miejsca zajmują filmy z Komado na danym dysku. */
 const zKomado=d=>Pobrane.l.filter(p=>p.kat===d.kat&&(p.plik||p.stan==='pobiera'||p.nr!==undefined)).reduce((s,p)=>s+(p.jest||0),0);
 const wolneZ=d=>d.wolne<0?'telewizor nie podał wolnego miejsca':`wolne ${gb(d.wolne)}${d.razem?' z '+gb(d.razem):''}`;
@@ -353,12 +357,19 @@ async function wyborPobierania(pliki,nazwa,jest){if(!jest)return komunikat('Nie 
 async function dodajPob(pliki,pierw,q,dysk,opis){try{const poz=await pyt('/api/pozycja',{key:pierw.key}),mi=pierw.kind==='series'?await pyt('/api/miniatury',{key:pierw.key},null,30000).catch(()=>[]):[];for(const x of pliki){const f=x.id===pierw.id?pierw:await pyt('/tv/film',{id:x.id},null,60000);for(const k of['description','year','rating','genres'])f[k]=poz[k];f.minutes=x.minutes;f.quality=x.quality;f.mini=mi.find(m=>m.season===f.season&&m.episode===f.episode)||null;Pobrane.dodaj(f,q,dysk)}dymek(opis?`Dodane do pobierania: ${opis}. Jakość zmienisz w Ustawieniach.`:'Dodane do pobierania.')}catch(e){komunikat('Nie udało się zacząć pobierania',e.message)}}
 function menuPobranego(p){const l=[],g=p.stan==='gotowe';if(g&&Pobrane.gotowy(p.id))l.push({t:'Oglądaj',i:'graj',f:()=>ODT.graj(p.id)});if(['pobiera','czeka','przygotowanie'].includes(p.stan))l.push({t:'Wstrzymaj',i:'pauza',f:()=>Pobrane.wstrzymaj(p)});if(['pauza','blad'].includes(p.stan))l.push({t:p.stan==='blad'?'Spróbuj ponownie':'Wznów pobieranie',i:'pobierz',f:()=>Pobrane.wznow(p)});
  l.push({t:g?'Usuń z telewizora':'Anuluj pobieranie',f:()=>g?menu('Usunąć z telewizora?',[{t:'Zostaw'},{t:'Usuń',f:()=>Pobrane.usun(p)}],'Plik na komputerze zostaje bez zmian.'):Pobrane.usun(p)});menu(p.film.name+(p.film.episode==null?'':', '+podpis(p.film)),l,Pobrane.opis(p))}
-function ListaPobranych(){let miT=0,miS='',miI=0;const mi=el('div',{cls:'pams'}),li=el('div',{cls:'wie'}),pu=el('p',{cls:'dim',st:'padding:20px 90px'},'Nic tu jeszcze nie ma. Wybierz film albo odcinek i „Pobierz na telewizor”, a obejrzysz go też przy wyłączonym komputerze.'),kol=['pobiera','przygotowanie','czeka','pauza','blad','gotowe'],w=el('div',{cls:'ekran'},el('div',{cls:'naz'},el('h1',{},'Pobrane na telewizor'),mi),pu,li);
- function rysuj(){const l=[...Pobrane.l].sort((a,b)=>kol.indexOf(a.stan)-kol.indexOf(b.stan)||a.film.name.localeCompare(b.film.name,'pl')||(a.film.season||0)-(b.film.season||0)||(a.film.episode||0)-(b.film.episode||0)),st=new Map([...li.children].map(x=>[x._p,x]));
-  const n=l.map(p=>{let x=st.get(p);if(!x){const b=el('button',{cls:'f w'},el('b',{},p.film.name+(p.film.episode==null?'':', '+podpis(p.film))),el('small',{}),el('div',{cls:'c'},el('i',{})));b._klik=()=>menuPobranego(p);x=el('div',{'data-rz':''},b);x._p=p}const b=x.firstChild;b.children[1].textContent=Pobrane.opis(p);b.children[2].hidden=p.stan==='gotowe';b.children[2].firstChild.style.width=Pobrane.proc(p)+'%';return x});
+/** „Zaznacz” (albo przytrzymanie OK) włącza wybieranie: wtedy OK zaznacza pliki, a „Usuń zaznaczone” kasuje je naraz. */
+function ListaPobranych(){let miT=0,miS='',miI=0,zn=null;const gu=el('div',{cls:'rz','data-rz':'',st:'margin-top:24px'}),mi=el('div',{cls:'pams'}),li=el('div',{cls:'wie'}),pu=el('p',{cls:'dim',st:'padding:20px 90px'},'Nic tu jeszcze nie ma. Wybierz film albo odcinek i „Pobierz na telewizor”, a obejrzysz go też przy wyłączonym komputerze.'),kol=['pobiera','przygotowanie','czeka','pauza','blad','gotowe'],w=el('div',{cls:'ekran'},el('div',{cls:'naz'},el('h1',{},'Pobrane na telewizor'),mi,gu),pu,li),b1=guzik('Zaznacz','ok',()=>zn?usunZn():tryb(new Set)),b2=guzik('Zaznacz wszystko','',()=>{zn=new Set(zn.size<Pobrane.l.length?Pobrane.l:[]);rysuj()}),b3=guzik('Anuluj','',()=>tryb(null));gu.append(b1,b2,b3);
+ const pierwszy=()=>li.firstChild?li.firstChild.firstChild:b1;
+ function tryb(x){zn=x;rysuj();if(!FOK||gu.contains(FOK))fok(zn||!li.firstChild?pierwszy():b1,true)}
+ const klik=p=>{if(!zn)return menuPobranego(p);zn.has(p)?zn.delete(p):zn.add(p);rysuj()};
+ function usunZn(){const l=Pobrane.l.filter(p=>zn.has(p)),n=l.length;if(!n)return komunikat('Nic nie jest zaznaczone','Najedź na film albo odcinek i naciśnij OK, żeby go zaznaczyć.');menu(`Usunąć z telewizora: ${plikow(n)}?`,[{t:'Zostaw'},{t:'Usuń',f:()=>{tryb(null);Pobrane.usunWiele(l);dymek('Usunięte z telewizora: '+plikow(n)+'.')}}],`${zwolni(l)}Pliki na komputerze zostają bez zmian.`)}
+ const zwolni=l=>{const b=l.reduce((s,p)=>s+(p.jest||0),0);return b?`Zwolni się ${gb(b)}. `:''};
+ function rysuj(){if(zn)for(const p of zn)if(!Pobrane.l.includes(p))zn.delete(p);if(!Pobrane.l.length)zn=null;gu.hidden=!Pobrane.l.length;if(gu.hidden&&gu.contains(FOK))fok(null);b2.hidden=b3.hidden=!zn;b1.firstChild.style.display=zn?'none':'';b1.lastChild.textContent=zn?`Usuń zaznaczone (${zn.size})`:'Zaznacz';b2.lastChild.textContent=zn&&zn.size===Pobrane.l.length?'Odznacz wszystko':'Zaznacz wszystko';li.classList.toggle('zn',!!zn);
+  const l=[...Pobrane.l].sort((a,b)=>kol.indexOf(a.stan)-kol.indexOf(b.stan)||a.film.name.localeCompare(b.film.name,'pl')||(a.film.season||0)-(b.film.season||0)||(a.film.episode||0)-(b.film.episode||0)),st=new Map([...li.children].map(x=>[x._p,x]));
+  const n=l.map(p=>{let x=st.get(p);if(!x){const b=el('button',{cls:'f w'},el('b',{},p.film.name+(p.film.episode==null?'':', '+podpis(p.film))),el('small',{}),el('div',{cls:'c'},el('i',{})));b._klik=()=>klik(p);b._dlugo=()=>{if(!zn)tryb(new Set([p]));else klik(p)};x=el('div',{'data-rz':''},b);x._p=p}const b=x.firstChild;b.classList.toggle('tak',!!zn&&zn.has(p));b.children[1].textContent=Pobrane.opis(p);b.children[2].hidden=p.stan==='gotowe';b.children[2].firstChild.style.width=Pobrane.proc(p)+'%';return x});
   if(n.length!==li.children.length||n.some((x,i)=>li.children[i]!==x)){const nr=[...li.children].findIndex(x=>x.contains(FOK));li.replaceChildren(...n);if(nr>=0&&!okna().length&&n.length&&!li.contains(FOK))fok(n[Math.min(nr,n.length-1)].firstChild,true)}pu.hidden=!!l.length}
  const miejsce=()=>{const s=Pobrane.l.map(p=>p.id+p.stan).join();if(s===miS&&Date.now()-miT<3000)return;miS=s;miT=Date.now();Pliki.dyski().then(l=>mi.replaceChildren(...l.map(pamiec)))};
- const z=()=>{rysuj();miejsce()};return{w,pokaz(){tlo('');Pobrane.sl.add(z);miT=0;z();clearInterval(miI);miI=setInterval(miejsce,5000)},ukryj(){Pobrane.sl.delete(z);clearInterval(miI)}}}
+ const z=()=>{rysuj();miejsce()};return{w,wstecz(){if(!zn)return false;tryb(null);return true},pokaz(){tlo('');Pobrane.sl.add(z);miT=0;z();if(!w._fok&&li.firstChild)fok(pierwszy(),true);clearInterval(miI);miI=setInterval(miejsce,5000)},ukryj(){Pobrane.sl.delete(z);clearInterval(miI)}}}
 
 // ---------- ustawienia: dźwięk i styl napisów wspólne z komputerem, wielkość napisów i jakość pobierania tylko na telewizorze ----------
 const LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'};

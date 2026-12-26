@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.8"
-NUMER = 9           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.9"
+NUMER = 10          # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -235,15 +235,21 @@ const Pliki={
 
 /** Pobrane na telewizor. Stany: czeka, przygotowanie, pobiera, pauza, blad, gotowe. q: -1 oryginał, 0 obraz bez zmian z dźwiękiem AAC, reszta to wysokość obrazu. */
 const Pobrane={l:ls.daj('pobrane',[]),sl:new Set,trwa:null,sprawdzone:0,
+ /** Które napisy skopiować: w wybranym języku i domyślne, a do tego pełne angielskie i pełne w języku domyślnych, bo domyślne bywają same „Signs & Songs”. */
+ doKopii(film){const moj=film.lang||'pl',gl=film.subs.find(x=>x.main),waga=x=>x.i[0]==='x'||x.lang===moj?0:!x.forced&&(!x.lang||x.main||x.lang==='en'||gl&&x.lang===gl.lang)?1:!x.lang||x.main?2:3;
+  return film.subs.filter(x=>x.ok&&waga(x)<3).sort((a,b)=>waga(a)-waga(b)).slice(0,6)},
  /** Kopiuje napisy tekstowe na telewizor. -> {ścieżka: plik} */
- async napisyDo(p,film){const w={},moj=film.lang||'pl',l=film.subs.filter(x=>x.ok&&(x.i[0]==='x'||x.lang===moj||!x.lang||x.main)).slice(0,4),nr=Date.now().toString(36);
+ async napisyDo(p,film,l=this.doKopii(film)){const w={},nr=Date.now().toString(36);
   for(const x of l)try{const t=await tekst(adr('/tv/napisy',{id:p.id,s:x.i}),600000);if(t.includes('"koniec"')){const f='wgt-private/'+p.id+'-'+x.i+'-'+nr+'.txt';if(Pliki.pisz(f,t))w[x.i]=f}}catch(e){log('napisy do pobranego: '+e.message)}return w},
  /** Napisy na komputerze mogły się zmienić po pobraniu filmu: przybyło tłumaczenie albo poprawiono czasy. -> czy są nowe */
- async odswiez(p){if(p.sprawdza||!PC)return false;Object.defineProperty(p,'sprawdza',{value:true,configurable:true});try{const f=await pyt('/tv/film',{id:p.id},null,30000),zn=o=>JSON.stringify([o.size,o.subs]);if(zn(f)===zn(p.film)){if(JSON.stringify(f.delays)!==JSON.stringify(p.film.delays)){p.film.delays=f.delays;this.zmiana()}return false}
+ async odswiez(p){if(p.sprawdza||!PC)return false;Object.defineProperty(p,'sprawdza',{value:true,configurable:true});try{const f=await pyt('/tv/film',{id:p.id},null,30000),zn=o=>JSON.stringify([o.size,o.subs]);if(zn(f)===zn(p.film)){if(JSON.stringify(f.delays)!==JSON.stringify(p.film.delays)){p.film.delays=f.delays;this.zmiana()}return await this.dokopiuj(p)}
    // odcinek pobrany na komputer od nowa może być innym wydaniem, a wtedy jego napisy nie pasują do starej kopii
    const w=o=>JSON.stringify([o.video,o.height,o.audio.map(x=>[x.lang,x.info])]);if(Math.abs(f.dur-p.film.dur)>2||w(f)!==w(p.film))return false;
    const n=await this.napisyDo(p,f),ma=Object.keys(n).length;if(!this.l.includes(p)||!ma&&f.subs.some(x=>x.ok)){for(const x of Object.values(n))await Pliki.usun(x);return false}
    const stare=Object.values(p.napisy||{});p.napisy=n;p.film={...p.film,subs:f.subs,delays:f.delays,lang:f.lang,size:f.size};this.zmiana();for(const x of stare)await Pliki.usun(x);log('nowe napisy do pobranego '+p.id);return true}catch(e){return false}finally{delete p.sprawdza}},
+ /** Filmy pobrane starszą wersją aplikacji nie mają wszystkich napisów. Próbujemy raz na uruchomienie. -> czy coś doszło */
+ async dokopiuj(p){const l=this.doKopii(p.film).filter(x=>!(p.napisy||{})[x.i]);if(!l.length||p.dokopiowane)return false;Object.defineProperty(p,'dokopiowane',{value:true,configurable:true});
+  const n=await this.napisyDo(p,p.film,l);if(!Object.keys(n).length)return false;if(!this.l.includes(p)){for(const x of Object.values(n))await Pliki.usun(x);return false}p.napisy={...p.napisy,...n};this.zmiana();log('brakujące napisy do pobranego '+p.id);return true},
  async odswiezWszystkie(){if(Date.now()-this.sprawdzone<1800000)return;this.sprawdzone=Date.now();for(const p of[...this.l])if(p.stan==='gotowe'&&!ODT.id)await this.odswiez(p)},
  daj(id){return this.l.find(p=>p.id===id)},gotowy(id){const p=this.daj(id);return p&&p.stan==='gotowe'&&this.jestPlik(p)?p:null},
  jestPlik(p){if(p._j===undefined||Date.now()-p._jt>5000){Object.defineProperties(p,{_j:{value:Pliki.jest(p.plik),configurable:true},_jt:{value:Date.now(),configurable:true}})}return p._j},

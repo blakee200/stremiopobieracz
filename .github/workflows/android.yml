@@ -3,8 +3,6 @@
 name: Android TV
 on:
   workflow_dispatch:
-  push:
-    branches: ['claude/project-thread-h3ques']
   pull_request:
     paths: ['android/app/**', 'android/*.kts', 'android/*.py', 'dekoder.py', '.github/workflows/android.yml']
 permissions:

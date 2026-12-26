@@ -13,6 +13,10 @@ concurrency:
 jobs:
   aplikacja:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 30, 31]       # Android 9, 11 i 12; dekoder Play Now TV Box 2 ma 9 albo 12
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +37,7 @@ jobs:
       - name: Emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           target: android-tv
           arch: x86
           profile: tv_1080p

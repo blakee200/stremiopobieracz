@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.6"
-NUMER = 7           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.7"
+NUMER = 8           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -101,6 +101,9 @@ button{font:inherit;color:inherit;border:0;background:none;text-align:left}[hidd
 #od .gora_{position:absolute;left:0;right:0;top:0;padding:48px 90px 100px;display:flex;align-items:flex-start;background:linear-gradient(#000c,#0000)}#od .gora_ div{flex:1}#od .gora_ b{display:block;font-size:42px}#od .gora_ span{color:#d6d2e4}
 #od .dol{position:absolute;left:0;right:0;bottom:0;padding:120px 90px 48px;background:linear-gradient(0deg,#000e,#0009 60%,#0000)}.os{display:flex;align-items:center;gap:20px;font-variant-numeric:tabular-nums}.pasek{position:relative;flex:1;height:56px}.pasek i{position:absolute;top:50%;height:8px;margin-top:-4px;border-radius:4px;left:0}.pasek .t0{right:0;background:#ffffff40}.pasek .te{background:var(--jasny)}.pasek .fr{background:var(--fiolet2)}.pasek .g{width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:var(--jasny)}.pasek.on{transform:none}.pasek.on i{height:12px;margin-top:-6px}.pasek.on .g{width:32px;height:32px;margin:-16px 0 0 -16px}
 #od .dol .rz{margin-top:12px}#od .prz{flex:1}#pom{position:absolute;right:90px;bottom:290px}#sr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:18px 44px;border-radius:26px;background:#000000b3;font-size:58px;font-weight:700}
+/* karta następnego odcinka i czarna zasłona między odcinkami */
+#kn{position:absolute;right:90px;bottom:84px;width:620px;border-radius:22px;overflow:hidden;background:#1b1926f2;animation:kn .4s ease-out}@keyframes kn{from{opacity:0;transform:translateY(40px)}}#od.widac #kn{bottom:300px}#kn .o{position:relative;height:300px;background:#0d0b14}#kn .o img,#zc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#kn .o:empty{display:none}#kn .t{padding:20px 28px 0}#kn small,#zc small{display:block;font-size:22px;color:var(--szary)}#kn b{display:block;font-size:32px;line-height:1.25;margin:2px 0}#kn .rz{padding:18px 28px 26px}#kn .p{position:relative;overflow:hidden}#kn .p span{position:relative}#kn .wy{position:absolute;left:0;top:0;bottom:0;width:0;background:#ffffff40;transition:width .15s linear}#kn .on .wy{background:#7650ee55}
+#zc{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s}#od.przejscie #zc{opacity:1}#zc img{opacity:.35}#zc div{position:absolute;left:90px;bottom:90px;max-width:1300px}#zc b{display:block;font-size:54px;line-height:1.2}#zc span{font-size:30px;color:#d6d2e4}#od.przejscie #na,#od.przejscie #kn{display:none}#od.przejscie #kr{left:auto;right:90px;top:auto;bottom:90px;width:64px;height:64px;margin:0;border-width:7px}
 #kr{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px;border:10px solid #ffffff30;border-top-color:#fff;border-radius:50%;animation:kr 1s linear infinite}@keyframes kr{to{transform:rotate(1turn)}}
 #na{position:absolute;left:120px;right:120px;bottom:76px;text-align:center;white-space:pre-line;font-weight:600;font-size:58px;line-height:1.25;color:#fff;-webkit-text-stroke:0;text-shadow:3px 0 2px #000,-3px 0 2px #000,0 3px 2px #000,0 -3px 2px #000,2px 2px 2px #000,-2px 2px 2px #000,2px -2px 2px #000,-2px -2px 2px #000,0 4px 12px #000}#na .gg{position:fixed;left:120px;right:120px;top:70px}.nl{-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .22em;border-radius:.12em}#od.widac #na{bottom:290px!important}
 /* ustawienia */
@@ -412,15 +415,16 @@ function Ustawienia(){const p=el('div',{},el('span',{cls:'nl'},'Tak będą wygl�
 // ---------- odtwarzacz ----------
 const AV=()=>WA&&WA.avplay,UST=ls.daj('ustawienia',{dzwiek:'',napisy:'auto',wielkosc:1,pomijaj:true,jakosc:0}),zapUst=()=>ls.zap('ustawienia',UST);if(UST.pobieranie===undefined)UST.pobieranie='pytaj';
 const ODT=(()=>{
-let film=null,lok=null,id='',gen=0,strumien=false,h264=false,jakosc=0,baza=0,dl=0,audio=-1,sub='',opoz=0,kw=[],kwStan='',kwOd=0,kwX=null,seg={},pomin={},zerw=0,cel=null,celT=0,zapT=0,chT=0,srT=0,tik=0,gra=false,chceGrac=true,bufor=false,ruszyl=false,skokTrwa=false,ostRuch=0,ostCzas=-1,koniec=false,ladT=0,wersjaLad=0,startDo=null,skokZly=0;
+let film=null,lok=null,id='',gen=0,strumien=false,h264=false,jakosc=0,baza=0,dl=0,audio=-1,sub='',opoz=0,kw=[],kwStan='',kwOd=0,kwX=null,seg={},pomin={},zerw=0,cel=null,celT=0,zapT=0,chT=0,srT=0,tik=0,gra=false,chceGrac=true,bufor=false,ruszyl=false,skokTrwa=false,ostRuch=0,ostCzas=-1,koniec=false,ladT=0,wersjaLad=0,startDo=null,skokZly=0,P=null,idzie=false,zostan=false,odl=null,odlT=0;
 const stan=()=>mus(()=>AV().getState(),'NONE');
 const od=$('od'),h=el('b',{}),pt=el('span',{}),zg=el('span',{st:'font-size:30px'}),cz=el('span',{}),ko=el('span',{}),te=el('i',{cls:'te'}),gg=el('i',{cls:'g'}),frs=el('span',{}),pasek=el('div',{cls:'f pasek'},el('i',{cls:'t0'}),te,frs,gg),na=el('div',{id:'na'}),sr=el('div',{id:'sr',hidden:true}),kr=el('div',{id:'kr'});
 const bg=guzik('Pauza','pauza',()=>przelacz(),'m'),bn=guzik('Następny','dalej',()=>nastepny(),'m'),bo=guzik('Odcinki','lista',()=>odcinkiM(),'m'),bs=guzik('Napisy','napisy',()=>menuNapisow(),'m'),bd=guzik('Dźwięk','dzwiek',()=>menuDzwieku(),'m'),bj=guzik('Jakość','jakosc',()=>menuJakosci(),'m'),po=guzik('','dalej',()=>pominF(),'gl');
+const wy=el('i',{cls:'wy'}),k1=guzik('Odtwórz teraz','graj',()=>skonczony(),'m gl'),k2=guzik('Zostań tutaj','',()=>{zostan=true;karta(false)},'m'),knO=el('div',{cls:'o'}),knB=el('b',{}),knS=el('small',{}),kn=el('div',{id:'kn',hidden:true},knO,el('div',{cls:'t'},el('small',{},'Następny odcinek'),knB,knS),el('div',{cls:'rz','data-rz':''},k1,k2)),zc=el('div',{id:'zc'});k1.prepend(wy);
 const gora=el('div',{cls:'gora_',hidden:true},el('div',{},h,pt),zg),dol=el('div',{cls:'dol',hidden:true},el('div',{cls:'os','data-rz':''},cz,pasek,ko),el('div',{cls:'rz','data-rz':''},bg,bn,el('span',{cls:'prz'}),bo,bs,bd,bj)),pom=el('div',{id:'pom','data-rz':'',hidden:true},po);
-od.append(na,kr,gora,dol,sr,pom);pasek._klik=()=>przelacz();
+od.append(zc,na,kr,gora,dol,sr,pom,kn);pasek._klik=()=>przelacz();
 const widac_=()=>!dol.hidden;
-function pokaz(naPasek){gora.hidden=dol.hidden=false;od.classList.add('widac');rysuj();if(naPasek!==false&&(!FOK||!od.contains(FOK)||FOK===po))fok(pasek);clearTimeout(chT);chT=setTimeout(()=>{if(gra&&!okna().length)schowaj();else pokaz(false)},4500)}
-function schowaj(){clearTimeout(chT);gora.hidden=dol.hidden=true;od.classList.remove('widac');if(!okna().length)fok(pom.hidden?null:po)}
+function pokaz(naPasek){gora.hidden=dol.hidden=false;od.classList.add('widac');rysuj();if(naPasek!==false&&(!FOK||!od.contains(FOK)||FOK===po||kn.contains(FOK)))fok(pasek);clearTimeout(chT);chT=setTimeout(()=>{if(gra&&!okna().length)schowaj();else pokaz(false)},4500)}
+function schowaj(){clearTimeout(chT);gora.hidden=dol.hidden=true;od.classList.remove('widac');if(!okna().length)fok(!kn.hidden?k1:pom.hidden?null:po)}
 function srodek(t){sr.textContent=t;sr.hidden=false;clearTimeout(srT);srT=setTimeout(()=>{sr.hidden=true},900)}
 const wygasz=tak=>mus(()=>WA.appcommon.setScreenSaver(tak?WA.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_ON:WA.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_OFF));
 const graStan=g=>{if(gra===g)return;gra=g;wygasz(!g);bg.replaceChildren(ik(g?'pauza':'graj'),el('span',{},g?'Pauza':'Odtwarzaj'));if(!g)zapisz()};
@@ -429,10 +433,11 @@ const surowy=()=>mus(()=>AV().getCurrentTime(),0)/1000;
 const teraz=()=>cel!==null?cel:baza+(ruszyl?surowy():0);
 
 function graj(nowe){if(!AV())return komunikat('Nie mogę odtworzyć filmu','Na tym urządzeniu nie ma odtwarzacza Samsunga.');document.body.classList.add('film');document.documentElement.classList.add('film');od.hidden=false;if(!$('av'))document.body.prepend(el('object',{id:'av',type:'application/avplayer'}));const s=EKR[EKR.length-1];if(!id&&s){s.w._fok=FOK;s.ukryj&&s.ukryj()}wczytaj(nowe);clearInterval(tik);tik=setInterval(krok,120)}
-async function wczytaj(nowe){const nr=++wersjaLad;rozbierz();przerwijNapisy();id=nowe;film=null;lok=Pobrane.gotowy(nowe);seg={};pomin={};baza=dl=zerw=0;koniec=strumien=h264=false;cel=null;kw=[];jakosc=lok?0:UST.jakosc;pom.hidden=true;kr.hidden=false;na.replaceChildren();h.textContent='';pt.textContent='';
- if(lok){gotowy(lok.film,Miejsca.nowsze(nowe,lok.film.watch));if(await Pobrane.odswiez(lok)&&nr===wersjaLad&&lok){const a=audio,wyb=sub&&(film.subs.find(s=>s.i===sub)||{}).lang;film=lok.film;domyslne(film);audio=a;if(film.lang!==wyb||!kw.length)dymek('Są nowe napisy do tego filmu.');wczytajNapisy(teraz())}return}
- try{await Miejsca.wyslij();const o=await pyt('/tv/film',{id:nowe},null,60000);if(nr===wersjaLad)gotowy(o,Miejsca.nowsze(nowe,o.watch))}catch(e){if(nr===wersjaLad)blad(e.message)}}
-function gotowy(o,g){film=o;dl=o.dur||0;h.textContent=o.name;pt.textContent=podpis(o);const s=o.kind==='series';bn.hidden=!nastId();bo.hidden=!s;bj.hidden=!!lok;domyslne(o);if(jakosc&&jakosc>=o.height)jakosc=0;ustalTryb();const p=g.pos||0;ruszaj(p>5&&p<dl-10?p:0);fragmenty(wersjaLad,0);pokaz(false);fok(null)}
+async function wczytaj(nowe){const nr=++wersjaLad;rozbierz();przerwijNapisy();id=nowe;film=null;lok=Pobrane.gotowy(nowe);seg={};pomin={};baza=dl=zerw=0;koniec=strumien=h264=false;cel=null;kw=[];jakosc=lok?0:UST.jakosc;const z=P&&P.id===nowe?P.film:null,cicho=idzie;P=null;idzie=zostan=false;karta(false);pom.hidden=true;kr.hidden=false;na.replaceChildren();h.textContent='';pt.textContent='';
+ if(lok){gotowy(lok.film,Miejsca.nowsze(nowe,lok.film.watch),cicho);if(await Pobrane.odswiez(lok)&&nr===wersjaLad&&lok){const a=audio,wyb=sub&&(film.subs.find(s=>s.i===sub)||{}).lang;film=lok.film;domyslne(film);audio=a;if(film.lang!==wyb||!kw.length)dymek('Są nowe napisy do tego filmu.');wczytajNapisy(teraz())}return}
+ if(z)return gotowy(z,Miejsca.nowsze(nowe,z.watch),cicho);
+ try{await Miejsca.wyslij();const o=await pyt('/tv/film',{id:nowe},null,60000);if(nr===wersjaLad)gotowy(o,Miejsca.nowsze(nowe,o.watch),cicho)}catch(e){if(nr===wersjaLad)blad(e.message)}}
+function gotowy(o,g,cicho){film=o;dl=o.dur||0;h.textContent=o.name;pt.textContent=podpis(o);const s=o.kind==='series';bn.hidden=!nastId();bo.hidden=!s;bj.hidden=!!lok;domyslne(o);if(jakosc&&jakosc>=o.height)jakosc=0;ustalTryb();const p=g.pos||0;ruszaj(p>5&&p<dl-10?p:0);fragmenty(wersjaLad,0);if(!cicho)pokaz(false);fok(null)}
 /** Od razu wiadomo, czego telewizor nie zna, więc nie trzeba czekać na jego błąd. */
 function ustalTryb(){const z=film.zna;if(lok){strumien=h264=false;return}h264=!z.obraz;strumien=jakosc>0||h264||audio>=0&&!z.dzwiek.includes(audio)}
 async function fragmenty(nr,raz){let s=lok?lok.seg||{}:await pyt('/api/segmenty',{id}).catch(()=>null);if(nr!==wersjaLad||!s)return;seg=s;frs.replaceChildren(...['op','ed'].filter(k=>s[k]&&dl).map(k=>el('i',{cls:'fr',st:`left:${s[k][0]/dl*100}%;width:${(s[k][1]-s[k][0])/dl*100}%`})));if(s.busy&&raz<40)setTimeout(()=>{if(nr===wersjaLad)fragmenty(nr,raz+1)},5000)}
@@ -462,7 +467,7 @@ function wlacz(url,od_){const g=gen,av=AV();const zle=n=>{if(g===gen)problem(n)}
   av.setDisplayRect(0,0,1920,1080);mus(()=>av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'));if(od_>=1){startDo=od_;od.classList.add('zaslona')}
   ladT=setTimeout(()=>zle('timeout'),strumien?60000:40000);
   av.prepareAsync(()=>{if(g!==gen)return;clearTimeout(ladT);try{av.play();mus(()=>av.setSilentSubtitle(true));if(startDo!==null)doMiejsca(g);else if(wybierzDzwiek())ruszylo()}catch(e){zle(e.name)}},e=>zle(e&&e.name||'prepare'))}catch(e){zle(e.name)}}
-function ruszylo(){ruszyl=true;startDo=null;cel=null;bufor=false;ostRuch=Date.now();kr.hidden=true;od.classList.remove('zaslona');if(chceGrac)graStan(true);else{AV().pause();graStan(false)}rysuj()}
+function ruszylo(){ruszyl=true;startDo=null;cel=null;bufor=false;ostRuch=Date.now();kr.hidden=true;od.classList.remove('zaslona','przejscie');if(chceGrac)graStan(true);else{AV().pause();graStan(false)}rysuj()}
 const czekajMs=ms=>new Promise(r=>setTimeout(r,ms));
 /** Wznowienie od środka. Telewizor zacina się na dobre, gdy przewija się go przed startem albo woła coś w trakcie przewijania, więc film najpierw naprawdę rusza (za czarną zasłoną), potem wybieramy dźwięk, a na końcu przewijamy. */
 async function doMiejsca(g){let x=surowy();for(let i=0;surowy()-x<.15;i++){if(i>150)return void problem('stoi');await czekajMs(100);if(g!==gen)return}
@@ -486,9 +491,21 @@ function krok(){if(!film)return;const t=teraz(),S=Date.now();if(ruszyl&&gra&&!bu
 const ust=(e,t)=>{if(e.textContent!==t)e.textContent=t};
 function rysuj(){const t=teraz(),p=dl?Math.min(100,t/dl*100)+'%':'0%';te.style.width=p;gg.style.left=p;ust(cz,zegar(t));ust(ko,zegar(dl));const d=new Date;ust(zg,godz(d)+(dl?'   ·   koniec o '+godz(new Date(+d+(dl-t)*1000)):''))}
 const wSr=(k,t)=>seg[k]&&t>=seg[k][0]&&t<seg[k][1]-1;
+/** Opis następnego odcinka i jego zdjęcie, wczytane, zanim będą potrzebne. Drugiego filmu telewizor z góry nie otworzy, bo ma jeden odtwarzacz. */
+async function przygotuj(n){const x=P={id:n,film:null,img:'',tyt:''},p=Pobrane.gotowy(n);if(p){x.film=p.film;x.img=p.film.mini&&obraz(p.film.mini.thumb)||obraz(obrazPob(p,'kadr'));x.tyt=p.film.title||p.film.mini&&p.film.mini.name||''}
+ else try{const o=await pyt('/tv/film',{id:n},null,60000);x.img=obraz(o.background);x.tyt=o.title;x.film=o;if(P!==x)return;rysujKarte();const m=(await pyt('/api/miniatury',{key:o.key},null,30000)).find(m=>m.season===o.season&&m.episode===o.episode);if(m){if(m.thumb)x.img=obraz(m.thumb);x.tyt=x.tyt||m.name}}catch(e){log('następny odcinek: '+e.message)}
+ if(P===x)rysujKarte()}
+const zdj=(e,u)=>{if(e._u===u)return;e._u=u;const st=e.querySelector('img');if(st)st.remove();if(u){const i=el('img',{alt:''});i.onerror=()=>i.remove();i.src=u;e.prepend(i)}};
+const ktory=f=>f?(f.season>0?`sezon ${f.season}, `:'')+`odcinek ${f.episode}`:'';
+function rysujKarte(){const f=P&&P.film;zdj(knO,P?P.img:'');ust(knB,P&&P.tyt||(f||film).name);ust(knS,ktory(f))}
+function karta(tak){if(kn.hidden===!tak)return;const mial=kn.contains(FOK);if(tak)rysujKarte();else odl=null;kn.hidden=!tak;if(okna().length)return;if(tak&&!widac_())fok(k1);else if(mial)fok(widac_()?pasek:null)}
+/** Karta następnego odcinka: 8 s od początku endingu, a gdy go nie znamy albo pomijanie jest wyłączone, odlicza do końca odcinka. */
+function nastKarta(t,doK){const n=nastId(),ed=seg.ed&&dl-seg.ed[1]<15?seg.ed[0]:0,kon=dl-Math.min(15,dl/10);if(!n||!dl||!ruszyl)return karta(false);if(t>=(ed||kon)-60&&(!P||P.id!==n))przygotuj(n);
+ if(cel!==null||skokTrwa)return;if(!doK&&t<kon){zostan=false;return karta(false)}if(zostan)return;const S=Date.now(),krotko=doK&&UST.pomijaj;if(odl===null||odl.krotko!==krotko){odl={krotko,ile:krotko?8:Math.max(1,dl-t),z:0};odl.z=odl.ile;odlT=S}
+ if(gra&&!bufor&&!okna().length)odl.z-=Math.min(1,(S-odlT)/1000);odlT=S;if(!krotko)odl.z=dl-t;ust(k1.lastChild,`Odtwórz teraz (${Math.max(0,Math.ceil(odl.z))})`);wy.style.width=Math.max(0,Math.min(100,100-odl.z/odl.ile*100))+'%';karta(true);if(krotko&&odl.z<=0)skonczony()}
 /** Opening i ending pomijają się same. Po cofnięciu zamiast skoku pojawia się przycisk. */
-function fragment(t){const k=ruszyl?['op','ed'].find(k=>wSr(k,t)):null,doK=k==='ed'&&dl-seg.ed[1]<15,nn=!!nastId();if(k&&!pomin[k]&&cel===null&&gra&&!skokTrwa&&UST.pomijaj&&!(doK&&!nn)){pomin[k]=1;pominF();return srodek(k==='op'?'Opening pominięty':'Ending pominięty')}
- const n=!k?'':doK&&nn?'Następny odcinek':k==='op'?'Pomiń opening':'Pomiń ending';if(n===(pom.hidden?'':po.lastChild.textContent))return;const mial=FOK===po;po.lastChild.textContent=n;pom.hidden=!n;if(okna().length)return;if(n&&!widac_())fok(po);else if(mial)fok(widac_()?pasek:null)}
+function fragment(t){if(idzie)return;const k=ruszyl?['op','ed'].find(k=>wSr(k,t)):null,ost=k==='ed'&&dl-seg.ed[1]<15,doK=ost&&!!nastId();nastKarta(t,doK);if(idzie)return;if(k&&!pomin[k]&&cel===null&&gra&&!skokTrwa&&UST.pomijaj&&!ost){pomin[k]=1;pominF();return srodek(k==='op'?'Opening pominięty':'Ending pominięty')}
+ const n=!k||doK?'':k==='op'?'Pomiń opening':'Pomiń ending';if(n===(pom.hidden?'':po.lastChild.textContent))return;const mial=FOK===po;po.lastChild.textContent=n;pom.hidden=!n;if(okna().length)return;if(n&&!widac_())fok(po);else if(mial)fok(widac_()?pasek:null)}
 function pominF(){const t=teraz(),k=['op','ed'].find(k=>wSr(k,t));if(!k)return;const d=seg[k][1];if(k==='ed'&&dl-d<15)skonczony();else przewinDo(d)}
 function przelacz(){if(!ruszyl||skokTrwa)return;try{if(gra){AV().pause();graStan(false);chceGrac=false}else{AV().play();ostRuch=Date.now();chceGrac=true;graStan(true)}}catch(e){log('pauza: '+e.name)}pokaz(false)}
 function przewinDo(t){t=Math.max(0,Math.min(t,Math.max(0,dl-2)));sprawdzNapisy(t);na.replaceChildren();naS='';if(startDo!==null){startDo=cel=t;return}if(strumien||!ruszyl)return void ruszaj(t,chceGrac);if(skokTrwa){cel=t;clearTimeout(celT);celT=setTimeout(()=>przewinDo(t),400);return}
@@ -507,10 +524,12 @@ function przesun(k,rep){if(!film||!dl)return;powt=rep?powt+1:0;const s=powt>25?6
 function zapisz(end){const t=teraz();if(!film||!ruszyl||!end&&t<5||dl<=0)return;zapT=Date.now();Miejsca.zapisz(id,t,dl,end);Miejsca.wyslij()}
 const pobOdc=()=>Pobrane.l.filter(p=>p.stan==='gotowe'&&film&&p.film.key===film.key).map(p=>p.film).sort((a,b)=>a.season-b.season||a.episode-b.episode);
 function nastId(){if(!film||film.kind!=='series')return'';if(!lok||film.next&&Pobrane.gotowy(film.next))return film.next||'';const f=pobOdc().find(x=>x.season*1e4+x.episode>film.season*1e4+film.episode);return f?f.id:''}
-function nastepny(){const n=nastId();if(!n)return zamknij();zapisz();wczytaj(n)}
-function skonczony(){if(koniec)return;koniec=true;zapisz(true);const n=nastId();if(n)wczytaj(n);else zamknij()}
-function zamknij(){if(!id)return;if(!koniec)zapisz();clearInterval(tik);clearTimeout(celT);clearTimeout(chT);wersjaLad++;rozbierz();przerwijNapisy();graStan(false);wygasz(true);id='';film=null;cel=null;while(okna().length)okna()[0].remove();schowaj();od.hidden=true;pom.hidden=true;const a=$('av');if(a)a.remove();document.body.classList.remove('film');document.documentElement.classList.remove('film');wroc()}
-function blad(t,odPocz){rozbierz();kr.hidden=true;graStan(false);const m=teraz();let znowu=false;menu('Nie mogę odtworzyć filmu',[{t:'Spróbuj ponownie',f:()=>{znowu=true;zerw=0;if(film){ustalTryb();ruszaj(m)}else wczytaj(id)}},...(odPocz?[{t:'Oglądaj od początku',f:()=>{znowu=true;zerw=0;ruszaj(0)}}]:[]),{t:'Wróć'}],t,()=>setTimeout(()=>{if(!znowu)zamknij()},0))}
+function nastepny(){if(idzie)return;const n=nastId();if(!n)return zamknij();zapisz();przejdz(n)}
+function skonczony(){if(koniec||idzie)return;koniec=true;zapisz(true);const n=nastId();if(n)przejdz(n);else zamknij()}
+/** Obraz łagodnie ciemnieje, a do startu następnego odcinka widać jego tytuł. */
+async function przejdz(n){const nr=wersjaLad;idzie=true;const x=P&&P.id===n?P:null,f=x&&x.film;zc._u='';zc.replaceChildren(el('div',{},el('small',{},'Następny odcinek'),el('b',{},x&&x.tyt||film.name),el('span',{},ktory(f))));zdj(zc,x?x.img:'');karta(false);schowaj();od.classList.add('przejscie');await czekajMs(gra&&ruszyl?420:0);if(nr===wersjaLad&&id)wczytaj(n)}
+function zamknij(){if(!id)return;if(!koniec)zapisz();clearInterval(tik);clearTimeout(celT);clearTimeout(chT);wersjaLad++;rozbierz();przerwijNapisy();graStan(false);wygasz(true);id='';film=null;cel=null;while(okna().length)okna()[0].remove();P=null;idzie=zostan=false;karta(false);od.classList.remove('przejscie');schowaj();od.hidden=true;pom.hidden=true;const a=$('av');if(a)a.remove();document.body.classList.remove('film');document.documentElement.classList.remove('film');wroc()}
+function blad(t,odPocz){rozbierz();idzie=false;od.classList.remove('przejscie');kr.hidden=true;graStan(false);const m=teraz();let znowu=false;menu('Nie mogę odtworzyć filmu',[{t:'Spróbuj ponownie',f:()=>{znowu=true;zerw=0;if(film){ustalTryb();ruszaj(m)}else wczytaj(id)}},...(odPocz?[{t:'Oglądaj od początku',f:()=>{znowu=true;zerw=0;ruszaj(0)}}]:[]),{t:'Wróć'}],t,()=>setTimeout(()=>{if(!znowu)zamknij()},0))}
 
 // ---------- menu ----------
 const naz=o=>{const n=[o.name||'Nieznany język',o.info,o.title,o.forced?'wymuszone':''].filter(Boolean).join(', ');return n[0].toUpperCase()+n.slice(1)},M=(t,l,u)=>menu(t,l,u,()=>{if(id&&film)pokaz(false)});
@@ -525,7 +544,7 @@ function menuJakosci(){if(!film)return;const u=q=>{const t=teraz();jakosc=q;UST.
 function klawisz(k,rep){
  if(k==='grajpauza'){if(!rep)przelacz();return true}if(k==='graj'){if(!gra)przelacz();return true}if(k==='pauza'){if(gra)przelacz();return true}if(k==='stop'){zamknij();return true}if(k==='przod'||k==='tyl'){przesun(k==='przod'?1:-1,rep);return true}if(k==='nast'){if(!rep&&nastId())nastepny();return true}if(k==='pop')return true;if(k==='napisy'){if(!rep)menuNapisow();return true}
  if(k==='wstecz'){if(rep)return true;if(widac_()&&film&&gra){schowaj();return true}return false}
- const wolny=!widac_()||FOK===pasek||!FOK;if((k==='lewo'||k==='prawo')&&wolny){przesun(k==='prawo'?1:-1,rep);return true}
+ if(idzie)return true;const naK=kn.contains(FOK);if(naK&&(k==='lewo'||k==='prawo'||k==='ok'))return false;const wolny=!widac_()||FOK===pasek||!FOK;if((k==='lewo'||k==='prawo')&&wolny){przesun(k==='prawo'?1:-1,rep);return true}
  if(k==='ok'&&FOK!==po&&wolny){if(!rep){const g=gra;przelacz();if(g&&!gra)srodek('Pauza');pokaz()}return true}
  if(!widac_()&&(k==='gora'||k==='dol')){pokaz();return true}if(widac_())pokaz(false);return false}
 return{graj,klawisz,zamknij,pokaz,schowaj,styl(){naS='';if(id)Styl.na(na,1)},widac:widac_,get id(){return id},stan:()=>({t:teraz(),gra,strumien,h264,jakosc,audio,sub,lok:!!lok,napisow:kw.length,kwStan,tekst:na.textContent,cel})}})();

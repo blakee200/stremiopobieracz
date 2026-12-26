@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -118,7 +119,11 @@ class Glowna(a: MainActivity) : Ekran(a) {
         windowAlignmentOffset = 0
         windowAlignmentOffsetPercent = 0f
         itemAlignmentOffsetPercent = 0f
-        setFocusOutAllowed(true, false)
+        setOnKeyInterceptListener { e ->
+            val doGory = e.keyCode == KeyEvent.KEYCODE_DPAD_UP && selectedPosition <= 0
+            if (doGory && e.action == KeyEvent.ACTION_DOWN) pobrane.requestFocus()
+            doGory
+        }
     }
     override val widok = a.kolumna(
         a.wiersz(a.napis("Komado", 17f, FIOLET2, true), stan.wymiar(0, ROWNO, 1f, lewo = 14), pobrane.wymiar(ROWNO, 34, prawo = 8), komputer.wymiar(ROWNO, 34, prawo = 16), zegar)

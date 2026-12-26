@@ -2,7 +2,7 @@
 
 [← Strona główna i uruchamianie](../README.md)
 
-Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlista, Szukaj, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
+Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlista, Szukaj, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, Komado na dekoder, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
 **Spis treści**
 
@@ -23,6 +23,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 - [Wydajność](#wydajność)
 - [Automatyczne napisy](#automatyczne-napisy)
 - [Przesyłanie na telewizor](#przesyłanie-na-telewizor)
+- [Komado na dekoder z Android TV](#komado-na-dekoder-z-android-tv)
 - [Oglądanie na telewizorze bez komputera](#oglądanie-na-telewizorze-bez-komputera)
 - [Dźwięk i napisy na liście](#dźwięk-i-napisy-na-liście)
 - [Real-Debrid](#real-debrid)
@@ -420,6 +421,40 @@ Obraz jest przeliczany (H.264, najwyżej 1080p, bez HDR) tylko wtedy, gdy urząd
 Komputer i telewizor muszą być w tej samej sieci domowej. Za pierwszym razem Windows zapyta, czy przepuścić Pythona przez zaporę: wybierz „Zezwalaj”. Aplikacja otwiera wtedy osobny port (8766) tylko na czas przesyłania i podaje przez niego jeden film pod losowym adresem. Gdy okienko nie wyskoczyło albo wybrano w nim „Anuluj”, kliknij „Odblokuj w zaporze” pod listą urządzeń. Dostęp dostaną tylko urządzenia z sieci domowej.
 
 Aplikacja pyta o telewizory całą sieć, a oprócz tego sama łączy się z adresami w sieci domowej, bo zapora albo router potrafią zgubić odpowiedź. Gdy telewizora mimo to nie ma na liście, wpisz jego adres IP w „Nie widać telewizora?”. Samsung może za pierwszym razem zapytać na ekranie, czy zezwolić temu komputerowi.
+
+## Komado na dekoder z Android TV
+
+Osobna aplikacja na dekoder, przystawkę albo telewizor z Android TV (od Androida 6). Pokazuje bibliotekę z komputera, odtwarza ją i pobiera pliki na dekoder. Sterujesz pilotem. Szukanie i pobieranie nowych filmów zostaje na komputerze.
+
+### Instalacja
+
+1. Na komputerze otwórz Ustawienia → „Komado na dekoder” i kliknij „Włącz”. Gdy pojawi się „Odblokuj w zaporze”, też to kliknij.
+2. Na dekoderze zainstaluj ze sklepu Google Play „Downloader by AFTVnews”, wpisz w nim adres pokazany na komputerze i wybierz „Pobierz aplikację”. Zamiast tego możesz skopiować [Komado.apk](https://github.com/blakee200/stremiopobieracz/raw/main/android/Komado.apk) na pendrive i otworzyć go menedżerem plików.
+3. Gdy dekoder zapyta, pozwól temu programowi instalować aplikacje.
+4. Otwórz Komado na dekoderze. Samo znajdzie komputer i pokaże kod. Na komputerze sprawdź, czy kod jest taki sam, i kliknij „Zezwól”.
+
+Nową wersję instaluje się tak samo, na starej. Połączenie i pobrane filmy zostają.
+
+### Pilot
+
+| Przycisk | W bibliotece | W filmie |
+|---|---|---|
+| Strzałki | wybór | ← → przewijanie (przytrzymaj, żeby przyspieszyć), ↑ ↓ przyciski na ekranie |
+| OK | otwórz | pauza |
+| OK przytrzymany | na odcinku: pobierz albo usuń z dekodera | |
+| Wstecz | wróć | schowaj pasek, wróć |
+
+Openingi i endingi pomijają się same, a po odcinku włącza się następny. Po cofnięciu zamiast tego pojawia się przycisk. Miejsce, w którym przerwiesz, jest wspólne z komputerem.
+
+### Pobieranie na dekoder
+
+„Pobierz na dekoder” przy filmie i „Pobierz sezon” przy serialu kopiują pliki, żeby dało się je obejrzeć przy wyłączonym komputerze. Do wyboru jest oryginał albo mniejsza wersja, którą najpierw przygotuje komputer. Dekodery mają mało pamięci, więc przy większych filmach podłącz dysk USB. Dysk sformatuj jako exFAT, bo FAT32 nie mieści plików ponad 4 GB. Przerwane pobieranie rusza dalej od tego samego miejsca. Odinstalowanie aplikacji usuwa pobrane pliki.
+
+### Dźwięk, obraz i bezpieczeństwo
+
+Dekoder dostaje oryginalny plik. Gdy nie zna formatu dźwięku (np. DTS) albo obrazu, komputer przelicza go w trakcie. Przy słabym Wi-Fi mniejszą jakość wybierzesz w filmie, w „Jakość”.
+
+Aplikacja na komputerze słucha wtedy w sieci domowej na porcie 8767. Filmy dostaje tylko dekoder, na który pozwolisz, i nie może on niczego usuwać ani zmieniać na komputerze. Połączenie w sieci domowej nie jest szyfrowane. Dekoder odłączysz w tych samych ustawieniach.
 
 ## Oglądanie na telewizorze bez komputera
 

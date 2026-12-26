@@ -1,6 +1,8 @@
 package pl.komado.tv
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -31,10 +33,54 @@ private class WierszPobranego(c: Context) : LinearLayout(c) {
     }
 }
 
+/** Pasek pamięci: filmy z Komado, reszta zajętego miejsca i wolne. */
+private class PasekPamieci(c: Context) : View(c) {
+    var komado = 0f
+    var inne = 0f
+    private val p = Paint()
+
+    init { zaokragl(4) }
+
+    override fun onDraw(k: Canvas) {
+        k.drawColor(0x24FFFFFF)
+        p.color = FIOLET2
+        k.drawRect(0f, 0f, width * komado, height.toFloat(), p)
+        p.color = 0x80FFFFFF.toInt()
+        k.drawRect(width * komado, 0f, width * (komado + inne), height.toFloat(), p)
+    }
+}
+
+/** Pamięć dekodera, karty albo dysku. */
+private class Pamiec(c: Context) : LinearLayout(c) {
+    private val tytul = c.napis(rozmiar = 14f, gruby = true)
+    private val pasek = PasekPamieci(c)
+    private val opis = c.napis(rozmiar = 12f, kolor = SZARY)
+
+    init {
+        orientation = VERTICAL
+        addView(tytul)
+        addView(pasek.wymiar(PELNO, 8, gora = 7))
+        addView(opis.wymiar(PELNO, ROWNO, gora = 6))
+    }
+
+    fun ustaw(d: Dysk) {
+        val calosc = d.calosc.coerceAtLeast(1)
+        val komado = d.komado
+        val inne = (calosc - d.wolne - komado).coerceAtLeast(0)
+        val dojdzie = d.dojdzie
+        tytul.text = d.opis
+        opis.text = "Filmy z Komado: ${rozmiarTekst(komado)}   ·   Inne: ${rozmiarTekst(inne)}" + if (dojdzie > 0) "   ·   Do pobrania: ${rozmiarTekst(dojdzie)}" else ""
+        opis.setTextColor(if (dojdzie > d.wolne) 0xFFFFB4A9.toInt() else SZARY)
+        pasek.komado = komado.toFloat() / calosc
+        pasek.inne = inne.toFloat() / calosc
+        pasek.invalidate()
+    }
+}
+
 /** Wszystko, co jest albo będzie na dekoderze. */
 class ListaPobranych(a: MainActivity) : Ekran(a) {
     private var l: List<Pobrany> = emptyList()
-    private val miejsce = a.napis(rozmiar = 13f, kolor = SZARY)
+    private val pamiec = a.wiersz()
     private val pusto = a.napis("Nic tu jeszcze nie ma. Wybierz film albo odcinek i „Pobierz na dekoder”, a obejrzysz go też przy wyłączonym komputerze.", 15f, SZARY, linie = 4)
     private val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = l.size
@@ -57,7 +103,7 @@ class ListaPobranych(a: MainActivity) : Ekran(a) {
         setPadding(dp(MARGINES), dp(6), dp(MARGINES), dp(30))
     }
     override val widok = a.kolumna(
-        a.kolumna(a.napis("Pobrane na dekoder", 28f, gruby = true), miejsce.wymiar(PELNO, ROWNO, gora = 4)).apply { setPadding(dp(MARGINES), dp(26), dp(MARGINES), dp(10)) },
+        a.kolumna(a.napis("Pobrane na dekoder", 28f, gruby = true), pamiec.wymiar(PELNO, ROWNO, gora = 14)).apply { setPadding(dp(MARGINES), dp(26), dp(MARGINES), dp(10)) },
         pusto.apply { setPadding(dp(MARGINES), dp(20), dp(MARGINES), 0) },
         lista.wymiar(PELNO, 0, 1f)
     )
@@ -79,6 +125,9 @@ class ListaPobranych(a: MainActivity) : Ekran(a) {
         l = nowa
         if (te) adapter.notifyItemRangeChanged(0, l.size, "stan") else adapter.notifyDataSetChanged()
         pusto.visibility = if (l.isEmpty()) View.VISIBLE else View.GONE
-        miejsce.text = Pobrane.dyski(a).joinToString("   ·   ") { "${it.nazwa}: wolne ${rozmiarTekst(it.wolne)}" }
+        val dyski = Pobrane.dyski(a)
+        while (pamiec.childCount > dyski.size) pamiec.removeViewAt(pamiec.childCount - 1)
+        while (pamiec.childCount < dyski.size) pamiec.addView(Pamiec(a).wymiar(0, ROWNO, 1f, lewo = if (pamiec.childCount > 0) 28 else 0))
+        dyski.forEachIndexed { i, d -> (pamiec.getChildAt(i) as Pamiec).ustaw(d) }
     }
 }

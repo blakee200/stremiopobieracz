@@ -208,6 +208,7 @@ class OdtwarzaczActivity : Activity() {
         zwolnij()
         id = nowy
         film = null
+        Pobrane.ogladany = nowy
         lokalny = Pobrane.doOgladania(nowy)
         fragmenty = JSONObject()
         pominiety = ""
@@ -273,7 +274,8 @@ class OdtwarzaczActivity : Activity() {
         val s = o.lista("subs").filter { it.optBoolean("ok") || lokalny == null || lokalny?.q == -1 }
         val jezyk = o.tekst("lang").ifEmpty { "pl" }
         fun z(j: String, wymuszone: Boolean) = s.filter { it.tekst("lang") == j && it.optBoolean("forced") == wymuszone }.let { l -> l.firstOrNull { it.optBoolean("ok") } ?: l.firstOrNull() }
-        val tryb = ustawienia.getString("napisyJezyk", "auto")!!
+        // wybór napisów dotyczy tylko tego tytułu, w następnym znowu pierwsze są polskie
+        val tryb = if (ustawienia.getString("napisyTytul", "") == o.tekst("key")) ustawienia.getString("napisyJezyk", "auto")!! else "auto"
         val n = when {
             tryb == "off" -> null
             tryb != "auto" -> z(tryb, false) ?: z(tryb, true) ?: z(jezyk, false)
@@ -614,7 +616,9 @@ class OdtwarzaczActivity : Activity() {
         fun wybierz(s: JSONObject?) {
             napisy = s?.tekst("i") ?: ""
             opoznienie(o.optJSONObject("delays")?.optDouble(napisy, 0.0) ?: 0.0)
-            ustawienia.edit().putString("napisyJezyk", if (s == null) "off" else s.tekst("lang").ifEmpty { "auto" }).apply()
+            // obcy język wzięty z braku polskiego nie może zostać, gdy w następnym odcinku polskie już są
+            val zBraku = s != null && s.tekst("lang") != o.tekst("lang").ifEmpty { "pl" } && dostepne.none { it.tekst("lang") == o.tekst("lang").ifEmpty { "pl" } && !it.optBoolean("forced") }
+            ustawienia.edit().putString("napisyTytul", o.tekst("key")).putString("napisyJezyk", if (s == null) "off" else if (zBraku) "auto" else s.tekst("lang").ifEmpty { "auto" }).apply()
             gracz?.let { wybierzSciezki(it.currentTracks) }
         }
         pokazMenu("Napisy", listOf(Pozycja("Wyłączone", napisy.isEmpty()) { wybierz(null) }) + dostepne.map { s -> Pozycja(nazwaSciezki(s), s.tekst("i") == napisy) { wybierz(s) } } +
@@ -628,7 +632,7 @@ class OdtwarzaczActivity : Activity() {
             film?.let { f -> f.put("delays", (f.optJSONObject("delays") ?: JSONObject()).put(napisy, s)) }
             if (lokalny != null) Pobrane.zmiana()
             naSrodku("Napisy ${if (s > 0) "+" else ""}${"%.1f".format(s).replace('.', ',')} s")
-            val dane = JSONObject().put("id", id).put("s", napisy).put("delay", s)
+            val dane = JSONObject().put("id", id).put("s", if (napisy.endsWith("e")) napisy.drop(1).dropLast(1) else napisy).put("delay", s)
             if (lokalny?.q ?: -1 < 0) wTle({ Siec.wyslij("/api/przesuniecie", dane) })
         }
         pokazMenu("Przesuń napisy", listOf(-1.0 to "Wcześniej o 1 s", -.1 to "Wcześniej o 0,1 s", .1 to "Później o 0,1 s", 1.0 to "Później o 1 s").map { (x, t) -> Pozycja(t, zostaw = true) { przesun(x) } } + Pozycja("Gotowe") {},
@@ -706,6 +710,7 @@ class OdtwarzaczActivity : Activity() {
 
     override fun onStop() {
         zapisz()
+        Pobrane.ogladany = ""
         ladowanie++
         EKRAN.removeCallbacks(tik)
         EKRAN.removeCallbacks(chowaj)

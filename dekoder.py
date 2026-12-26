@@ -41,6 +41,7 @@ powiadom = lambda nazwa, kod: None          # ktoś prosi o połączenie
 odswiez = lambda: None                      # przegląd biblioteki, jeśli dawno go nie było
 odcinki_z_sieci = lambda vid: []            # zdjęcia i opisy odcinków
 ustawienia = lambda: {}                     # {"lang": język napisów, "token": klucz GitHuba}
+odtwarzanie = lambda zmiana=None: {}         # język dźwięku i wygląd napisów, wspólne z odtwarzaczem na komputerze
 zainstaluj = lambda: None                   # ffmpeg, gdy go nie ma
 uzywane = lambda: None                      # ktoś korzysta z aplikacji
 
@@ -599,6 +600,8 @@ DROGI = {
     ("GET", "/api/film"): lambda a: film(a["id"]),
     ("GET", "/api/wersja"): lambda a: {k: w for k, w in wersja().items() if k != "sha256"},
     ("GET", "/tv/film"): lambda a: {**film(a["id"]), "zna": samsung.co_zna(sciezka(a["id"]))},
+    ("GET", "/tv/ustawienia"): lambda a: odtwarzanie(),
+    ("POST", "/tv/ustawienia"): lambda b: odtwarzanie({k: b[k] for k in ("audio", "look") if k in b}),
     ("POST", "/tv/dziennik"): lambda b: samsung.dziennik(b.get("linie") or []),
     ("GET", "/api/segmenty"): lambda a: odtwarzacz.segmenty(sciezka(a["id"])),
     ("GET", "/api/klatka"): lambda a: {"t": przesylanie.klatka(sciezka(a["id"]), float(a["t"]))},

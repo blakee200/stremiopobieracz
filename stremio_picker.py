@@ -608,6 +608,14 @@ def decoder_settings():
     return {"lang": cfg["sub_lang"], "token": cfg["github"].get("token")}
 
 
+def tv_playback(change=None):
+    try:
+        return playback_settings() if change is None else playback_save(change)
+    except AppError as e:
+        raise dekoder.BladDekodera(str(e))
+
+
+dekoder.odtwarzanie = tv_playback
 dekoder.STAN["apk"] = CONFIG.with_name("Komado.apk")
 dekoder.zapisz, dekoder.powiadom, dekoder.ustawienia = save_decoder, decoder_asks, decoder_settings
 dekoder.odswiez = lambda: biblioteka.odswiez(library_dirs)

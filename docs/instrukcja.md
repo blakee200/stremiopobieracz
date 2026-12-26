@@ -218,7 +218,7 @@ Odcinka nie da się sprawdzić, gdy nie masz tego samego numeru z wcześniejszeg
 - **Podsumowanie:** przycisk przy odcinkach (od drugiego), w Bibliotece i w spisie odcinków w odtwarzaczu (w trybie telewizorowym jeden, dla wybranego odcinka). Dopiero po kliknięciu powstaje kilka zdań o poprzednim odcinku albo o całym sezonie do tego miejsca. Pisze je Gemini z napisów, na tym samym kluczu co [tłumaczenie anime](#tłumaczenie-anime-z-angielskiego), ale na osobnym limicie. Dostaje tylko wcześniejsze odcinki, a gdy któryś nie jest oznaczony jako obejrzany, aplikacja najpierw zapyta. Tekst napisów obejrzanych odcinków zostaje na komputerze, więc streszczenie powstanie też po skasowaniu pliku. Gdy napisów nie ma, zostaje opis z katalogu. Gotowe streszczenia są zapamiętywane. Do Google trafia tytuł, opis i tekst napisów tych odcinków.
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Z robi zrzut ekranu, G i H przesuwają napisy, Esc wraca.
 - **Język dźwięku:** w Ustawieniach, w „Odtwarzanie”, wybierasz pierwszy i drugi język osobno dla filmów, seriali i anime. Lista pokazuje tylko języki, które są w Twojej bibliotece. Film włącza się od razu w pierwszym z nich, a gdy go nie ma, w drugim. Tak samo działa to w aplikacjach na telewizor i dekoder oraz przy pobieraniu na iPada lub Maca. Inny język wybrany w trakcie oglądania dotyczy tylko tego tytułu.
-- **Wygląd napisów** zapisuje się na komputerze z Komado, więc jest taki sam na każdym urządzeniu, na którym otwierasz odtwarzacz. Zmienisz go w odtwarzaczu albo w Ustawieniach, w „Odtwarzanie”, z podglądem. Aplikacje na telewizor i dekoder mają własną wielkość napisów.
+- **Wygląd napisów** zapisuje się na komputerze z Komado, więc jest taki sam na każdym urządzeniu, na którym otwierasz odtwarzacz. Zmienisz go w odtwarzaczu albo w Ustawieniach, w „Odtwarzanie”, z podglądem. Korzysta z niego też aplikacja na Samsunga, tylko wielkość ma własną. Aplikacja na dekoder ma własny wygląd napisów.
 - **Ustawienia** w odtwarzaczu (koło zębate): ścieżka dźwiękowa, o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka i wysokość napisów, prędkość oraz wyłączniki trzech automatów powyżej.
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje.
@@ -463,7 +463,7 @@ Openingi i endingi pomijają się same, a po odcinku włącza się następny. Po
 
 Dekoder dostaje oryginalny plik. Gdy nie zna formatu dźwięku (np. DTS) albo obrazu, komputer przelicza go w trakcie. Przy słabym Wi-Fi mniejszą jakość wybierzesz w filmie, w „Jakość”.
 
-Aplikacja na komputerze słucha wtedy w sieci domowej na porcie 8767. Filmy dostaje tylko dekoder, na który pozwolisz, i nie może on niczego usuwać ani zmieniać na komputerze. Połączenie w sieci domowej nie jest szyfrowane. Dekoder odłączysz w tych samych ustawieniach.
+Aplikacja na komputerze słucha wtedy w sieci domowej na porcie 8767. Filmy dostaje tylko dekoder, na który pozwolisz, i nie może on niczego usuwać ani zmieniać na komputerze (telewizor Samsung zapisuje tam tylko język dźwięku i wygląd napisów). Połączenie w sieci domowej nie jest szyfrowane. Dekoder odłączysz w tych samych ustawieniach.
 
 ## Komado na telewizor Samsung
 
@@ -490,6 +490,14 @@ Telewizor i komputer muszą być w tej samej sieci domowej, a telewizor włączo
 ### Aktualizacje
 
 Przy każdym uruchomieniu i co kilka minut Komado na telewizorze sprawdza nową wersję w internecie, a gdy go nie ma, na komputerze. Nową pobiera i włącza samo, ale nie przerywa filmu ani pobierania. Gdy nowa wersja się nie uruchomi, wraca poprzednia. Plik Komado.wgt trzeba wgrać ponownie tylko wtedy, gdy zmienią się uprawnienia aplikacji. Komado samo o tym powie.
+
+### Ustawienia na telewizorze
+
+Przycisk „Ustawienia” jest na górze ekranu.
+
+- **Język dźwięku:** pierwszy i drugi, osobno dla filmów, seriali i anime. Wspólny z komputerem.
+- **Wygląd napisów:** wielkość, kolor, tło, czcionka i odległość od dołu, z podglądem. Wartość zmienisz strzałkami ← →. Wielkość dotyczy tylko telewizora, reszta jest wspólna z komputerem. To samo znajdziesz w filmie, w „Napisy” → „Wygląd napisów”.
+- **Jakość pobierania:** oryginał, 1080p, 720p, 480p albo pytanie za każdym razem. Gdy zabraknie miejsca, Komado i tak zapyta.
 
 ### Pilot, pobieranie i ograniczenia
 

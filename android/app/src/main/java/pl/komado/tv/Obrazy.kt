@@ -88,7 +88,7 @@ object Obrazy {
 
     /** Najstarsze znikają pierwsze, ale plakaty pobranych filmów zostają, bo bez internetu nie da się ich odzyskać. */
     private fun sprzataj() {
-        val zostaw = Pobrane.lista().flatMap { listOf(it.dane.tekst("poster"), it.dane.tekst("background")) }.map { plik(it).name }.toSet()
+        val zostaw = Pobrane.lista().flatMap { listOf(it.dane.tekst("poster"), it.dane.tekst("background"), it.dane.optJSONObject("miniatura")?.tekst("thumb") ?: "") }.map { plik(it).name }.toSet()
         val l = folder.listFiles().orEmpty().sortedBy { it.lastModified() }
         var razem = l.sumOf { it.length() }
         for (f in l) {

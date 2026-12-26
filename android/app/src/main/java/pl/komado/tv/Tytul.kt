@@ -158,7 +158,7 @@ class Tytul(a: MainActivity, private val klucz: String) : Ekran(a) {
         val pierwsze = kafle.itemCount == 0
         kafle.rzeczy = tuteraz.map { f ->
             val nr = f.optInt("episode")
-            val m = miniatury[f.optInt("season") to nr]
+            val m = miniatury[f.optInt("season") to nr] ?: f.optJSONObject("miniatura") ?: Pobrane.daj(f.getString("id"))?.dane?.optJSONObject("miniatura")
             val w = miejsce(f)
             val p = Pobrane.daj(f.getString("id"))
             val dur = w.optDouble("dur", 0.0)

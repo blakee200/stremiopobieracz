@@ -355,6 +355,11 @@ class Pobieranie : Service() {
             Thread.sleep(3000)
         }
         p.uwaga = ""
-        for (u in listOf("poster", "background")) p.dane.tekst(u).takeIf { it.startsWith("http") }?.let { runCatching { Obrazy.pobierz(it) } }
+        if (p.dane.optString("kind") == "series") runCatching {
+            Siec.pytajOListe("/api/miniatury", "key" to p.dane.tekst("key")).obiekty()
+                .firstOrNull { it.optInt("season") == p.dane.optInt("season") && it.optInt("episode") == p.dane.optInt("episode") }
+                ?.let { p.dane.put("miniatura", it) }
+        }
+        for (u in listOf(p.dane.tekst("poster"), p.dane.tekst("background"), p.dane.optJSONObject("miniatura")?.tekst("thumb") ?: "")) u.takeIf { it.startsWith("http") }?.let { runCatching { Obrazy.pobierz(it) } }
     }
 }

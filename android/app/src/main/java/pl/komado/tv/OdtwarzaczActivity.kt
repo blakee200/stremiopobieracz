@@ -162,6 +162,7 @@ class OdtwarzaczActivity : Activity() {
             addView(srodek, FrameLayout.LayoutParams(ROWNO, ROWNO, Gravity.CENTER))
             addView(dalej, FrameLayout.LayoutParams(ROWNO, dp(42), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(MARGINES), dp(140)) })
             setOnClickListener { if (widac()) schowaj() else pokaz() }
+            isFocusable = false         // klikalne tło zabierałoby pilotowi wybór i nie dałoby się dojść do przycisków
         })
         schowaj()
     }

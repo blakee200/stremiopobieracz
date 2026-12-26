@@ -1696,6 +1696,31 @@ def moj_jezyk(kod, tytul, jezyk):
     return True if jezyk == "pl" and re.search(r"(?i)\b(pl|pol|polish|polski|polskie)\b", tytul) else None
 
 
+def szyldy(tytul):
+    """Czy ścieżka ma tylko tłumaczenie napisów na ekranie i piosenek („Signs & Songs”), bez dialogów."""
+    return bool(re.search(r"(?i)\bsigns?\b|\bsongs?\b", tytul)) and not re.search(r"(?i)\bfull\b|\bdialog|\bcomplete\b", tytul)
+
+
+def bez_szyldow(p):
+    """Anime bez polskich napisów: gdy w pliku są pełne napisy, ścieżki „Signs & Songs” w tym samym języku tylko przeszkadzają,
+    bo odtwarzacz często włącza je same. Usuwa je, a pełne włączają się domyślnie. -> czy coś zmieniono"""
+    if p.suffix.lower() != ".mkv":
+        return False
+    lista = [x for x in sciezki(p)[1] if x[1] == "subtitle"]
+    kod = lambda x: next((d for d, trzy in KODY.items() if trzy == x[3]), re.split(r"[-_]", x[3])[0])
+    if any(moj_jezyk(x[3], x[4], "pl") for x in lista):
+        return False
+    pelne = [x for x in lista if not szyldy(x[4]) and not x[5] and not re.search(r"(?i)comment|komentarz", x[4])]
+    zbedne = [x for x in lista if szyldy(x[4]) and any(kod(x) == kod(y) for y in pelne)]
+    if not zbedne:
+        return False
+    pierwsza = next((x for x in pelne if kod(x) == "en"), pelne[0])
+    zostaw = [pierwsza] + [x for x in lista if x not in zbedne and x != pierwsza]
+    mow("  usuwam ścieżkę „Signs & Songs”, zostają pełne napisy")
+    wbuduj(p, None, p, "", [(x[0], x[2]) for x in zostaw])
+    return True
+
+
 def wyjmij(wzor, napisy_filmu, nr, dokad):
     """Jedna ścieżka napisów z małego pliku z dźwiękiem. napisy_filmu: [(numer w filmie, format)] po kolei. -> plik .srt albo .ass|None"""
     formaty = [(n, f) for n, f in napisy_filmu if f in W_DZWIEKU]
@@ -1761,7 +1786,7 @@ def angielskie_z_filmu(p, tmp):
     sek, wszystkie = sciezki(p)
     lista = [x for x in wszystkie if x[1] == "subtitle"]
     pasuja = [x for x in lista if x[2] in TEKSTOWE and x[2] in W_DZWIEKU and not x[5] and moj_jezyk(x[3], "", "en") is not False
-              and not re.search(r"(?i)\bsigns?\b|\bsongs?\b|comment|komentarz", x[4])]
+              and not szyldy(x[4]) and not re.search(r"(?i)comment|komentarz", x[4])]
     if not pasuja:
         return ""
     wzor = dzwiek(p)
@@ -1781,7 +1806,7 @@ def angielskie_z_obrazkow(p, k):
     sek, wszystkie = sciezki(p)
     lista = [x for x in wszystkie if x[1] == "subtitle"]
     pasuja = [x for x in lista if x[2] == "hdmv_pgs_subtitle" and not x[5] and moj_jezyk(x[3], "", "en")
-              and not re.search(r"(?i)\bsigns?\b|\bsongs?\b|comment|komentarz", x[4])]
+              and not szyldy(x[4]) and not re.search(r"(?i)comment|komentarz", x[4])]
     if not pasuja:
         return b""
     wzor = dzwiek(p)
@@ -2221,6 +2246,11 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
             k["ocena"] = "unsure" if najlepszy[1][0] else "nothing"
             mow(f"  ? Zapisane, ale sprawdź: {out.name} " + ("może nie trafiać w dialogi" if najlepszy[1][0] else "raczej nie pasuje do tego filmu"))
             return "niepewne"
+    if not wlasne and jezyk == "pl" and not moje and czy_anime(i):
+        try:
+            bez_szyldow(p)
+        except (BladApi, OSError) as e:         # np. plik jest właśnie oglądany; następna próba zrobi to samo
+            mow(f"  ! {e}")
     stany = {r["stan"] for r in raport}
     if "limit" in stany or stany == {"blad"} and not wlasne:
         e = (Limit if "limit" in stany else Niedostepne)(k["powod"])

@@ -240,7 +240,8 @@ def main():
     od_nowa()
     ok("bez komputera czeka", czekaj("Szukam komputera", 20))
     api("dekoder", {"do": "on"})
-    if "10.0.2." in sh("ip", "-4", "addr"):
+    ta_sama_siec = "10.0.2." in sh("ip", "-4", "addr")
+    if ta_sama_siec:
         ok("znajduje komputer i pokazuje kod", czekaj("Zezwól na połączenie", 40))
     else:       # emulator z Androidem 9 ma osobną sieć Wi-Fi, więc komputer nie jest w tej samej podsieci
         print("  ", sh("ip", "-4", "addr"))
@@ -400,7 +401,7 @@ def main():
     for x in api("dekoder")["devices"]:
         api("dekoder", {"do": "usun", "id": x["id"]})
     od_nowa()
-    ok("odłączony dekoder prosi o połączenie od nowa", czekaj("Zezwól na połączenie", 60))
+    ok("odłączony dekoder prosi o połączenie od nowa", czekaj("Zezwól na połączenie" if ta_sama_siec else "Szukam komputera", 60))
     awarie = sh("logcat", "-d", "-b", "crash")
     ok("bez awarii", "pl.komado.tv" not in awarie, awarie[-4000:])
     p.terminate()

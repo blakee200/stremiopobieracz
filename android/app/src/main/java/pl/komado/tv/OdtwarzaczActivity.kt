@@ -469,17 +469,20 @@ class OdtwarzaczActivity : Activity() {
         pasek.bufor = baza + g.bufferedPosition / 1000.0
         if (widac()) {
             pasek.invalidate()
-            czas.text = zegar(t)
-            dlugoscTekst.text = zegar(dlugosc)
+            czas.zmien(zegar(t))
+            dlugoscTekst.zmien(zegar(dlugosc))
             zegar()
         }
         fragment(t)
     }
 
+    /** Bez zmiany treści nie rusza ekranu, bo zegar chodzi dwa razy na sekundę, także w czasie pauzy. */
+    private fun TextView.zmien(t: String) { if (text.toString() != t) text = t }
+
     private fun zegar() {
         val f = DateFormat.getTimeFormat(this)
         val zostalo = ((dlugosc - teraz()) * 1000).toLong()
-        zegarek.text = f.format(Date()) + if (dlugosc > 0) "   ·   koniec o ${f.format(Date(System.currentTimeMillis() + zostalo))}" else ""
+        zegarek.zmien(f.format(Date()) + if (dlugosc > 0) "   ·   koniec o ${f.format(Date(System.currentTimeMillis() + zostalo))}" else "")
     }
 
     private fun wSrodku(k: String, t: Double) = fragmenty.optJSONArray(k)?.let { t >= it.getDouble(0) && t < it.getDouble(1) - 1 } == true

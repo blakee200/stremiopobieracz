@@ -283,8 +283,8 @@ def main():
     p.terminate()
     p.wait()
     od_nowa()
-    ok("bez komputera zostają pobrane", czekaj("Pobrane na dekoder", 60) and not any("Nosferatu" in x for x in ekran()[0]))
-    czekaj("Komputer jest wyłączony", 60)
+    czekaj("Komputer jest wyłączony", 60)       # do tego czasu widać bibliotekę z poprzedniego razu
+    ok("bez komputera zostają pobrane", czekaj("Pobrane na dekoder", 10) and not any("Nosferatu" in x for x in ekran()[0]))
     zrzut("bez-komputera")
     ok("pobrany serial", idz("Beverly", "DPAD_DOWN", 3))
     klawisz("DPAD_CENTER", przerwa=2)
@@ -293,8 +293,7 @@ def main():
     klawisz("DPAD_CENTER", przerwa=8)
     zrzut("odtwarzacz-bez-komputera")
     bylo = pozycja(d["e2"]).get("pos", 0)
-    klawisz("DPAD_RIGHT", przerwa=5)
-    klawisz("BACK", przerwa=1)
+    klawisz("DPAD_RIGHT", przerwa=7)            # pasek zdąży się schować, więc „Wstecz” od razu kończy film
     klawisz("BACK", przerwa=2)
     ok("po filmie wraca na stronę serialu", czekaj("Wznów", 15) or czekaj("Oglądaj", 5))
     ok("komputer nic jeszcze nie wie", pozycja(d["e2"]).get("pos", 0) == bylo)

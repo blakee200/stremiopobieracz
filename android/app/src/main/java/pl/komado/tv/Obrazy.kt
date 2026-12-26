@@ -75,7 +75,7 @@ object Obrazy {
                     continue
                 }
                 if (c.responseCode != 200) throw IOException("kod ${c.responseCode}")
-                val tmp = File.createTempFile("o", ".tmp", folder)
+                val tmp = File.createTempFile("obraz", ".tmp", folder)
                 c.inputStream.use { we -> tmp.outputStream().use { we.copyTo(it) } }
                 if (!tmp.renameTo(p)) throw IOException()
                 return p

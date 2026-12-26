@@ -46,6 +46,14 @@ def klawisz(*k, przerwa=.5, dlugo=False):
         time.sleep(przerwa)
 
 
+def przytrzymaj():
+    """Przytrzymany OK. Na Androidzie 9 „input” puszcza klawisz od razu, więc tam to samo robi przycisk menu."""
+    if int(sh("getprop", "ro.build.version.sdk")) < 30:
+        klawisz("MENU", przerwa=4)
+    else:
+        klawisz("DPAD_CENTER", dlugo=True, przerwa=4)
+
+
 def zrzut(nazwa):
     from PIL import Image
     b = adb("exec-out", "screencap", "-p")
@@ -191,7 +199,7 @@ def potwierdz(nazwa):
     """Okno instalatora Androida: wybiera „Install” albo „Update”."""
     zrzut(nazwa)
     print("  ", ekran())
-    for k in ("DPAD_RIGHT", "DPAD_LEFT", "DPAD_LEFT", "DPAD_DOWN", "DPAD_DOWN"):
+    for k in ("DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT", "DPAD_LEFT", "DPAD_LEFT"):
         if re.search("install|update", ekran()[1], re.I):
             break
         klawisz(k)
@@ -311,7 +319,7 @@ def main():
     ok("„Oglądaj dalej” otwiera stronę serialu", czekaj("Pobierz sezon", 15) and czekaj("Wznów", 5))
     klawisz("DPAD_DOWN", przerwa=1)
     ok("odcinek drugi", idz("2. ", "DPAD_RIGHT", 3) or idz("2. ", "DPAD_LEFT", 3))
-    klawisz("DPAD_CENTER", dlugo=True, przerwa=4)
+    przytrzymaj()
     ok("wybór jakości", czekaj("Oryginał", 20))
     zrzut("pobieranie-wybor")
     klawisz("DPAD_CENTER", przerwa=3)
@@ -319,7 +327,7 @@ def main():
     zrzut("serial-pobrany")
     klawisz("DPAD_LEFT", przerwa=1)
     ok("odcinek pierwszy", idz("1. ", "DPAD_LEFT", 2))
-    klawisz("DPAD_CENTER", dlugo=True, przerwa=4)
+    przytrzymaj()
     ok("przy AC3 zgodna wersja", czekaj("dźwięk AAC", 20))
     klawisz("DPAD_CENTER", przerwa=3)
     klawisz("BACK", przerwa=2)

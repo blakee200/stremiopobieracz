@@ -1430,6 +1430,24 @@ def opening(wideo, wzor):
     return None
 
 
+def zapisz_czasy(tekst, nowe, out):
+    """nowe: (początek, koniec) po kolei dla każdej kwestii, None = bez zmian"""
+    nr = iter(nowe)
+
+    def zapis(t, ass):
+        cs = max(0, round(t * 100))
+        return f"{cs // 360000}:{cs // 6000 % 60:02}:{cs // 100 % 60:02}.{cs % 100:02}" if ass else formaty.czas(t)
+
+    def nowy(m):
+        x = next(nr)
+        if x is None:
+            return m[0]
+        ass = m["a"] is None
+        return (m["przed2"] if ass else m["przed"]) + zapis(x[0], ass) + (m["mid2"] if ass else m["mid"]) + zapis(x[1], ass)
+    with open(out, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+        f.write(CZAS_KWESTII.sub(nowy, tekst))
+
+
 def przed_openingiem(wzor, wej, wynik, tmp, jezyk, wideo=None):
     """Napisy pasują, ale silnik przesuwa cały odcinek naraz, a krótka scena przed openingiem nie zmienia jego oceny.
     Dlatego sprawdzamy ją osobno. wej: napisy sprzed dopasowania, wynik: po nim. -> poprawiony plik|None, gdy nic nie trzeba"""
@@ -1464,22 +1482,32 @@ def przed_openingiem(wzor, wej, wynik, tmp, jezyk, wideo=None):
     if not znalezione[0] or znalezione[0][2] < znalezione[1] or abs(znalezione[0][1]) < miernik.WSTEP_MIN_S:
         return None
     ile, o_ile, _ = znalezione[0]
-    granica, nr = k[ile][0] - 0.01, iter(po)
-
-    def zapis(t, ass):
-        cs = max(0, round(t * 100))
-        return f"{cs // 360000}:{cs // 6000 % 60:02}:{cs // 100 % 60:02}.{cs % 100:02}" if ass else formaty.czas(t)
-
-    def nowy(m):
-        a, b = next(nr)
-        if a >= granica:
-            return m[0]
-        ass = m["a"] is None
-        return (m["przed2"] if ass else m["przed"]) + zapis(a + o_ile, ass) + (m["mid2"] if ass else m["mid"]) + zapis(b + o_ile, ass)
+    granica = k[ile][0] - 0.01
     out = tmp / f"{wynik.stem}.wstep{wynik.suffix}"
-    with open(out, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
-        f.write(CZAS_KWESTII.sub(nowy, tekst))
+    zapisz_czasy(tekst, [(a + o_ile, b + o_ile) if a < granica else None for a, b in po], out)
     mow(f"      scena przed openingiem była {'za wcześnie' if o_ile > 0 else 'spóźniona'} o {abs(o_ile):.1f} s, przesuwam ją osobno".replace(".", ",", 1))
+    return out
+
+
+def zachodza(srt):
+    """Dwie sceny naraz w napisach .srt: odcinek jest przecięty w złym miejscu. Szyldy mogą się nakładać na dialog."""
+    szyld = lambda t: all(w.startswith("[") or w.endswith("]") for w in t.split("\n"))
+    return miernik.sceny_na_sobie([x[:2] for x in sorted(formaty.odczytaj(srt.read_bytes()), key=lambda x: x[:2]) if not szyld(x[2])])
+
+
+def popraw_podzialy(wzor, wej, wynik, tmp):
+    """Silnik przesunął części odcinka osobno, ale mógł go przeciąć w złym miejscu. wej: napisy sprzed dopasowania. -> poprawiony plik|None"""
+    tekst = wynik.read_text(encoding="utf-8-sig", errors="surrogateescape")
+    s = lambda x: sum(float(a) * m for a, m in zip(x.replace(",", ".").split(":"), (3600, 60, 1)))
+    czasy_z = lambda t: [(s(m["a"] or m["a2"]), s(m["b"] or m["b2"])) for m in CZAS_KWESTII.finditer(t)]
+    po = czasy_z(tekst)
+    mowa = [x for p in sorted(pamiec_mowy(wzor).glob("*.spans"))[:1] for x in miernik.z_pliku_mowy(p)]
+    nowe = miernik.podzialy(czasy_z(wej.read_text(encoding="utf-8-sig", errors="surrogateescape")), po, mowa)
+    if not nowe:
+        return None
+    out = tmp / f"{wynik.stem}.podzial{wynik.suffix}"
+    zapisz_czasy(tekst, [x if abs(x[0] - y[0]) > 0.02 else None for x, y in zip(nowe, po)], out)
+    mow("      część napisów została przy złej scenie, poprawiam miejsce podziału")
     return out
 
 
@@ -1521,8 +1549,12 @@ def dopasuj(wideo, srt, tmp, jezyk, plyty=()):
         return ffsubsync(wzor, srt, tmp / f"{srt.stem}.ff.srt"), "unsure", 0.0
     if ocena != "solid" or zgoda < ZGODA:
         plik, ocena, pewnosc = porownaj(wzor, srt, srt, plik, ocena, tmp, jezyk)
+    if plik:
+        plik = popraw_podzialy(wzor, srt, plik, tmp) or plik
     if ocena == "solid":
         plik = przed_openingiem(wzor, srt, plik, tmp, jezyk, wideo) or plik
+        if zachodza(plik) and not zachodza(srt):
+            ocena = "unsure"
     return plik, ocena, pewnosc
 
 
@@ -1538,6 +1570,8 @@ def sprawdz(wzor, plik, tmp, jezyk, wideo=None):
     ocena, wynik = o.get("verdict") or "nothing", Path(o.get("output") or wyj)
     if not wynik.is_file():
         wynik = plik        # nic by się nie przesunęło
+    elif not glucho:
+        wynik = popraw_podzialy(wzor, plik, wynik, tmp) or wynik
     srt.write_text(na_srt(plik.read_bytes()), encoding="utf-8")
     po.write_text(na_srt(wynik.read_bytes()), encoding="utf-8")
     roznica, zgoda = rozjazd(srt, po), float(o.get("agreement", 1))
@@ -1551,6 +1585,9 @@ def sprawdz(wzor, plik, tmp, jezyk, wideo=None):
             raise BladApi("w tym filmie nie słychać mowy, więc nie ma do czego porównać napisów" if "No speech" in r.stderr
                           else "silnik nie odczytał tych napisów: " + r.stderr.strip()[-200:])
     if dobre or ocena == "solid":
+        # dźwięk ocenia cały odcinek naraz, więc krótkiej sceny obok nie słychać; widać ją za to w samych napisach
+        if plik.suffix == ".srt" and zachodza(po):
+            return "niepewne", 0.0, None
         if dobre or roznica <= ZGODNOSC_S:      # reszta odcinka zostaje dokładnie tam, gdzie była
             wstep = przed_openingiem(wzor, plik, plik, tmp, jezyk, wideo)
             return ("przesuniete", 0.0, wstep) if wstep else ("dobre", 0.0, None)
@@ -2200,7 +2237,7 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
                     r["proby"] += not wersja
                     if r["stan"] != "niepewne":
                         r["stan"] = "niepewne" if ocena == "unsure" else "niepasuja"
-                    if hash_ok and ocena != "nothing" and (ocena == "unsure" or rozjazd(srt, wynik) <= BEZ_ZMIAN_S and ".wstep" not in wynik.name):
+                    if hash_ok and ocena != "nothing" and (ocena == "unsure" or rozjazd(srt, wynik) <= BEZ_ZMIAN_S and not re.search(r"\.(?:wstep|podzial)", wynik.name)):
                         shutil.copyfile(srt, out)
                         wybrana(baza and baza.nazwa)
                         mow(f"  OK: napisy zrobione dokładnie pod ten plik -> {out.name}")

@@ -1,0 +1,18 @@
+name: Samsung (Tizen)
+
+# Telewizory biorą nową wersję prosto z folderu tizen/ w main, więc musi się zgadzać z kodem.
+on:
+  pull_request:
+    paths: ['samsung.py', 'samsung_strona.py', 'tizen/**', '.github/workflows/tizen.yml']
+permissions:
+  contents: read
+jobs:
+  sprawdz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tizen/buduj.py --sprawdz
+      - run: |
+          python3 -c "import json;open('/tmp/app.js','w').write(json.load(open('tizen/app.json'))['js'])"
+          node --check /tmp/app.js

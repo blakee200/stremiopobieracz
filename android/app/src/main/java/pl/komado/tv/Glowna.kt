@@ -140,6 +140,8 @@ class Glowna(a: MainActivity) : Ekran(a) {
     private val tik = object : Runnable {
         override fun run() {
             zegar.text = DateFormat.getTimeFormat(a).format(Date())
+            sprawdzWersje()
+            nowa?.let { Aktualizacja.zapytaj(a, it) }        // gdy wcześniej zasłaniało ją inne okno
             EKRAN.postDelayed(this, 5000)
         }
     }
@@ -154,6 +156,12 @@ class Glowna(a: MainActivity) : Ekran(a) {
         tik.run()
         rysuj()
         if (Siec.polaczony) wczytaj()
+    }
+
+    private fun sprawdzWersje() = Aktualizacja.sprawdz(a) { n ->
+        nowa = n
+        aktualizacja.visibility = if (n != null) View.VISIBLE else View.GONE
+        if (n != null && dziala) Aktualizacja.zapytaj(a, n)
     }
 
     override fun ukryj() {
@@ -187,11 +195,6 @@ class Glowna(a: MainActivity) : Ekran(a) {
                 wTle({ zapiszBezpiecznie(pamiec, o.toString()) })
             }
             Pobieranie.uruchom(a)
-            Aktualizacja.sprawdz(a) { n ->
-                nowa = n
-                aktualizacja.visibility = if (n != null) View.VISIBLE else View.GONE
-                if (n != null && dziala) Aktualizacja.zapytaj(a, n)
-            }
             if (dziala) {
                 rysuj()
                 EKRAN.postDelayed(odswiez, if (o.optBoolean("busy")) 5000 else 60000)

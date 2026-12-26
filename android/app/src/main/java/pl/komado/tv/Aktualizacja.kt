@@ -7,10 +7,12 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
 
-/** Nowa wersja aplikacji: przychodzi z komputera, a instaluje ją Android, po potwierdzeniu pilotem. */
+/** Nowa wersja aplikacji: przychodzi z internetu, a gdy się nie da, z komputera. Instaluje ją Android, po potwierdzeniu pilotem. */
 object Aktualizacja {
     class Nowa(val plik: File, val kod: Int, val nazwa: String)
 
@@ -35,24 +37,33 @@ object Aktualizacja {
         return n
     }
 
-    /** Pyta komputer o nową wersję najwyżej co pół godziny i pobiera ją, zanim cokolwiek pokaże. */
+    /** Szuka nowej wersji najwyżej co pół godziny i pobiera ją, zanim cokolwiek pokaże. Komputer może być wyłączony. */
     fun sprawdz(c: Context, gotowe: (Nowa?) -> Unit) {
         if (sprawdzono > 0 && System.currentTimeMillis() - sprawdzono in 0 until CO_ILE) return
         sprawdzono = System.currentTimeMillis()
         val app = c.applicationContext
         wTle({
             val stara = gotowa(app)
-            // starsze Komado na komputerze nie zna tego pytania, a bez internetu nie zna najnowszej wersji
-            val kod = runCatching { Siec.pytaj("/api/wersja").optInt("code") }.getOrDefault(0)
-            if (kod <= maxOf(BuildConfig.VERSION_CODE, stara?.kod ?: 0)) stara else runCatching { pobierz(app, kod) }.getOrElse { sprawdzono = 0; stara }
+            val mam = maxOf(BuildConfig.VERSION_CODE, stara?.kod ?: 0)
+            zInternetu(app, mam) ?: zKomputera(app, mam) ?: stara
         }) { gotowe(it) }
     }
 
-    private fun pobierz(c: Context, kod: Int): Nowa? {
+    private fun zInternetu(c: Context, mam: Int) = runCatching {
+        val kod = JSONObject(Siec.tekst(BuildConfig.WYDANIA + "wersja.json", limit = 10000, podpis = false)).getInt("code")
+        if (kod > mam) pobierz(c, kod, Siec.polaczenie(BuildConfig.WYDANIA + "Komado.apk", 60000, false)) else null
+    }.onFailure { sprawdzono -= CO_ILE - 5 * 60_000L }.getOrNull()          // bez internetu kolejna próba za 5 minut
+
+    /** Starsze Komado na komputerze nie zna tego pytania i odpowiada błędem. */
+    private fun zKomputera(c: Context, mam: Int) = runCatching {
+        val kod = if (Siec.polaczony) Siec.pytaj("/api/wersja", limit = 20000).optInt("code") else 0
+        if (kod > mam) pobierz(c, kod, Siec.polaczenie(Siec.url("/komado.apk"), 90000)) else null
+    }.getOrNull()
+
+    private fun pobierz(c: Context, kod: Int, s: HttpURLConnection): Nowa? {
         val f = folder(c).apply { mkdirs() }
         val tmp = File(f, "nowa.tmp")
         val p = File(f, "Komado-$kod.apk")
-        val s = Siec.polaczenie(Siec.url("/komado.apk"), 90000)
         try {
             if (s.responseCode != 200) throw IOException("kod ${s.responseCode}")
             s.inputStream.use { we -> tmp.outputStream().use { we.copyTo(it) } }
@@ -72,7 +83,7 @@ object Aktualizacja {
 
     fun okno(a: MainActivity, n: Nowa) {
         a.menu("Nowa wersja Komado ${n.nazwa}", listOf(Pozycja("Zainstaluj") { zainstaluj(a, n) }, Pozycja("Później") {}),
-            "Masz wersję ${BuildConfig.VERSION_NAME}. Połączenie z komputerem i pobrane filmy zostaną. Po instalacji otwórz Komado jeszcze raz.")
+            "Masz wersję ${BuildConfig.VERSION_NAME}. Połączenie z komputerem i pobrane filmy zostaną. Po instalacji wybierz „Otwórz”.")
     }
 
     private fun wolno(c: Context) = Build.VERSION.SDK_INT < 26 || c.packageManager.canRequestPackageInstalls()
@@ -80,7 +91,7 @@ object Aktualizacja {
     private fun zainstaluj(a: MainActivity, n: Nowa) {
         if (!wolno(a)) {
             a.menu("Pozwól Komado instalować aktualizacje", listOf(Pozycja("Otwórz ustawienia") { ustawienia(a) }, Pozycja("Anuluj") {}),
-                "Dekoder wymaga tego raz. Włącz zgodę przy Komado i wróć tu przyciskiem „Wstecz”.")
+                "Dekoder wymaga tego raz. Włącz zgodę przy Komado i wróć tu przyciskiem „Wstecz”. Jeśli Android zamknie przy tym Komado, otwórz je jeszcze raz.")
             return
         }
         pamiec(a).edit().remove("czeka").apply()

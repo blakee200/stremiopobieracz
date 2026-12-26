@@ -1,6 +1,6 @@
 """Aplikacja na dekoder na emulatorze Android TV, połączona z prawdziwym Komado na tym komputerze.
 
-Użycie: python3 android/test_emulator.py app-release.apk nowsza.apk [folder na zrzuty]
+Użycie: python3 android/test_emulator.py app-release.apk 999.apk 1000.apk [folder na zrzuty]
 Bez folderu zrzuty idą do logu jako base64, bo artefaktów przebiegu nie da się stąd pobrać."""
 import base64
 import hashlib
@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-APK, NOWSZA, FOLDER = sys.argv[1], sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
+APK, NOWSZE, FOLDER = sys.argv[1], sys.argv[2:4], Path(sys.argv[4]) if len(sys.argv) > 4 else None
 T = Path(tempfile.mkdtemp())
 G = "http://127.0.0.1:8765/api/"
 wyniki = []
@@ -182,6 +182,24 @@ def wersja():
     return int((re.search(r"versionCode=(\d+)", sh("dumpsys", "package", "pl.komado.tv")) or [0, 0])[1])
 
 
+def wydaj(kod, plik):
+    b = Path(plik).read_bytes()
+    GitHub.pliki = {"Komado.apk": b, "wersja.json": json.dumps({"code": kod, "name": "9.9", "sha256": hashlib.sha256(b).hexdigest()}).encode()}
+
+
+def potwierdz(nazwa):
+    """Okno instalatora Androida: wybiera „Install” albo „Update”."""
+    zrzut(nazwa)
+    print("  ", ekran())
+    for k in ("DPAD_RIGHT", "DPAD_LEFT", "DPAD_LEFT", "DPAD_DOWN", "DPAD_DOWN"):
+        if re.search("install|update", ekran()[1], re.I):
+            break
+        klawisz(k)
+    klawisz("DPAD_CENTER", przerwa=12)
+    zrzut(nazwa + "-po")
+    print("  ", ekran())
+
+
 def komado():
     return subprocess.Popen([sys.executable, str(REPO / "stremio_picker.py")], stdout=open(T / "log", "a"), stderr=subprocess.STDOUT,
                             env={**os.environ, "PICKER_CONFIG": str(T / "config.json"), "PICKER_NO_BROWSER": "1", "PICKER_GITHUB": "http://127.0.0.1:9400"})
@@ -332,14 +350,13 @@ def main():
     klawisz("BACK", przerwa=2)
     ok("po filmie wraca na stronę serialu", czekaj("Wznów", 15) or czekaj("Oglądaj", 5))
     ok("komputer nic jeszcze nie wie", pozycja(d["e2"]).get("pos", 0) == bylo)
-    b = Path(NOWSZA).read_bytes()
-    GitHub.pliki = {"Komado.apk": b, "wersja.json": json.dumps({"code": 999, "name": "9.9", "sha256": hashlib.sha256(b).hexdigest()}).encode()}
+    wydaj(999, NOWSZE[0])
     p = komado()
     time.sleep(6)
     od_nowa()
     ok("po włączeniu komputera dostaje miejsce z dekodera", gra_od(d["e2"], bylo + 5, 40), (bylo, pozycja(d["e2"])))
 
-    # ---------- aktualizacja z komputera ----------
+    # ---------- aktualizacja: najpierw z komputera, a potem z internetu przy wyłączonym komputerze ----------
     ok("okienko nowej wersji", czekaj("Nowa wersja Komado", 60))
     zrzut("aktualizacja")
     klawisz("DPAD_CENTER", przerwa=2)
@@ -350,22 +367,26 @@ def main():
     print("  ", ekran())
     sh("appops", "set", "pl.komado.tv", "REQUEST_INSTALL_PACKAGES", "allow")
     klawisz("BACK", przerwa=5)
-    if "pl.komado.tv" in sh("dumpsys", "activity", "activities").partition("ResumedActivity")[2][:200]:
-        print("   aplikacja na wierzchu:", ekran())
-    zrzut("aktualizacja-instalator")
-    print("  ", ekran())
-    for k in ("DPAD_RIGHT", "DPAD_LEFT", "DPAD_DOWN", "DPAD_DOWN"):
-        if re.search("install|update", ekran()[1], re.I):
-            break
-        klawisz(k)
-    klawisz("DPAD_CENTER", przerwa=12)
-    zrzut("aktualizacja-po")
-    print("  ", ekran())
+    if not any("Komado" in x for x in ekran()[0]):      # Android 11 zamyka aplikację, której zmienia się tę zgodę
+        print("   Android zamknął aplikację, otwieram ją jeszcze raz")
+        sh("am", "start", "-W", "-n", "pl.komado.tv/.MainActivity")
+        time.sleep(5)
+    potwierdz("aktualizacja-instalator")
     ok("nowa wersja zainstalowana", wersja() == 999, wersja())
     od_nowa()
     ok("po aktualizacji połączenie zostaje", czekaj("Oglądaj dalej", 60))
     time.sleep(5)
     ok("nie proponuje tej samej wersji", not any("Nowa wersja" in x for x in ekran()[0]))
+    p.terminate()
+    p.wait()
+    wydaj(1000, NOWSZE[1])
+    od_nowa()
+    ok("nowa wersja z internetu bez komputera", czekaj("Nowa wersja Komado", 60))
+    klawisz("DPAD_CENTER", przerwa=5)
+    potwierdz("aktualizacja-z-internetu")
+    ok("wersja z internetu zainstalowana", wersja() == 1000, wersja())
+    p = komado()
+    time.sleep(6)
 
     # ---------- odłączenie ----------
     for x in api("dekoder")["devices"]:

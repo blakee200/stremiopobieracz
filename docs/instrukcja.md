@@ -433,7 +433,7 @@ Osobna aplikacja na dekoder, przystawkę albo telewizor z Android TV (od Android
 3. Gdy dekoder zapyta, pozwól temu programowi instalować aplikacje.
 4. Otwórz Komado na dekoderze. Samo znajdzie komputer i pokaże kod. Na komputerze sprawdź, czy kod jest taki sam, i kliknij „Zezwól”.
 
-Nową wersję dekoder bierze z komputera sam. Gdy się pojawi, Komado na dekoderze pokaże okienko z przyciskiem „Zainstaluj”, a potem Android poprosi o potwierdzenie. Za pierwszym razem trzeba też pozwolić Komado instalować aplikacje. Połączenie i pobrane filmy zostają.
+Instalujesz tylko raz. Następne wersje Komado na dekoderze pobiera samo z internetu, także przy wyłączonym komputerze, i pokazuje okienko z przyciskiem „Zainstaluj”, a potem Android poprosi o potwierdzenie. Za pierwszym razem trzeba też pozwolić Komado instalować aplikacje. Połączenie i pobrane filmy zostają.
 
 ### Pilot
 

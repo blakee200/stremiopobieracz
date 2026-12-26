@@ -27,9 +27,11 @@ jobs:
       - name: Buduj
         run: |
           cd android
-          # druga, z wyższym numerem, służy tylko do sprawdzenia aktualizacji na emulatorze
-          gradle --no-daemon -q assembleRelease -Pwersja=999 && mv app/build/outputs/apk/release/app-release.apk /tmp/nowsza.apk
-          gradle --no-daemon -q assembleRelease && ls -l app/build/outputs/apk/release
+          # wersje 999 i 1000 służą tylko do sprawdzenia aktualizacji na emulatorze
+          for w in 999 1000; do
+            gradle -q assembleRelease -Pwersja=$w -Pwydania=http://10.0.2.2:9400/ && mv app/build/outputs/apk/release/app-release.apk /tmp/$w.apk
+          done
+          gradle -q assembleRelease && gradle --stop && ls -l app/build/outputs/apk/release
       - name: Plik do podpisania
         run: |
           echo "APK_START"; base64 -w 20000 android/app/build/outputs/apk/release/app-release.apk; echo "APK_KONIEC"
@@ -48,4 +50,4 @@ jobs:
           ram-size: 3072M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: /usr/bin/python3 -u android/test_emulator.py android/app/build/outputs/apk/release/app-release.apk /tmp/nowsza.apk
+          script: /usr/bin/python3 -u android/test_emulator.py android/app/build/outputs/apk/release/app-release.apk /tmp/999.apk /tmp/1000.apk

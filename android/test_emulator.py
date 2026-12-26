@@ -276,7 +276,8 @@ def main():
     klawisz("DPAD_CENTER", przerwa=1)
     ok("lista napisów", czekaj("Angielski", 10) and czekaj("Przesuń napisy", 5))
     zrzut("napisy")
-    klawisz("BACK", "BACK", przerwa=1.5)
+    ok("angielskie napisy na życzenie", idz("Angielski", "DPAD_DOWN", 3))
+    klawisz("DPAD_CENTER", "BACK", przerwa=1.5)
     ok("wznawianie", czekaj("Wznów od 0:4", 15) or czekaj("Wznów od 0:5", 5))
 
     # ---------- formaty, których dekoder nie zna ----------
@@ -304,6 +305,11 @@ def main():
     klawisz("DPAD_CENTER", przerwa=12)
     zrzut("odtwarzacz-ac3")
     ok("dźwięk przeliczany przez komputer", gra_od(d["e1"], 9))
+    klawisz("DPAD_CENTER", przerwa=1)
+    idz("Napisy", "DPAD_DOWN", 1) or idz("Napisy", "DPAD_RIGHT", 6)
+    klawisz("DPAD_CENTER", przerwa=1)
+    ok("w innym tytule napisy znowu polskie", "Polski" in ekran()[1], ekran())
+    klawisz("BACK", przerwa=1)
     klawisz("MEDIA_NEXT", przerwa=2)
     ok("następny odcinek", gra_od(d["e2"], 9))
     ok("opening pominięty", gra_od(d["e2"], 60, 25))
@@ -343,6 +349,12 @@ def main():
     t = " ".join(ekran()[0])
     ok("pamięć urządzenia", re.search(r"Pamięć dekodera: wolne [\d,]+ GB z [\d,]+ GB", t) and re.search(r"Filmy z Komado: 1\d\d MB", t), t)
 
+    # ---------- napisy dodane na komputerze po pobraniu ----------
+    Path(str(d["e2"]).replace(".mkv", ".en.srt")).write_bytes((T / "en.srt").read_bytes())
+    od_nowa()
+    czekaj("Oglądaj dalej", 40)
+    time.sleep(12)
+
     # ---------- bez komputera ----------
     p.terminate()
     p.wait()
@@ -356,6 +368,13 @@ def main():
     zrzut("serial-bez-komputera")
     klawisz("DPAD_CENTER", przerwa=8)
     zrzut("odtwarzacz-bez-komputera")
+    klawisz("DPAD_CENTER", przerwa=1)
+    idz("Napisy", "DPAD_DOWN", 1) or idz("Napisy", "DPAD_RIGHT", 6)
+    klawisz("DPAD_CENTER", przerwa=1)
+    ok("pobrany odcinek ma napisy dodane później", czekaj("Angielski", 10))
+    zrzut("napisy-dodane")
+    klawisz("BACK", przerwa=1)
+    klawisz("MEDIA_PLAY", przerwa=7)
     bylo = pozycja(d["e2"]).get("pos", 0)
     klawisz("DPAD_RIGHT", przerwa=7)            # pasek zdąży się schować, więc „Wstecz” od razu kończy film
     klawisz("BACK", przerwa=2)

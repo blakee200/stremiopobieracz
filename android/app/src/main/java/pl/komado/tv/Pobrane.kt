@@ -104,11 +104,61 @@ object Pobrane {
         val o = JSONObject(film.toString())
         val id = o.getString("id")
         daj(id)?.let { usun(it) }
-        o.put("q", q).put("state", "czeka").put("bytes", if (q < 0) o.optLong("size") else 0L).put("added", System.currentTimeMillis())
+        o.put("q", q).put("naKomputerze", slad(o)).put("state", "czeka").put("bytes", if (q < 0) o.optLong("size") else 0L).put("added", System.currentTimeMillis())
             .put("file", File(dysk.folder, id + if (q < 0) o.optString("ext", ".mkv") else ".mp4").path)
         synchronized(this) { wpisy.add(Pobrany(o)) }
         zmiana()
         Pobieranie.uruchom(c)
+    }
+
+    // ---------- napisy dodane na komputerze już po pobraniu filmu ----------
+    @Volatile var ogladany = ""             // tego pliku nie zmieniamy, bo odtwarzacz ma już wczytane jego napisy
+    private var napisyO = 0L
+
+    /** Po czym poznać, że na komputerze zmieniły się napisy: rozmiar filmu i lista ścieżek. */
+    private fun slad(film: JSONObject) = "${film.optLong("size")} ${film.optJSONArray("subs")}"
+
+    /** Porównuje pobrane filmy z komputerem i dokłada napisy, których nie miały. Najwyżej co pół godziny, chyba że [teraz]. */
+    fun odswiezNapisy(teraz: Boolean = false) {
+        if (!teraz && napisyO > 0 && System.currentTimeMillis() - napisyO in 0 until 30 * 60_000L) return
+        napisyO = System.currentTimeMillis()
+        wTle({ lista().filter { it.gotowy && it.plik.exists() }.forEach { p -> runCatching { nowszeNapisy(p) } } })
+    }
+
+    private fun nowszeNapisy(p: Pobrany) {
+        val film = Siec.pytaj("/api/film", "id" to p.id)
+        val teraz = slad(film)
+        if (p.dane.tekst("naKomputerze") == teraz) return
+        val jezyki = setOf(film.tekst("lang").ifEmpty { "pl" }, "en")
+        val wPliku = p.dane.lista("subs").filterNot { it.tekst("i").startsWith("x") }
+        // w oryginale o tym samym rozmiarze ścieżki z wnętrza filmu są te same, nowe mogą być tylko osobne pliki
+        val tenSam = p.q < 0 && film.optLong("size") == p.dane.optLong("size")
+        val nowe = film.lista("subs").filter { s -> s.optBoolean("ok") && (s.tekst("i").startsWith("x") || !tenSam && s.tekst("lang") in jezyki) }
+        val znacznik = System.currentTimeMillis()
+        val opoznienia = JSONObject((p.dane.optJSONObject("delays") ?: JSONObject()).toString())
+        val obok = JSONArray()
+        val sciezki = JSONArray()
+        for (s in nowe) {
+            val i = s.tekst("i")
+            val moje = if (i.startsWith("x")) i else "x${i}e"           // „x” oznacza plik obok filmu
+            val f = File("${p.plik.path}.$moje.$znacznik.srt")
+            f.writeText(Siec.tekst(Siec.url("/napisy", "id" to p.id, "s" to i), null, 180000))
+            obok.put(JSONObject().put("i", moje).put("file", f.path))
+            sciezki.put(JSONObject(s.toString()).put("i", moje).put("title", "z komputera"))
+            film.optJSONObject("delays")?.let { d -> if (d.has(i)) opoznienia.put(moje, d.getDouble(i)) else opoznienia.remove(moje) }
+        }
+        wPliku.forEach { sciezki.put(it) }
+        EKRAN.post {
+            if (ogladany == p.id || daj(p.id) !== p) {
+                obok.obiekty().forEach { File(it.getString("file")).delete() }
+                napisyO = 0
+                return@post
+            }
+            val stare = p.dane.lista("obok")
+            p.dane.put("obok", obok).put("subs", sciezki).put("delays", opoznienia).put("naKomputerze", teraz)
+            zmiana()
+            stare.forEach { File(it.getString("file")).delete() }
+        }
     }
 
     fun usun(p: Pobrany) {

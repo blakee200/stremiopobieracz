@@ -195,6 +195,7 @@ class Glowna(a: MainActivity) : Ekran(a) {
                 wTle({ zapiszBezpiecznie(pamiec, o.toString()) })
             }
             Pobieranie.uruchom(a)
+            Pobrane.odswiezNapisy()
             if (dziala) {
                 rysuj()
                 EKRAN.postDelayed(odswiez, if (o.optBoolean("busy")) 5000 else 60000)
@@ -279,7 +280,7 @@ class Glowna(a: MainActivity) : Ekran(a) {
 
     private fun oKomputerze() {
         a.menu("Komputer", listOf(
-            Pozycja("Odśwież bibliotekę") { wczytaj() },
+            Pozycja("Odśwież bibliotekę") { Pobrane.odswiezNapisy(true); wczytaj() },
             Pozycja("Połącz z innym komputerem") {
                 Siec.zapomnij()
                 pamiec.delete()

@@ -272,9 +272,7 @@ def zapisz_miejsce(b):
 
 
 def napisy(nr, ktore, od=0.0):
-    """Napisy z osobnego pliku jako SRT, z czasem liczonym od podanej sekundy."""
-    if not str(ktore).startswith("x"):
-        raise BladDekodera("Te napisy są w samym filmie.")
+    """Napisy tekstowe jako SRT, z czasem liczonym od podanej sekundy. Te z wnętrza filmu bierze dekoder, który pobrał go, zanim je dodano."""
     return przesylanie.plik_napisow(przesylanie.kwestie(sciezka(nr), str(ktore)), -od, False)
 
 

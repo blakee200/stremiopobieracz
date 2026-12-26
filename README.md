@@ -45,6 +45,7 @@
 | [Nowe odcinki i kalendarz](docs/instrukcja.md#obserwowane-seriale) | [Sprawdzanie napisów](docs/instrukcja.md#sprawdzanie-napisów) | [Tryb telewizorowy](docs/instrukcja.md#tryb-telewizorowy-i-kontroler) |
 | [Anime z AniList](docs/instrukcja.md#anime) | [Na iPada i Maca, bez internetu](docs/instrukcja.md#na-ipada-i-maca-bez-internetu) | [Dostęp zdalny](docs/instrukcja.md#dostęp-zdalny-z-laptopa) |
 | [Watchlista z Letterboxd](docs/instrukcja.md#watchlista-z-letterboxd) | [Jellyfin](docs/instrukcja.md#jellyfin) | [Podsumowanie roku](docs/instrukcja.md#podsumowanie-roku) |
+| | | [Na dekoder z Android TV](docs/instrukcja.md#komado-na-dekoder-z-android-tv) |
 
 </div>
 

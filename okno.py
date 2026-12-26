@@ -14,7 +14,7 @@ TEST = "PICKER_TEST" in os.environ
 ID = "KomadoTest" if TEST else "StremioPicker"     # wpisy w rejestrze; stara nazwa zostaje, bo zmiana zrobiłaby duplikaty
 # kolejkę i pliki na iPada prowadzi zwykły Kinomat, a kopie zapasowe napisów należą do niego
 # listy i plakaty z „Szukaj” pobiorą się same, a zwykły Kinomat może je właśnie podmieniać
-CHWILOWE = ("plakaty", "katalog", "*.tmp")
+CHWILOWE = ("plakaty", "katalog", "*.tmp", "Komado.apk")
 BEZ_KOPII = shutil.ignore_patterns(*CHWILOWE, "kolejka.*", "offline.json", "ikona.*", "dziennik.txt", "napisy_przed_czyszczeniem", "napisy_poprawione")
 
 
@@ -97,5 +97,5 @@ def przejmij_testowa(cel):
 
 def ustaw_kopie(cfg):
     """Kopia nie może startować sama ani przejąć dostępu zdalnego, który prowadzi do zwykłego Kinomatu."""
-    cfg.update(zdalny={}, autostart=False, auto_install=False)
+    cfg.update(zdalny={}, dekoder={}, autostart=False, auto_install=False)
     return cfg

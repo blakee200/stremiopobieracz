@@ -32,6 +32,7 @@ from xml.sax.saxutils import escape
 import odtwarzacz
 
 PORT = int(os.environ.get("PICKER_TV_PORT", "8766"))    # stały, żeby reguła w zaporze nie przestała działać
+PORTY_ZAPORY = f"{PORT},8767"       # 8767: aplikacja na dekoder (dekoder.py); jedna reguła, więc jedna zgoda wystarcza na oba
 CZEKAJ = int(os.environ.get("PICKER_TV_WAIT", "25"))    # tyle sekund ma telewizor, żeby zacząć grać
 KONCOWKA = 20           # film zatrzymany tyle sekund przed końcem uznajemy za obejrzany
 LOCK = threading.RLock()
@@ -358,7 +359,7 @@ def program():
     return getattr(sys, "_base_executable", None) or sys.executable
 
 
-def zapora_przepuszcza(reguly, exe):
+def zapora_przepuszcza(reguly, exe, port=PORT):
     """Reguły z rejestru: „v2.32|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|App=C:\\...|”. Blokada wygrywa ze zgodą."""
     def sciezka(x):
         return os.path.normcase(os.path.expandvars(x))
@@ -374,12 +375,12 @@ def zapora_przepuszcza(reguly, exe):
             continue
         if pola.get("Action") == ["Block"]:
             return False
-        if pola.get("LPort", [str(PORT)]) == [str(PORT)]:
+        if str(port) in pola.get("LPort", [str(port)]):
             zgoda |= set(pola.get("Profile", ("Private", "Public")))
     return {"Private", "Public"} <= zgoda
 
 
-def zapora_blokuje():
+def zapora_blokuje(port=PORT):
     """Czy zapora Windows może zatrzymać telewizor, który chce pobrać film."""
     if os.name != "nt":
         return False
@@ -396,24 +397,24 @@ def zapora_blokuje():
             reguly = [str(winreg.EnumValue(k, i)[1]) for i in range(winreg.QueryInfoKey(k)[1])]
     except OSError:
         return False
-    return not zapora_przepuszcza(reguly, program())
+    return not zapora_przepuszcza(reguly, program(), port)
 
 
 def polecenie_zapory(exe):
     """Usuwa stare reguły tego programu (także blokadę po odmowie w okienku Windows) i wpuszcza tylko urządzenia z sieci domowej."""
     n = "netsh advfirewall firewall"
     nowa = f'{n} add rule name="{REGULA}" dir=in action=allow program="{exe}" profile=any remoteip=localsubnet'
-    return f'/s /c "{n} delete rule name=all dir=in program="{exe}" & {nowa} protocol=TCP localport={PORT} & {nowa} protocol=UDP"'
+    return f'/s /c "{n} delete rule name=all dir=in program="{exe}" & {nowa} protocol=TCP localport={PORTY_ZAPORY} & {nowa} protocol=UDP"'
 
 
-def odblokuj():
+def odblokuj(port=PORT):
     """Prosi Windows o zgodę administratora i dodaje regułę."""
-    if zapora_blokuje():
+    if zapora_blokuje(port):
         ctypes.windll.shell32.ShellExecuteW.restype = ctypes.c_void_p
         if (ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", polecenie_zapory(program()), None, 0) or 0) <= 32:
             raise BladTV("Windows nie dostał zgody, więc zapora się nie zmieniła.")
         koniec = time.monotonic() + 15
-        while zapora_blokuje():
+        while zapora_blokuje(port):
             if time.monotonic() > koniec:
                 raise BladTV("Nie udało się zmienić zapory. Może nią zarządzać inny program, np. antywirus.")
             time.sleep(.5)

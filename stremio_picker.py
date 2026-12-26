@@ -37,6 +37,8 @@ import anime
 import biblioteka
 import czcionka
 import czyszczenie
+import dekoder
+import dekoder_strona
 import grupy
 import ikony_strona
 import historia
@@ -277,6 +279,7 @@ def load_config():
     cfg.setdefault("watchlista", {})    # link do dodatku z watchlista Letterboxd
     cfg.setdefault("auto_install", False)   # domyslnie tylko pokazujemy nowa wersje, a instaluje ja uzytkownik
     cfg.setdefault("zdalny", {})        # adres i konto Tailscale, gdy dostep zdalny jest wlaczony
+    cfg.setdefault("dekoder", {})       # aplikacja na Android TV: czy wlaczona i ktore dekodery sa polaczone (same skroty kluczy)
     cfg.setdefault("autostart", True)   # tylko Windows
     cfg.setdefault("notify", True)      # powiadomienia, tylko Windows
     cfg.setdefault("sub_lang", "pl")
@@ -553,6 +556,32 @@ def offline_add(body):
     if not paths or q and q not in odtwarzacz.JAKOSCI:
         raise AppError("Nie wiem, co przygotować.")
     return {"added": offline.dodaj(paths, load_config()["sub_lang"], str(body.get("sub", "auto")), int(body.get("audio", -1)), bool(body.get("burn")), q)}
+
+
+# ---------- aplikacja na dekoder (dekoder.py) ----------
+def save_decoder(data):
+    with LOCK:
+        cfg = load_config()
+        cfg["dekoder"] = data
+        save_config(cfg)
+
+
+def decoder_asks(name, code):
+    if powiadomienia.DOSTEPNE and load_config()["notify"]:
+        send_note("Dekoder chce się połączyć z Komado", f"{name}, kod {code}. Kliknij, żeby zezwolić.", "ustawienia/dekoder")
+
+
+def decoder_settings():
+    cfg = load_config()
+    return {"lang": cfg["sub_lang"], "token": cfg["github"].get("token")}
+
+
+dekoder.STAN["apk"] = CONFIG.with_name("Komado.apk")
+dekoder.zapisz, dekoder.powiadom, dekoder.ustawienia = save_decoder, decoder_asks, decoder_settings
+dekoder.odswiez = lambda: biblioteka.odswiez(library_dirs)
+dekoder.odcinki_z_sieci = lambda sid: episodes(sid)
+dekoder.zainstaluj = lambda: install_player()
+dekoder.uzywane = lambda: LIFE.update(used=time.monotonic())
 
 
 # ---------- zrzuty z odtwarzacza (zrzuty.py) ----------
@@ -3294,7 +3323,7 @@ def check_update(timeout=15):
 
 def nobody_uses():
     """Nic sie nie pobiera i od pol godziny nikt nic nie kliknal, wiec restart nikomu nie przeszkodzi."""
-    return not busy() and not kontrola.STAN["trwa"] and not przesylanie.trwa() and time.monotonic() - LIFE["used"] > IDLE
+    return not busy() and not kontrola.STAN["trwa"] and not przesylanie.trwa() and not dekoder.trwa() and time.monotonic() - LIFE["used"] > IDLE
 
 
 def announce_update():
@@ -3869,11 +3898,11 @@ def pick_folder(initial):
 
 # ---------- HTTP ----------
 PASSIVE = {("GET", "/api/jobs"), ("GET", "/api/partie"), ("GET", "/api/miejsce"), ("GET", "/api/update"), ("GET", "/api/state"), ("GET", "/api/watchlist"), ("GET", "/api/biblioteka"),
-           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan"), ("GET", "/api/kontrola"), ("GET", "/api/kontrola/pliki"), ("GET", "/api/offline"),
+           ("GET", "/api/obserwowane"), ("GET", "/api/postep"), ("GET", "/api/odtwarzacz/ostatnie"), ("GET", "/api/zdalny"), ("GET", "/api/tv/stan"), ("GET", "/api/kontrola"), ("GET", "/api/kontrola/pliki"), ("GET", "/api/offline"), ("GET", "/api/dekoder"),
            ("GET", "/api/manga"), ("GET", "/api/wydajnosc"), ("POST", "/api/wydajnosc/strona")}     # o to strona pyta sama
 
 # okna i programy otwieraja sie na komputerze z aplikacja, a wylaczenie z daleka odcieloby dostep
-ONLY_HERE = {"/api/open", "/api/tv/zapora", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/zrzut/pokaz", "/api/manga/pokaz"}
+ONLY_HERE = {"/api/open", "/api/tv/zapora", "/api/folder", "/api/biblioteka/pokaz", "/api/quit", "/api/zdalny", "/api/dekoder", "/api/zrzut/pokaz", "/api/manga/pokaz"}
 
 # nie mierzymy samych pomiarow ani okna wyboru folderu, ktore czeka na czlowieka
 UNTIMED = {"/api/wydajnosc", "/api/wydajnosc/strona", "/api/wydajnosc/raport", "/api/folder", "/api/quit"}
@@ -3946,7 +3975,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {})
             self.send(200, self.route(self.command, u.path, a, body))
             failed = False
-        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, zrzuty.BladZrzutu, offline.BladOffline, notatki.Blad, manga.BladMangi, anime.BladAnime) as e:
+        except (AppError, odtwarzacz.BladOdtwarzacza, zdalny.BladZdalny, kontrola.Blad, dekoder.BladDekodera, zrzuty.BladZrzutu, offline.BladOffline, notatki.Blad, manga.BladMangi, anime.BladAnime) as e:
             self.send(400, {"error": str(e)})
         except (OSError, ValueError) as e:
             failed = True
@@ -4098,6 +4127,10 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/zdalny"):
             (zdalny.wlacz if body.get("on") else zdalny.wylacz)(PORT, save_remote)
             return zdalny.stan(PORT)
+        if key == ("GET", "/api/dekoder"):
+            return dekoder.stan()
+        if key == ("POST", "/api/dekoder"):
+            return dekoder.rozkaz(body)
         if key == ("GET", "/api/search"):
             return search_all(a["q"]) if a.get("kind") == "all" else search_anime(a["q"]) if a.get("kind") == "anime" else wyszukiwarka.szukaj(kind, a["q"])
         if key == ("GET", "/api/przegladaj"):
@@ -4495,7 +4528,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="fill"><div id="ofl" hidden></div><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><div class="row"><h2>Zakończone</h2><span class="gap"></span><button type="button" class="sm" id="endall" title="Czyści tylko listę. Pobrane pliki zostają na dysku." hidden>Usuń wszystko</button></div><div id="jobsf"></div></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
-<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="zrzuty">Zrzuty ekranu<small id="zrst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
+<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="zrzuty">Zrzuty ekranu<small id="zrst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="dekoder">Komado na dekoder<small id="dkst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
 <div class="pan"><div class="stack" id="p_dodatki"><h2>Dodatki</h2><div class="stack" id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
@@ -4527,6 +4560,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="stack" id="zd"><h2>Dostęp zdalny</h2><p class="dim s">Otwórz tę aplikację na laptopie poza domem: szukaj, pobieraj i oglądaj, a pliki zostają na tym komputerze. Łączy je Tailscale, czyli prywatna, szyfrowana sieć tylko między Twoimi urządzeniami. Aplikacja nie jest widoczna w internecie i wpuszcza tylko urządzenia zalogowane na Twoje konto.</p>
 <p id="zm" role="status">Sprawdzam…</p><div class="row" id="za" hidden><input class="grow" id="zu" readonly aria-label="Adres do otwarcia na laptopie"><button class="main" type="button" id="zc">Kopiuj adres</button></div>
 <div class="row dom" id="zb"></div><div class="dim s stack" id="zh" hidden><p><b>Na laptopie:</b> zainstaluj <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">Tailscale</a>, zaloguj się na to samo konto i otwórz ten adres. Pierwsze otwarcie może potrwać kilkanaście sekund.</p><p><b>Ten komputer</b> musi być włączony i nie może się usypiać: w Windows wejdź w Ustawienia → System → Zasilanie i ustaw uśpienie na „Nigdy”. Ekran może się wyłączać. Po ponownym uruchomieniu trzeba się na nim zalogować.</p></div></div>
+<!--DEKODER-->
 <!--WYDAJNOSC-->
 <form class="stack" id="uf"><h2>Aplikacja i aktualizacje</h2><div class="row"><p class="grow" id="ui"></p><button type="button" id="uc">Sprawdź teraz</button></div>
 <label class="ln"><input type="checkbox" id="ua"> Instaluj nowe wersje bez pytania</label><label class="ln" id="asl" hidden><input type="checkbox" id="as"> Uruchamiaj razem z Windowsem</label>
@@ -4638,6 +4672,7 @@ function zShow(r){clearTimeout(zT);const on=r.state==='wlaczony',m=$('zm');$('zs
  if(!on&&location.hash==='#ustawienia/zdalny')zT=setTimeout(zLoad,r.busy?1500:4000)}
 async function zLoad(){try{zShow(await api('zdalny'))}catch(e){$('zm').className='err';$('zm').textContent=e.message;clearTimeout(zT);if(location.hash==='#ustawienia/zdalny')zT=setTimeout(zLoad,8000)}}
 $('zc').onclick=guard(async()=>{$('zu').select();await navigator.clipboard.writeText($('zu').value);msg('Adres skopiowany.')});zLoad();
+//DEKODER
 $('of').onsubmit=guard(async e=>{e.preventDefault();msg('Sprawdzam klucz…');await tmdbSet($('ok').value,'Klucz zapisany. Polskie opisy pobierają się w tle.')});
 $('ox').onclick=guard(()=>tmdbSet('','Klucz usunięty. Opisy będą po angielsku.'));
 // dopisuje „w Jellyfin” przy tym, co jest w bibliotece
@@ -5132,7 +5167,7 @@ async function libItem(key,sea){const[m,rec]=await Promise.all([api('biblioteka/
 //SAGI
 //MANGA
 $('fix').onclose=()=>document.body.append($('msg'));
-const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',zrzuty:'zrf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',wydajnosc:'wy',aplikacja:'uf'};
+const PANS={dodatki:'p_dodatki',napisy:'nf',telewizor:'tf',zrzuty:'zrf',watchlista:'p_watchlista',jellyfin:'jf',obejrzane:'sy',opisy:'of',zdalny:'zd',dekoder:'dk',wydajnosc:'wy',aplikacja:'uf'};
 // kazde wejscie na ekran z lista odswieza ja u zrodla, ale nie czesciej niz co pol minuty, bo AniList ogranicza liczbe zapytan
 const came={},ERR=e=>msg(e.message,1);
 function enter(v,key){if(v==='biblioteka'&&!key)recent().catch(()=>{});if(key||!['watchlista','seriale','biblioteka','historia'].includes(v)){if(key)histLoad().catch(()=>{});return}
@@ -5145,7 +5180,7 @@ function view(){let[v,s]=location.hash.slice(1).split('/');if(!['przegladaj','wa
  for(const[i,x]of[['vs',v==='przegladaj'||!v&&!serial],['title',!v&&serial],['lbx',v==='watchlista'],['obx',v==='seriale'],['lib',v==='biblioteka'],['cl',v==='obejrzane'],['kn',v==='napisy'],['hi',v==='historia'],['pod',v==='podsumowanie'],['sag',v==='kolekcje'],['zr',v==='zrzuty'],['mg',v==='mangi'],['rek',v==='rekomendacje'],['dl',v==='pobieranie'],['st',v==='ustawienia']])$(i).hidden=!x;
  for(const b of document.querySelectorAll('nav>button'))b.dataset.v===(['kolekcje','obejrzane','napisy','historia','podsumowanie','zrzuty','ogladaj'].includes(v)?'biblioteka':v==='czytaj'?'mangi':v==='przegladaj'?'':v)?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
  if($('dr').open)$('dr').close();if($('fix').open)$('fix').close();$('pf').open=false;$('pf').hidden=v==='watchlista'&&wtabsrc==='now';if(v==='watchlista')$('wtb').insertBefore($('pf'),$('wr'));else if(v==='seriale')$('otb').insertBefore($('pf'),$('or'));else if(v==='kolekcje')$('sgh').insertBefore($('pf'),$('sgf'));else $('stb').insertBefore($('pf'),$('find'));$('wpl').hidden=v==='watchlista'||v==='seriale'||v==='kolekcje';
- if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
+ if(v==='ustawienia'){if(!PANS[s])s='dodatki';if(s==='obejrzane')syLoad().catch(()=>{});if(s==='zdalny')zLoad();if(s==='dekoder')DEK.enter();if(s==='wydajnosc')WYD.enter();else WYD.leave();for(const k in PANS)$(PANS[k]).hidden=k!==s;for(const b of $('secs').children)b.dataset.s===s?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')}
  if(!$('vs').hidden)pgShow(v==='przegladaj');clearTimeout(libT);enter(v,key);if(v==='seriale')KAL.enter(s||'');if(v!=='ustawienia')WYD.leave();if(v==='rekomendacje')REK.enter(s);if(v==='podsumowanie')ROK.enter(s);else ROK.leave();if(v==='kolekcje')SAG.enter();else SAG.leave();if(v==='zrzuty')ZRZ.enter();else ZRZ.leave();if(v==='mangi')MAN.enter();else MAN.leave();CZY.route(v==='czytaj');if(v==='pobieranie')OFL.enter();else OFL.leave();if(v==='napisy')KON.enter();else KON.leave();if(v==='obejrzane'||v==='biblioteka'&&!key)clLoad().catch(e=>{if(v==='obejrzane')msg(e.message,1)});if(v!=='biblioteka')return KADR.clear();$('ll').hidden=!!key;$('li').hidden=!key;if(key){$('li').replaceChildren();libItem(key).catch(e=>msg(e.message,1))}else{libLoad().catch(e=>msg(e.message,1));if($('lf').open)guard(libFolders)()}}
 for(const b of document.querySelectorAll('nav>button'))b.onclick=()=>{const h=b.dataset.v,now=document.body.dataset.v===h;if(now&&!h){serial=false;qEnd()}if(now&&h==='biblioteka'){tagClear();$('lq').value=''}if(location.hash.slice(1)===h)view();else location.hash=h};
 for(const b of $('secs').children)b.onclick=()=>location.hash='#ustawienia/'+b.dataset.s;
@@ -5164,7 +5199,7 @@ for place, part in (("/*PRZEGLADANIE*/", przegladanie.CSS), ("<!--PRZEGLADANIE--
                     ("//PRZEGLADANIE", przegladanie.JS), ("/*ODTWARZACZ*/", odtwarzacz_strona.CSS), ("//NOTATKI", notatki_strona.JS), ("//IKONY", ikony_strona.JS), ("/*IKONY*/", ikony_strona.CSS), ("<!--KADR-->", kadr_strona.HTML), ("/*KADR*/", kadr_strona.CSS), ("//KADR", kadr_strona.JS), ("//SERIAL", serial_strona.JS), ("/*SERIAL*/", serial_strona.CSS), ("/*NOTATKI*/", notatki_strona.CSS), ("//ODTWARZACZ", odtwarzacz_strona.JS),
                     ("/*KALENDARZ*/", kalendarz_strona.CSS), ("<!--KALENDARZ_ZAKLADKI-->", kalendarz_strona.TABS), ("<!--KALENDARZ_TIMER-->", kalendarz_strona.TIMER), ("<!--KALENDARZ-->", kalendarz_strona.HTML), ("//KALENDARZ", kalendarz_strona.JS),
                     ("/*KONTROLA*/", kontrola_strona.CSS), ("<!--KONTROLA-->", kontrola_strona.HTML), ("//KONTROLA", kontrola_strona.JS),
-                    ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
+                    ("<!--DEKODER-->", dekoder_strona.HTML), ("//DEKODER", dekoder_strona.JS), ("/*WYDAJNOSC*/", wydajnosc_strona.CSS), ("<!--WYDAJNOSC-->", wydajnosc_strona.HTML), ("//WYDAJNOSC", wydajnosc_strona.JS), ("//POMIAR", wydajnosc_strona.POMIAR), ("/*REKOMENDACJE*/", rekomendacje_strona.CSS + premiery_strona.CSS), ("<!--REKOMENDACJE-->", rekomendacje_strona.HTML), ("//REKOMENDACJE", premiery_strona.JS + rekomendacje_strona.JS),
                     ("<!--REK_MENU-->", rekomendacje_strona.NAV), ("/*PODGLAD*/", podglad_strona.CSS), ("//PODGLAD", podglad_strona.JS), ("//SAGI", sagi_strona.JS), ("<!--MANGA_MENU-->", manga_strona.NAV), ("//MANGA", manga_strona.JS + manga_czytnik.JS), ("<!--ODTWARZACZ-->", odtwarzacz_strona.HTML + manga_czytnik.HTML), ("/*PODSUMOWANIE*/", podsumowanie_strona.CSS + sagi_strona.CSS + zrzuty_strona.CSS + offline_strona.CSS + manga_strona.CSS + manga_czytnik.CSS), ("<!--PODSUMOWANIE-->", podsumowanie_strona.HTML + sagi_strona.HTML + zrzuty_strona.HTML + manga_strona.HTML), ("//PODSUMOWANIE", podsumowanie_strona.JS + zrzuty_strona.JS + offline_strona.JS), ("/*TRYB_TV*/", tryb_tv.CSS), ("<!--TV_MENU-->", tryb_tv.NAV), ("<!--TRYB_TV-->", tryb_tv.HTML), ("//TRYB_TV", tryb_tv.JS)):
     PAGE = PAGE.replace(place, part)
 PAGE_REMOTE = PAGE.replace("<body>", '<body class="zdalnie">', 1)      # chowa przyciski, ktore dzialaja tylko na miejscu
@@ -5259,6 +5294,10 @@ def main():
         year_backfill()
     except Exception as e:
         print("Podsumowanie roku:", explain(e))
+    try:
+        dekoder.otworz(load_config()["dekoder"])
+    except Exception as e:      # bez tego dziala wszystko poza aplikacja na dekoderze
+        print("Dekoder:", explain(e))
     threading.Thread(target=watch_updates, daemon=True).start()
     threading.Thread(target=watch_watched, daemon=True).start()
     threading.Thread(target=watch_recaps, daemon=True).start()

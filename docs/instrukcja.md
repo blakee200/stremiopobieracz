@@ -194,6 +194,12 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 
 **Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” w menu „⋯”. Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
 
+### Pomylone sezony
+
+„Pomylone sezony” w menu „⋯” Biblioteki szukają odcinków anime zapisanych w złym sezonie. Aplikacja porównuje dźwięk odcinków o tym samym numerze, np. S02E06 z S01E06. Gdy to samo nagranie jest w dwóch sezonach, pokazuje oba pliki. Obejrzyj je i usuń ten, który jest w złym miejscu, a potem pobierz brakujący odcinek ze strony serialu. Nic nie znika samo, a para z kliknięciem „To nie pomyłka” już się nie pokaże.
+
+Odcinka nie da się sprawdzić, gdy nie masz tego samego numeru z wcześniejszego sezonu. Nie znajdzie się też pomyłka, gdy pliki mają dźwięk w różnych językach.
+
 ### Odtwarzacz
 
 „Oglądaj” włącza film albo odcinek w przeglądarce, prosto z pliku na dysku. Działa z MKV, MP4, AVI i innymi, także z dźwiękiem AC3 i DTS, którego przeglądarki nie znają. Obraz idzie bez zmian, a gdy przeglądarka nie zna jego formatu, aplikacja przekodowuje go na bieżąco (kartą graficzną, jeśli to możliwe). Niczego nie zapisuje na dysku i nie zmienia pliku. Potrzebuje ffmpeg: jeśli jeszcze go nie ma, zainstaluje go przy pierwszym filmie, co potrwa kilka minut.

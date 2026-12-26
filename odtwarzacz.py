@@ -504,7 +504,7 @@ BEZ_NAZWY = re.compile(r"(?i)^\W*(?:(?:chapter|rozdzia[łl]|scene|kapitel)?\s*\d
 def odcisk(sciezka, od, ile):
     """Dźwięk zamieniony na 32 bity co 0,128 s: czy różnica głośności sąsiednich pasm rośnie. Głośność i kodek nie mają znaczenia."""
     st = os.stat(sciezka)
-    k = (sciezka, st.st_mtime, round(od), round(ile))
+    k = (sciezka, st.st_mtime, round(od, 3), round(ile))
     with LOCK:
         if k in ODCISKI:
             ODCISKI.move_to_end(k)

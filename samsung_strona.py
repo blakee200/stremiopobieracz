@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.2"
-NUMER = 3           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.3"
+NUMER = 4           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -102,7 +102,9 @@ button{font:inherit;color:inherit;border:0;background:none;text-align:left}[hidd
 #od .dol{position:absolute;left:0;right:0;bottom:0;padding:120px 90px 48px;background:linear-gradient(0deg,#000e,#0009 60%,#0000)}.os{display:flex;align-items:center;gap:20px;font-variant-numeric:tabular-nums}.pasek{position:relative;flex:1;height:56px}.pasek i{position:absolute;top:50%;height:8px;margin-top:-4px;border-radius:4px;left:0}.pasek .t0{right:0;background:#ffffff40}.pasek .te{background:var(--jasny)}.pasek .fr{background:var(--fiolet2)}.pasek .g{width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:var(--jasny)}.pasek.on{transform:none}.pasek.on i{height:12px;margin-top:-6px}.pasek.on .g{width:32px;height:32px;margin:-16px 0 0 -16px}
 #od .dol .rz{margin-top:12px}#od .prz{flex:1}#pom{position:absolute;right:90px;bottom:290px}#sr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:18px 44px;border-radius:26px;background:#000000b3;font-size:58px;font-weight:700}
 #kr{position:absolute;left:50%;top:50%;width:104px;height:104px;margin:-52px;border:10px solid #ffffff30;border-top-color:#fff;border-radius:50%;animation:kr 1s linear infinite}@keyframes kr{to{transform:rotate(1turn)}}
-#na{position:absolute;left:120px;right:120px;bottom:76px;text-align:center;white-space:pre-line;font-weight:600;font-size:58px;line-height:1.25;color:#fff;-webkit-text-stroke:0;text-shadow:3px 0 2px #000,-3px 0 2px #000,0 3px 2px #000,0 -3px 2px #000,2px 2px 2px #000,-2px 2px 2px #000,2px -2px 2px #000,-2px -2px 2px #000,0 4px 12px #000}#na .gg{position:fixed;left:120px;right:120px;top:70px}#od.widac #na{bottom:290px}
+#na{position:absolute;left:120px;right:120px;bottom:76px;text-align:center;white-space:pre-line;font-weight:600;font-size:58px;line-height:1.25;color:#fff;-webkit-text-stroke:0;text-shadow:3px 0 2px #000,-3px 0 2px #000,0 3px 2px #000,0 -3px 2px #000,2px 2px 2px #000,-2px 2px 2px #000,2px -2px 2px #000,-2px -2px 2px #000,0 4px 12px #000}#na .gg{position:fixed;left:120px;right:120px;top:70px}.nl{-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .22em;border-radius:.12em}#od.widac #na{bottom:290px!important}
+/* ustawienia */
+.ust{flex:1;display:flex;min-height:0}.ust .wie{flex:none;width:960px;padding:0 0 60px 90px}.ust .wie h2{font-size:32px;margin:26px 0 10px}.ust .wie h2:first-child{margin-top:0}.ust .w{display:flex;justify-content:space-between;gap:30px;margin:6px 0;padding:18px 30px}.ust .w small{font-size:25px;text-align:right}.pog{padding:0 90px 0 60px;flex:1}.pog p{margin-top:18px;font-size:23px;line-height:1.5}.pod_{position:relative;width:810px;height:456px;border-radius:18px;overflow:hidden;background:linear-gradient(160deg,#3d5a80,#98a9bd 55%,#e0c9a6);text-align:center;font-weight:600;line-height:1.25}.pod_ div{position:absolute;left:0;right:0}
 """
 
 JS = r"""// Komado na telewizorze Samsung. Pilot, biblioteka, odtwarzacz AVPlay i pobieranie na telewizor.
@@ -159,6 +161,7 @@ function przewin(e,szybko){const pas=e.closest('.kafle,.rz.s'),pion=e.closest('.
 const wRzedzie=r=>r._ost&&r._ost.isConnected&&widac(r._ost)?r._ost:[...r.querySelectorAll('.f')].filter(widac)[Math.max(0,r._nr||0)]||r.querySelector('.f');
 function popraw(){const w=warstwa();if(FOK&&FOK.isConnected&&w.contains(FOK)&&widac(FOK))return;const r=rzedy(w);if(w===$('od')&&!ODT.widac())return fok(null);const d=w.querySelector('[data-start]');fok(d&&widac(d)?d:w._fok&&w._fok.isConnected?w._fok:r.length?wRzedzie(r.find(x=>x._ost&&x._ost.isConnected)||r[0]):null,true)}
 function ruch(k){if(!FOK||!FOK.isConnected)return popraw();const r=FOK.closest('[data-rz]');if(!r)return;
+ if((k==='lewo'||k==='prawo')&&FOK._boki)return FOK._boki(k==='prawo'?1:-1);
  if(k==='lewo'||k==='prawo'){const l=[...r.querySelectorAll('.f')].filter(widac),n=l[l.indexOf(FOK)+(k==='prawo'?1:-1)];if(n)fok(n);return}
  const siatka=+r.dataset.kol;if(siatka){const l=[...r.querySelectorAll('.f')],n=l[l.indexOf(FOK)+(k==='dol'?siatka:-siatka)];if(n)return fok(n)}
  const l=rzedy(warstwa()),n=l[l.indexOf(r)+(k==='dol'?1:-1)];if(n)fok(wRzedzie(n))}
@@ -217,7 +220,17 @@ const Pliki={
   try{FS().listStorages(l=>{for(const s of l)if(/^removable/.test(s.label)&&s.state==='MOUNTED')wyn.push({kat:s.label+'/Komado',glowny:s.label,nazwa:'Dysk USB',wolne:-1});rozm()},()=>rozm())}catch(e){rozm()}})}};
 
 /** Pobrane na telewizor. Stany: czeka, przygotowanie, pobiera, pauza, blad, gotowe. q: -1 oryginał, 0 obraz bez zmian z dźwiękiem AAC, reszta to wysokość obrazu. */
-const Pobrane={l:ls.daj('pobrane',[]),sl:new Set,trwa:null,
+const Pobrane={l:ls.daj('pobrane',[]),sl:new Set,trwa:null,sprawdzone:0,
+ /** Kopiuje napisy tekstowe na telewizor. -> {ścieżka: plik} */
+ async napisyDo(p,film){const w={},moj=film.lang||'pl',l=film.subs.filter(x=>x.ok&&(x.i[0]==='x'||x.lang===moj||!x.lang||x.main)).slice(0,4),nr=Date.now().toString(36);
+  for(const x of l)try{const t=await tekst(adr('/tv/napisy',{id:p.id,s:x.i}),600000);if(t.includes('"koniec"')){const f='wgt-private/'+p.id+'-'+x.i+'-'+nr+'.txt';if(Pliki.pisz(f,t))w[x.i]=f}}catch(e){log('napisy do pobranego: '+e.message)}return w},
+ /** Napisy na komputerze mogły się zmienić po pobraniu filmu: przybyło tłumaczenie albo poprawiono czasy. -> czy są nowe */
+ async odswiez(p){if(p.sprawdza||!PC)return false;Object.defineProperty(p,'sprawdza',{value:true,configurable:true});try{const f=await pyt('/tv/film',{id:p.id},null,30000),zn=o=>JSON.stringify([o.size,o.subs]);if(zn(f)===zn(p.film)){if(JSON.stringify(f.delays)!==JSON.stringify(p.film.delays)){p.film.delays=f.delays;this.zmiana()}return false}
+   // odcinek pobrany na komputer od nowa może być innym wydaniem, a wtedy jego napisy nie pasują do starej kopii
+   const w=o=>JSON.stringify([o.video,o.height,o.audio.map(x=>[x.lang,x.info])]);if(Math.abs(f.dur-p.film.dur)>2||w(f)!==w(p.film))return false;
+   const n=await this.napisyDo(p,f),ma=Object.keys(n).length;if(!this.l.includes(p)||!ma&&f.subs.some(x=>x.ok)){for(const x of Object.values(n))await Pliki.usun(x);return false}
+   const stare=Object.values(p.napisy||{});p.napisy=n;p.film={...p.film,subs:f.subs,delays:f.delays,lang:f.lang,size:f.size};this.zmiana();for(const x of stare)await Pliki.usun(x);log('nowe napisy do pobranego '+p.id);return true}catch(e){return false}finally{delete p.sprawdza}},
+ async odswiezWszystkie(){if(Date.now()-this.sprawdzone<1800000)return;this.sprawdzone=Date.now();for(const p of[...this.l])if(p.stan==='gotowe'&&!ODT.id)await this.odswiez(p)},
  daj(id){return this.l.find(p=>p.id===id)},gotowy(id){const p=this.daj(id);return p&&p.stan==='gotowe'&&this.jestPlik(p)?p:null},
  jestPlik(p){if(p._j===undefined||Date.now()-p._jt>5000){Object.defineProperties(p,{_j:{value:Pliki.jest(p.plik),configurable:true},_jt:{value:Date.now(),configurable:true}})}return p._j},
  zmiana(cicho){if(!cicho)ls.zap('pobrane',this.l);for(const f of this.sl)f()},
@@ -238,8 +251,7 @@ const Pobrane={l:ls.daj('pobrane',[]),sl:new Set,trwa:null,
   if(p.stop)throw Error('stop');p.stan='pobiera';this.zmiana();let ost=0;
   const nazwa=p.id+(p.q>=0?'.mp4':p.film.ext);p.plik=await this.plikiem(p,url,nazwa,(a,b)=>{p.jest=a;if(b>0)p.rozmiar=b;if(Date.now()-ost>900){ost=Date.now();this.zmiana(true)}});
   if(p.stop){await Pliki.usun(p.plik);throw Error('stop')}p.jest=p.rozmiar;
-  const moj=p.film.lang||'pl',s=p.film.subs.filter(x=>x.ok&&(x.i[0]==='x'||x.lang===moj||!x.lang||x.main)).slice(0,4);p.napisy=p.napisy||{};
-  for(const x of s)try{const t=await tekst(adr('/tv/napisy',{id:p.id,s:x.i}),600000);if(t.includes('"koniec"')){const f='wgt-private/'+p.id+'-'+x.i+'.txt';if(Pliki.pisz(f,t))p.napisy[x.i]=f}}catch(e){log('napisy do pobranego: '+e.message)}
+  p.napisy=await this.napisyDo(p,p.film);
   p.seg=await pyt('/api/segmenty',{id:p.id}).catch(()=>null);const sam={...p,kat:'wgt-private'};
   for(const[k,u]of[['plakat',p.film.poster],['kadr',p.film.background]])if(u)p[k]=await this.plikiem(sam,obraz(u),p.id+'-'+k+'.jpg').catch(()=>'');
   p.stan='gotowe';if(p.przyg)pyt('/api/przygotowany/usun',null,{id:p.przyg}).catch(()=>{})}};
@@ -273,11 +285,11 @@ function Laczenie(){let nr=0,dziala=false;const t=el('h1',{}),k=el('div',{cls:'k
 // ---------- biblioteka ----------
 const opisTv=()=>[mus(()=>WA.productinfo.getRealModel(),''),'Tizen '+mus(()=>TZ.systeminfo.getCapability('http://tizen.org/feature/platform.version'),'?'),'aplikacja '+WERSJA,'kod '+(K.numer||'?')+' ('+(K.skad||'?')+')','powłoka '+(K.powloka||'?'),...(K.uwagi||[])].filter(Boolean).join(', ');
 function Glowna(){let d=ls.daj('biblioteka',null),jest=null,dziala=false,t0=0,t1=0,wyb='';const opisy={};
- const st=el('span',{cls:'st'}),zg=el('span',{cls:'zeg'}),h=el('h1',{}),me=el('div',{cls:'me'}),tr=el('div',{cls:'tr'}),pol=el('div',{cls:'polki'}),bp=guzik('Pobrane','pobierz',()=>otworz(ListaPobranych()),'m'),bk=guzik('Komputer','komp',oKomputerze,'m');
- const w=el('div',{cls:'ekran'},el('div',{cls:'pas0','data-rz':''},el('b',{},'Komado'),st,bp,bk,zg),el('div',{cls:'op'},h,me,tr),pol);
+ const st=el('span',{cls:'st'}),zg=el('span',{cls:'zeg'}),h=el('h1',{}),me=el('div',{cls:'me'}),tr=el('div',{cls:'tr'}),pol=el('div',{cls:'polki'}),bp=guzik('Pobrane','pobierz',()=>otworz(ListaPobranych()),'m'),bk=guzik('Komputer','komp',oKomputerze,'m'),bu=guzik('Ustawienia','jakosc',()=>otworz(Ustawienia()),'m');
+ const w=el('div',{cls:'ekran'},el('div',{cls:'pas0','data-rz':''},el('b',{},'Komado'),st,bp,bk,bu,zg),el('div',{cls:'op'},h,me,tr),pol);
  async function wczytaj(){clearTimeout(t1);let o;try{Miejsca.wyslij();o=await pyt('/api/biblioteka',null,null,20000)}catch(e){
    if(e.kod===401){PC=null;ls.usun('komputer');if(dziala){odNowa(Laczenie())}return}jest=false;if(dziala){rysuj();t1=setTimeout(wczytaj,10000)}if(await odszukaj()&&dziala)wczytaj();return}
-  jest=true;const s=JSON.stringify(o);if(s!==JSON.stringify(d)){d=o;for(const k in opisy)delete opisy[k];ls.zap('biblioteka',o)}Pobrane.rusz();if(!dziala)return;rysuj();t1=setTimeout(wczytaj,o.busy?5000:60000);sprawdzWersje()}
+  jest=true;const s=JSON.stringify(o);if(s!==JSON.stringify(d)){d=o;for(const k in opisy)delete opisy[k];ls.zap('biblioteka',o)}Pobrane.rusz();Pobrane.odswiezWszystkie();if(!dziala)return;rysuj();t1=setTimeout(wczytaj,o.busy?5000:60000);sprawdzWersje()}
  const wybierz=(x,pod)=>{const n=x.key+'|'+pod;if(wyb===n)return;wyb=n;h.textContent=x.name;const p=o=>{me.textContent=pod||krotko(o);tr.textContent=o.description||'';tlo(o.background)};p(opisy[x.key]||x);if(!opisy[x.key])setTimeout(()=>{if(wyb===n&&jest)pyt('/api/pozycja',{key:x.key}).then(o=>{opisy[x.key]=o;if(wyb===n)p(o)},()=>{})},220)};
  function rysuj(){const o=jest===false?null:d,P=[],pl=(n,l)=>{if(l.length)P.push([n,l])},tyt=x=>()=>otworz(Tytul(x.key));
   if(o)pl('Oglądaj dalej',o.recent.map(x=>{const se=x.kind==='series';return{id:x.key,n:x.name,d:se?`S${x.season}, odc. ${x.episode}`:x.dur>0?`Zostało ${Math.max(1,Math.floor((x.dur-x.pos)/60))} min`:'',img:x.poster,c:x.dur>0?x.pos/x.dur:0,klik:se?tyt(x):()=>ODT.graj(x.id),dlugo:tyt(x),wybor:()=>wybierz(x,podpis(x))}}));
@@ -292,7 +304,7 @@ function Glowna(){let d=ls.daj('biblioteka',null),jest=null,dziala=false,t0=0,t1
   if(EKR[EKR.length-1]&&EKR[EKR.length-1].w===w){if(P.length&&pusto&&(!FOK||!FOK.isConnected||FOK===bp)&&!okna().length&&!ODT.id)fok(pol.querySelector('.f'),true);else popraw()}}
  async function oKomputerze(){const dy=(await Pliki.dyski()).filter(x=>x.wolne>=0).map(x=>`${x.nazwa}: ${wolneZ(x)}`).join('\n');menu('Komputer',[{t:'Odśwież bibliotekę',f:wczytaj},{t:'Sprawdź nową wersję aplikacji',f:()=>sprawdzWersje(false,true)},{t:'Wyślij dziennik na komputer',f:async()=>{log(opisTv());await wyslijDz();dymek(DZ.length?BRAK:'Wysłane. Dziennik jest w Komado na komputerze.')}},{t:'Połącz z innym komputerem',f:()=>{PC=null;ls.usun('komputer');ls.usun('biblioteka');odNowa(Laczenie())}}],`${PC?PC.nazwa:''}: ${jest===false?'brak połączenia':'połączony'}\nWersja aplikacji: ${WERSJA}${dy?'\n'+dy:''}`)}
  const z=()=>rysuj();
- return{w,pokaz(){if(dziala)return;dziala=true;Pobrane.sl.add(z);wyb='';const c=()=>{zg.textContent=godz(new Date)};c();t0=setInterval(c,5000);rysuj();if(FOK&&FOK._wybor)FOK._wybor();wczytaj()},ukryj(){dziala=false;Pobrane.sl.delete(z);clearInterval(t0);clearTimeout(t1)}}}
+ return{w,pokaz(){if(dziala)return;dziala=true;Pobrane.sl.add(z);wyb='';const c=()=>{zg.textContent=godz(new Date)};c();t0=setInterval(c,5000);rysuj();if(FOK&&FOK._wybor)FOK._wybor();wczytaj();Styl.wczytaj()},ukryj(){dziala=false;Pobrane.sl.delete(z);clearInterval(t0);clearTimeout(t1)}}}
 
 /** Nowy kod pobierze powłoka, więc wystarczy uruchomić aplikację ponownie. Nie przerywamy filmu ani pobierania. */
 let wersjaT=0;
@@ -325,7 +337,7 @@ function Tytul(klucz){let d=null,jest=false,pliki=[],sezon=null,dziala=false,raz
    if(pierw&&n&&tu.includes(n)){pas._nr=tu.indexOf(n);const k=pas.children[pas._nr];if(k)bezAnim(pas,()=>{pas.scrollLeft=k.offsetLeft-pas.offsetLeft-90})}
    if(!pas.contains(FOK))opis();else if(FOK._wybor)FOK._wybor()}
   if(raz&&gu.children.length&&EKR[EKR.length-1].w===w&&!okna().length){raz=false;fok(gu.children[0],true)}else if(EKR[EKR.length-1].w===w)popraw()}
- async function wczytaj(){try{Miejsca.wyslij();d=await pyt('/api/pozycja',{key:klucz});jest=true}catch(e){jest=false;if(dziala){rysuj();if(e.kod&&!Pobrane.l.some(p=>p.film.key===klucz))me.textContent=e.message;else if(!d&&!Pobrane.l.some(p=>p.film.key===klucz))me.textContent=BRAK}return}
+ async function wczytaj(){try{await Promise.race([Miejsca.wyslij(),new Promise(r=>setTimeout(r,2000))]);d=await pyt('/api/pozycja',{key:klucz});jest=true}catch(e){jest=false;if(dziala){rysuj();if(e.kod&&!Pobrane.l.some(p=>p.film.key===klucz))me.textContent=e.message;else if(!d&&!Pobrane.l.some(p=>p.film.key===klucz))me.textContent=BRAK}return}
   if(dziala)rysuj();if(d.kind==='series'&&!pyt1){pyt1=true;pyt('/api/miniatury',{key:klucz},null,30000).then(l=>{for(const m of l)mini[m.season+'x'+m.episode]=m;if(dziala)rysuj()},()=>{pyt1=false})}}
  const z=()=>rysuj();
  return{w,pokaz(){if(dziala)return;dziala=true;Pobrane.sl.add(z);rysuj();wczytaj()},ukryj(){dziala=false;Pobrane.sl.delete(z)}}}
@@ -335,9 +347,10 @@ async function wyborPobierania(pliki,nazwa,jest){if(!jest)return komunikat('Nie 
  let f,r,dy;try{[f,r,dy]=await Promise.all([pyt('/tv/film',{id:pliki[0].id},null,60000),pyt('/api/rozmiary',{id:pliki[0].id},null,60000),Pliki.dyski()])}catch(e){if(!anul){zam();komunikat('Nie da się teraz pobrać',e.message)}return}if(anul)return;zam();
  const ile=pliki.length,cal=pliki.reduce((s,x)=>s+(x.size||0),0)||f.size,gl=glowny(f),zd=!gl||f.zna.dzwiek.includes(gl.i),W=[];
  if(f.zna.obraz&&zd)W.push(['Oryginał',-1,cal]);else if(f.zna.obraz&&'0'in r.sizes)W.push(['Oryginalny obraz, dźwięk AAC',0,cal]);for(const q of[1080,720,480]){const s=(r.sizes[q]||0)*ile;if(s>0&&(!W.length||s<cal))W.push([q+'p',q,s])}
- const na=x=>menu(nazwa,W.map(([n,q,s])=>({t:`${n}, ${q>0?'ok. ':''}${gb(s)}${x.wolne>=0&&s>x.wolne?'  (za mało miejsca)':''}`,f:()=>{if(x.wolne>=0&&s>x.wolne)return komunikat('Za mało miejsca',`Potrzeba ${gb(s)}, a na „${x.nazwa}” wolne jest ${gb(x.wolne)}. Wybierz mniejszą jakość, usuń coś z pobranych albo podłącz do telewizora dysk USB.`);dodajPob(pliki,f,q,x)}})),`${x.nazwa}: ${wolneZ(x)}${zKomado(x)?', filmy z Komado '+gb(zKomado(x)):''}.`+(ile>1?` Odcinków: ${ile}.`:'')+(W.some(v=>v[1]>0)?' Wersje 1080p i mniejsze najpierw przygotuje komputer.':'')+' Pobieranie trwa, dopóki Komado jest otwarte na telewizorze.');
+ const wg=UST.pobieranie,bez=wg==='pytaj'||!W.length?null:wg<0?W[0]:W.find(v=>v[1]===wg)||W[0];
+ const na=x=>{if(bez&&!(x.wolne>=0&&bez[2]>x.wolne))return dodajPob(pliki,f,bez[1],x,bez[0]);menu(nazwa,W.map(([n,q,s])=>({t:`${n}, ${q>0?'ok. ':''}${gb(s)}${x.wolne>=0&&s>x.wolne?'  (za mało miejsca)':''}`,f:()=>{if(x.wolne>=0&&s>x.wolne)return komunikat('Za mało miejsca',`Potrzeba ${gb(s)}, a na „${x.nazwa}” wolne jest ${gb(x.wolne)}. Wybierz mniejszą jakość, usuń coś z pobranych albo podłącz do telewizora dysk USB.`);dodajPob(pliki,f,q,x)}})),`${x.nazwa}: ${wolneZ(x)}${zKomado(x)?', filmy z Komado '+gb(zKomado(x)):''}.`+(ile>1?` Odcinków: ${ile}.`:'')+(W.some(v=>v[1]>0)?' Wersje 1080p i mniejsze najpierw przygotuje komputer.':'')+' Pobieranie trwa, dopóki Komado jest otwarte na telewizorze.'+(bez?` Wybrana w Ustawieniach wersja (${bez[0]}) się nie zmieści.`:''))};
  if(!W.length)return komunikat('Nie da się pobrać','Komputer nie umie przygotować tego pliku dla telewizora.');dy.length===1?na(dy[0]):menu('Gdzie zapisać?',dy.map(x=>({t:x.nazwa+', '+wolneZ(x),f:()=>na(x)})))}
-async function dodajPob(pliki,pierw,q,dysk){try{const poz=await pyt('/api/pozycja',{key:pierw.key}),mi=pierw.kind==='series'?await pyt('/api/miniatury',{key:pierw.key},null,30000).catch(()=>[]):[];for(const x of pliki){const f=x.id===pierw.id?pierw:await pyt('/tv/film',{id:x.id},null,60000);for(const k of['description','year','rating','genres'])f[k]=poz[k];f.minutes=x.minutes;f.quality=x.quality;f.mini=mi.find(m=>m.season===f.season&&m.episode===f.episode)||null;Pobrane.dodaj(f,q,dysk)}dymek('Dodane do pobierania.')}catch(e){komunikat('Nie udało się zacząć pobierania',e.message)}}
+async function dodajPob(pliki,pierw,q,dysk,opis){try{const poz=await pyt('/api/pozycja',{key:pierw.key}),mi=pierw.kind==='series'?await pyt('/api/miniatury',{key:pierw.key},null,30000).catch(()=>[]):[];for(const x of pliki){const f=x.id===pierw.id?pierw:await pyt('/tv/film',{id:x.id},null,60000);for(const k of['description','year','rating','genres'])f[k]=poz[k];f.minutes=x.minutes;f.quality=x.quality;f.mini=mi.find(m=>m.season===f.season&&m.episode===f.episode)||null;Pobrane.dodaj(f,q,dysk)}dymek(opis?`Dodane do pobierania: ${opis}. Jakość zmienisz w Ustawieniach.`:'Dodane do pobierania.')}catch(e){komunikat('Nie udało się zacząć pobierania',e.message)}}
 function menuPobranego(p){const l=[],g=p.stan==='gotowe';if(g&&Pobrane.gotowy(p.id))l.push({t:'Oglądaj',i:'graj',f:()=>ODT.graj(p.id)});if(['pobiera','czeka','przygotowanie'].includes(p.stan))l.push({t:'Wstrzymaj',i:'pauza',f:()=>Pobrane.wstrzymaj(p)});if(['pauza','blad'].includes(p.stan))l.push({t:p.stan==='blad'?'Spróbuj ponownie':'Wznów pobieranie',i:'pobierz',f:()=>Pobrane.wznow(p)});
  l.push({t:g?'Usuń z telewizora':'Anuluj pobieranie',f:()=>g?menu('Usunąć z telewizora?',[{t:'Zostaw'},{t:'Usuń',f:()=>Pobrane.usun(p)}],'Plik na komputerze zostaje bez zmian.'):Pobrane.usun(p)});menu(p.film.name+(p.film.episode==null?'':', '+podpis(p.film)),l,Pobrane.opis(p))}
 function ListaPobranych(){let miT=0,miS='',miI=0;const mi=el('div',{cls:'pams'}),li=el('div',{cls:'wie'}),pu=el('p',{cls:'dim',st:'padding:20px 90px'},'Nic tu jeszcze nie ma. Wybierz film albo odcinek i „Pobierz na telewizor”, a obejrzysz go też przy wyłączonym komputerze.'),kol=['pobiera','przygotowanie','czeka','pauza','blad','gotowe'],w=el('div',{cls:'ekran'},el('div',{cls:'naz'},el('h1',{},'Pobrane na telewizor'),mi),pu,li);
@@ -347,8 +360,42 @@ function ListaPobranych(){let miT=0,miS='',miI=0;const mi=el('div',{cls:'pams'})
  const miejsce=()=>{const s=Pobrane.l.map(p=>p.id+p.stan).join();if(s===miS&&Date.now()-miT<3000)return;miS=s;miT=Date.now();Pliki.dyski().then(l=>mi.replaceChildren(...l.map(pamiec)))};
  const z=()=>{rysuj();miejsce()};return{w,pokaz(){tlo('');Pobrane.sl.add(z);miT=0;z();clearInterval(miI);miI=setInterval(miejsce,5000)},ukryj(){Pobrane.sl.delete(z);clearInterval(miI)}}}
 
+// ---------- ustawienia: dźwięk i styl napisów wspólne z komputerem, wielkość napisów i jakość pobierania tylko na telewizorze ----------
+const LOOK={size:100,pos:6,color:'#ffffff',bg:'outline',font:'sans'};
+const Styl={l:{...LOOK,...ls.daj('styl',{})},czeka:ls.daj('stylCzeka',0),jez:ls.daj('jezyki',null),stan:'',t:0,sl:new Set,
+ zmiana(){ls.zap('styl',this.l);ls.zap('stylCzeka',this.czeka);ODT.styl();for(const f of this.sl)f()},
+ ustaw(k,v){this.l[k]=v;this.czeka=Date.now();this.zmiana();clearTimeout(this.t);this.t=setTimeout(()=>this.wyslij(),700)},
+ przyjmij(r){this.jez={langs:r.langs,audio:r.audio,names:r.names,busy:r.busy};ls.zap('jezyki',this.jez);this.stan='jest';if(r.look&&!this.czeka)this.l={...LOOK,...r.look};this.zmiana()},
+ async wyslij(){const c=this.czeka;if(!c||!PC)return;try{const r=await pyt('/tv/ustawienia',null,{look:this.l});if(this.czeka===c)this.czeka=0;this.przyjmij(r)}catch(e){if(e.kod===400&&this.czeka===c)this.czeka=0;log('styl napisów: '+e.message)}},
+ async wczytaj(){if(!PC)return;try{if(this.czeka)await this.wyslij();this.przyjmij(await pyt('/tv/ustawienia'))}catch(e){this.stan=e.kod===404?'stary':'brak';for(const f of this.sl)f()}},
+ async jezyki(rodz,l){try{this.przyjmij(await pyt('/tv/ustawienia',null,{audio:{[rodz]:l}}))}catch(e){komunikat('Nie udało się zapisać',e.message)}},
+ /** Wygląd napisów na elemencie; x zmniejsza wszystko na podglądzie. */
+ na(e,x){const o=this.l,d=e.style,p=n=>(n*x).toFixed(2)+'px';d.fontSize=p(58*UST.wielkosc);d.color=o.color;d.fontFamily={serif:'Georgia,"Noto Serif",serif',mono:'"Droid Sans Mono",Consolas,monospace'}[o.font]||'inherit';d.fontWeight=o.font==='bold'?800:600;d.bottom=p(11+10.8*o.pos);
+  const br=[[3,0],[-3,0],[0,3],[0,-3],[2,2],[-2,2],[2,-2],[-2,-2]].map(([a,b])=>`${p(a)} ${p(b)} ${p(2)} #000`);d.textShadow=o.bg==='outline'?[...br,`0 ${p(4)} ${p(12)} #000`].join():o.bg==='shadow'?`${p(3)} ${p(5)} ${p(9)} #000,0 0 ${p(17)} #000c`:'none';
+  for(const s of e.querySelectorAll('.nl'))s.style.background=o.bg==='half'?'#0009':o.bg==='black'?'#000':'none'}};
+const WYBORY={wielkosc:['Wielkość',[[.8,'małe'],[1,'zwykłe'],[1.25,'duże'],[1.5,'bardzo duże']]],color:['Kolor',[['#ffffff','biały'],['#ffe45c','żółty'],['#f5e6c8','kremowy'],['#c8c8c8','szary']]],bg:['Tło',[['outline','obrys liter'],['shadow','cień'],['half','półprzezroczyste'],['black','czarne'],['none','brak']]],font:['Czcionka',[['sans','zwykła'],['bold','pogrubiona'],['serif','szeryfowa'],['mono','maszynowa']]],pos:['Odległość od dołu',[[2,'mała'],[6,'zwykła'],[11,'większa'],[17,'duża'],[25,'bardzo duża']]]};
+const wartosc=k=>k==='wielkosc'?UST.wielkosc:Styl.l[k],opisW=k=>(WYBORY[k][1].find(o=>o[0]===wartosc(k))||[0,k==='pos'?wartosc(k)+'%':'własny'])[1],ustawW=(k,v)=>{if(k!=='wielkosc')return Styl.ustaw(k,v);UST.wielkosc=v;zapUst();Styl.zmiana()};
+const menuStylu=M=>M('Wygląd napisów',Object.entries(WYBORY).map(([k,[n,l]])=>({t:`${n}: ${opisW(k)}`,f:()=>M(n,l.map(([v,t])=>({t:t[0].toUpperCase()+t.slice(1),na:v===wartosc(k),f:()=>{ustawW(k,v);menuStylu(M)}})))})));
+const POBIERANIE=[['pytaj','pytaj za każdym razem'],[-1,'oryginał'],[1080,'1080p'],[720,'720p'],[480,'480p']];
+function Ustawienia(){const p=el('div',{},el('span',{cls:'nl'},'Tak będą wyglądać napisy')),li=el('div',{cls:'wie'}),info=el('p',{cls:'dim'}),w=el('div',{cls:'ekran'},el('div',{cls:'naz'},el('h1',{},'Ustawienia')),el('div',{cls:'ust'},li,el('div',{cls:'pog'},el('div',{cls:'pod_'},p),info))),W=[];
+ const rzadU=(n,opis,klik,boki)=>{const o=el('small',{}),b=el('button',{cls:'f w'},el('b',{},n),o);b._klik=klik;if(boki)b._boki=boki;W.push(()=>{const t=opis();o.textContent=boki?`‹  ${t}  ›`:t});li.append(el('div',{'data-rz':''},b))};
+ const nazwaJ=c=>{const j=Styl.jez;for(const l of Object.values(j.langs))for(const x of l)if(x.code===c)return x.name;return j.names[c]||c};
+ const niema=()=>Styl.stan==='stary'?'Najpierw zainstaluj nową wersję Komado na komputerze.':BRAK;
+ li.append(el('h2',{},'Język dźwięku'));
+ for(const[k,n]of[['film','Filmy'],['serial','Seriale'],['anime','Anime']])rzadU(n,()=>{const a=Styl.jez&&Styl.jez.audio[k]||[];return Styl.jez?a.length?a.map(nazwaJ).join(', potem '):'jak w pliku':'…'},()=>{if(Styl.stan!=='jest')return komunikat('Nie da się teraz zmienić języka',niema());const j=Styl.jez,a=j.audio[k]||[],l=j.langs[k]||[];
+   if(!l.length&&!a.length)return komunikat(n,j.busy?'Komputer sprawdza jeszcze pliki w bibliotece. Spróbuj za chwilę.':'W bibliotece nie ma jeszcze plików z podanym językiem dźwięku.');
+   const poz=(i,bez)=>[...l.map(x=>x.code),...a.filter(c=>!l.some(x=>x.code===c))].filter(c=>c!==bez).map(c=>({c,t:nazwaJ(c),na:a[i]===c}));
+   const drugi=c=>{const r=poz(1,c);if(r.length)menu(`${n}: drugi język`,[{t:'Brak',na:!a[1]||a[1]===c,f:()=>Styl.jezyki(k,[c])},...r.map(x=>({t:x.t,na:x.na,f:()=>Styl.jezyki(k,[c,x.c])}))],'Włączy się, gdy w pliku nie ma pierwszego.')};
+   menu(`${n}: pierwszy język`,[{t:'Jak w pliku',na:!a[0],f:()=>Styl.jezyki(k,[])},...poz(0).map(x=>({t:x.t,na:x.na,f:()=>{Styl.jezyki(k,[x.c,...a.slice(1).filter(c=>c!==x.c)]);drugi(x.c)}}))],'Lista pokazuje tylko języki z Twojej biblioteki.')});
+ li.append(el('h2',{},'Wygląd napisów'));
+ for(const[k,[n,l]]of Object.entries(WYBORY)){const o=d=>{const i=l.findIndex(x=>x[0]===wartosc(k));ustawW(k,l[i<0?0:(i+d+l.length)%l.length][0])};rzadU(n,()=>opisW(k),()=>o(1),o)}
+ li.append(el('h2',{},'Pobieranie na telewizor'));
+ rzadU('Jakość',()=>(POBIERANIE.find(x=>x[0]===UST.pobieranie)||POBIERANIE[0])[1],()=>menu('Jakość pobierania',POBIERANIE.map(([v,t])=>({t:t[0].toUpperCase()+t.slice(1),na:UST.pobieranie===v,f:()=>{UST.pobieranie=v;zapUst();rys()}})),'Gdy film ma niższą jakość niż wybrana, pobierze się w swojej. Gdy zabraknie miejsca, Komado i tak zapyta.'));
+ function rys(){for(const f of W)f();Styl.na(p,810/1920);info.textContent='Język dźwięku i wygląd napisów są wspólne z komputerem. Wielkość napisów i jakość pobierania dotyczą tylko tego telewizora.'+(Styl.czeka&&Styl.stan==='brak'?' Zmiany wyślę na komputer, gdy będzie włączony.':'')}
+ return{w,pokaz(){tlo('');Styl.sl.add(rys);rys();Styl.wczytaj()},ukryj(){Styl.sl.delete(rys)}}}
+
 // ---------- odtwarzacz ----------
-const AV=()=>WA&&WA.avplay,UST=ls.daj('ustawienia',{dzwiek:'',napisy:'auto',wielkosc:1,pomijaj:true,jakosc:0}),zapUst=()=>ls.zap('ustawienia',UST);
+const AV=()=>WA&&WA.avplay,UST=ls.daj('ustawienia',{dzwiek:'',napisy:'auto',wielkosc:1,pomijaj:true,jakosc:0}),zapUst=()=>ls.zap('ustawienia',UST);if(UST.pobieranie===undefined)UST.pobieranie='pytaj';
 const ODT=(()=>{
 let film=null,lok=null,id='',gen=0,strumien=false,h264=false,jakosc=0,baza=0,dl=0,audio=-1,sub='',opoz=0,kw=[],kwStan='',kwOd=0,kwX=null,seg={},pomin={},zerw=0,cel=null,celT=0,zapT=0,chT=0,srT=0,tik=0,gra=false,chceGrac=true,bufor=false,ruszyl=false,skokTrwa=false,ostRuch=0,ostCzas=-1,koniec=false,ladT=0,wersjaLad=0;
 const stan=()=>mus(()=>AV().getState(),'NONE');
@@ -368,15 +415,15 @@ const teraz=()=>cel!==null?cel:baza+(ruszyl?surowy():0);
 
 function graj(nowe){if(!AV())return komunikat('Nie mogę odtworzyć filmu','Na tym urządzeniu nie ma odtwarzacza Samsunga.');document.body.classList.add('film');document.documentElement.classList.add('film');od.hidden=false;if(!$('av'))document.body.prepend(el('object',{id:'av',type:'application/avplayer'}));const s=EKR[EKR.length-1];if(!id&&s){s.w._fok=FOK;s.ukryj&&s.ukryj()}wczytaj(nowe);clearInterval(tik);tik=setInterval(krok,120)}
 async function wczytaj(nowe){const nr=++wersjaLad;rozbierz();przerwijNapisy();id=nowe;film=null;lok=Pobrane.gotowy(nowe);seg={};pomin={};baza=dl=zerw=0;koniec=strumien=h264=false;cel=null;kw=[];jakosc=lok?0:UST.jakosc;pom.hidden=true;kr.hidden=false;na.replaceChildren();h.textContent='';pt.textContent='';
- if(lok)return gotowy(lok.film,Miejsca.nowsze(nowe,lok.film.watch));
+ if(lok){gotowy(lok.film,Miejsca.nowsze(nowe,lok.film.watch));if(await Pobrane.odswiez(lok)&&nr===wersjaLad&&lok){const a=audio,wyb=sub&&(film.subs.find(s=>s.i===sub)||{}).lang;film=lok.film;domyslne(film);audio=a;if(film.lang!==wyb||!kw.length)dymek('Są nowe napisy do tego filmu.');wczytajNapisy(teraz())}return}
  try{await Miejsca.wyslij();const o=await pyt('/tv/film',{id:nowe},null,60000);if(nr===wersjaLad)gotowy(o,Miejsca.nowsze(nowe,o.watch))}catch(e){if(nr===wersjaLad)blad(e.message)}}
 function gotowy(o,g){film=o;dl=o.dur||0;h.textContent=o.name;pt.textContent=podpis(o);const s=o.kind==='series';bn.hidden=!nastId();bo.hidden=!s;bj.hidden=!!lok;domyslne(o);if(jakosc&&jakosc>=o.height)jakosc=0;ustalTryb();const p=g.pos||0;ruszaj(p>5&&p<dl-10?p:0);fragmenty(wersjaLad,0);pokaz(false);fok(null)}
 /** Od razu wiadomo, czego telewizor nie zna, więc nie trzeba czekać na jego błąd. */
 function ustalTryb(){const z=film.zna;if(lok){strumien=h264=false;return}h264=!z.obraz;strumien=jakosc>0||h264||audio>=0&&!z.dzwiek.includes(audio)}
 async function fragmenty(nr,raz){let s=lok?lok.seg||{}:await pyt('/api/segmenty',{id}).catch(()=>null);if(nr!==wersjaLad||!s)return;seg=s;frs.replaceChildren(...['op','ed'].filter(k=>s[k]&&dl).map(k=>el('i',{cls:'fr',st:`left:${s[k][0]/dl*100}%;width:${(s[k][1]-s[k][0])/dl*100}%`})));if(s.busy&&raz<40)setTimeout(()=>{if(nr===wersjaLad)fragmenty(nr,raz+1)},5000)}
 const napisyDost=()=>film.subs.filter(s=>s.ok&&(!lok||lok.napisy[s.i]));
-/** Ręczny wybór przy tym tytule, potem języki z Ustawień na komputerze, potem ostatnio wybrany język. Napisy jak na komputerze: do polskiego dźwięku tylko napisy wymuszone, do obcego pełne. */
-function domyslne(o){const pref=o.audio.some(x=>x.i===o.pref),a=UST.dzwiek&&(!pref||UST.dzwiekKey===o.key)&&o.audio.find(x=>x.lang===UST.dzwiek)||glowny(o);audio=lok&&lok.q>=0||!a?-1:a.i;const s=napisyDost(),j=o.lang||'pl',z=(l,w)=>s.find(x=>x.lang===l&&!!x.forced===w),t=UST.napisy;
+/** Ręczny wybór przy tym tytule, potem języki z Ustawień na komputerze. Napisy jak na komputerze: do polskiego dźwięku tylko napisy wymuszone, do obcego pełne. */
+function domyslne(o){const pref=o.audio.some(x=>x.i===o.pref),a=UST.dzwiek&&(!pref||UST.dzwiekKey===o.key)&&o.audio.find(x=>x.lang===UST.dzwiek)||glowny(o);audio=lok&&lok.q>=0||!a?-1:a.i;const s=napisyDost(),j=o.lang||'pl',z=(l,w)=>s.find(x=>x.lang===l&&!!x.forced===w),t=UST.napisyKey===o.key?UST.napisy:'auto';
  const n=t==='off'?null:t!=='auto'?z(t,false)||z(t,true)||z(j,false):a&&a.lang===j?z(j,true):z(j,false)||s.find(x=>x.main&&!x.forced)||s.find(x=>!x.lang&&!x.forced);sub=n?n.i:'';opoz=o.delays&&o.delays[sub]||0;}
 
 // ---------- napisy rysujemy sami: przesuwanie i wielkość działają od razu, także dla napisów z wnętrza pliku ----------
@@ -387,7 +434,7 @@ function wczytajNapisy(t){przerwijNapisy();kw=[];na.replaceChildren();if(!sub)re
  x.onprogress=x.onload=e=>{if(kwX!==x)return;const r=x.responseText,k=r.lastIndexOf('\n')+1;if(k>do_){if(x.status===200)dopisz(r.slice(do_,k));do_=k;kw.sort((a,b)=>a.s-b.s)}if(e.type==='load'){kwX=null;if(kwStan!=='calosc'){kwStan='blad';log('napisy '+x.status+' '+r.slice(-200))}}};x.onerror=()=>{if(kwX===x){kwX=null;kwStan='blad'}};x.send()}
 /** Po przewinięciu: czy to, co już wczytane, obejmuje nowe miejsce. */
 function sprawdzNapisy(t){if(!sub||lok)return;const ost=kw.length?kw[kw.length-1].s:kwOd;if(t<kwOd||kwStan==='blad'||kwStan==='trwa'&&t>ost+60)wczytajNapisy(t)}
-let naS='';function rysujNapisy(t){let l=[];if(sub&&kw.length){t-=opoz;let a=0,b=kw.length;while(a<b){const m=(a+b)>>1;kw[m].s<=t?a=m+1:b=m}for(let i=Math.max(0,a-80);i<a;i++)if(kw[i].e>t)l.push(kw[i])}const s=l.map(x=>(x.top?'^':'')+x.t).join('\n~');if(s===naS)return;naS=s;const g=l.filter(x=>x.top),d=l.filter(x=>!x.top);na.style.fontSize=58*UST.wielkosc+'px';na.replaceChildren(...(g.length?[el('div',{cls:'gg'},g.map(x=>x.t).join('\n'))]:[]),d.map(x=>x.t).join('\n'))}
+let naS='';function rysujNapisy(t){let l=[];if(sub&&kw.length){t-=opoz;let a=0,b=kw.length;while(a<b){const m=(a+b)>>1;kw[m].s<=t?a=m+1:b=m}for(let i=Math.max(0,a-80);i<a;i++)if(kw[i].e>t)l.push(kw[i])}const s=l.map(x=>(x.top?'^':'')+x.t).join('\n~');if(s===naS)return;naS=s;const g=l.filter(x=>x.top),d=l.filter(x=>!x.top);const nl=l=>el('span',{cls:'nl'},l.map(x=>x.t).join('\n'));na.replaceChildren(...(g.length?[el('div',{cls:'gg'},nl(g))]:[]),...(d.length?[nl(d)]:[]));Styl.na(na,1)}
 
 // ---------- AVPlay ----------
 /** Oryginał gra w całości i da się w nim przewijać. Strumień komputer liczy od [baza], więc przewinięcie zaczyna go od nowa. */
@@ -439,8 +486,9 @@ function blad(t){rozbierz();kr.hidden=true;graStan(false);const m=teraz();let zn
 const naz=o=>{const n=[o.name||'Nieznany język',o.info,o.title,o.forced?'wymuszone':''].filter(Boolean).join(', ');return n[0].toUpperCase()+n.slice(1)},M=(t,l,u)=>menu(t,l,u,()=>{if(id&&film)pokaz(false)});
 async function odcinkiM(){const nr=wersjaLad;let l;try{l=(await pyt('/api/pozycja',{key:film.key},null,5000)).files.filter(f=>f.there!==false)}catch(e){l=pobOdc()}if(nr!==wersjaLad)return;const by=new Set;M('Odcinki',l.filter(f=>{const k=f.season+'x'+f.episode;return by.has(k)?false:by.add(k)}).map(f=>({t:podpis(f),na:f.id===id,f:()=>{if(f.id!==id){zapisz();wczytaj(f.id)}}})))}
 function menuDzwieku(){if(!film)return;if(lok&&lok.q>=0)return komunikat('Dźwięk','Pobrana wersja ma jedną ścieżkę dźwięku.');M('Dźwięk',film.audio.map(a=>({t:naz(a),na:a.i===audio,f:()=>{if(a.i===audio)return;const t=teraz(),byl=strumien;audio=a.i;UST.dzwiek=a.lang;UST.dzwiekKey=film.key;zapUst();if(lok)return void wybierzDzwiek();ustalTryb();if(byl||strumien)ruszaj(t,chceGrac);else if(ruszyl){if(!gra){mus(()=>AV().play());chceGrac=true;graStan(true)}wybierzDzwiek()}}})))}
-function menuNapisow(){if(!film)return;const l=napisyDost(),obr=film.subs.length-film.subs.filter(s=>s.ok).length,wyb=s=>{sub=s?s.i:'';opoz=film.delays&&film.delays[sub]||0;UST.napisy=s?s.lang||'auto':'off';zapUst();naS='';wczytajNapisy(teraz())};
- M('Napisy',[{t:'Wyłączone',na:!sub,f:()=>wyb(null)},...l.map(s=>({t:naz(s),na:s.i===sub,f:()=>wyb(s)})),...(sub?[{t:'Przesuń napisy…',f:menuPrzes}]:[]),{t:'Wielkość napisów…',f:()=>M('Wielkość napisów',[[.8,'Małe'],[1,'Zwykłe'],[1.25,'Duże'],[1.5,'Bardzo duże']].map(([x,t])=>({t,na:UST.wielkosc===x,f:()=>{UST.wielkosc=x;zapUst();naS=''}})))}],obr?`Napisy zapisane jako obrazki (${obr}) nie dają się tu włączyć.`:'')}
+/** Obcy język wybrany z braku polskiego nie jest pamiętany, więc gdy polskie się pojawią, włączą się same. */
+function menuNapisow(){if(!film)return;const l=napisyDost(),pl=film.lang||'pl',obr=film.subs.length-film.subs.filter(s=>s.ok).length,wyb=s=>{sub=s?s.i:'';opoz=film.delays&&film.delays[sub]||0;UST.napisy=!s?'off':s.lang===pl||l.some(x=>x.lang===pl&&!x.forced)?s.lang||'auto':'auto';UST.napisyKey=film.key;zapUst();naS='';wczytajNapisy(teraz())};
+ M('Napisy',[{t:'Wyłączone',na:!sub,f:()=>wyb(null)},...l.map(s=>({t:naz(s),na:s.i===sub,f:()=>wyb(s)})),...(sub?[{t:'Przesuń napisy…',f:menuPrzes}]:[]),{t:'Wygląd napisów…',f:()=>menuStylu(M)}],obr?`Napisy zapisane jako obrazki (${obr}) nie dają się tu włączyć.`:'')}
 function menuPrzes(){const p=x=>{opoz=Math.round(Math.max(-60,Math.min(60,opoz+x))*10)/10;film.delays={...film.delays,[sub]:opoz};if(lok)Pobrane.zmiana();srodek(`Napisy ${opoz>0?'+':''}${opoz.toFixed(1).replace('.',',')} s`);if(!lok||lok.q<0)pyt('/api/przesuniecie',null,{id,s:sub,delay:opoz}).catch(()=>{})};M('Przesuń napisy',[...[[-1,'Wcześniej o 1 s'],[-.1,'Wcześniej o 0,1 s'],[.1,'Później o 0,1 s'],[1,'Później o 1 s']].map(([x,t])=>({t,zostaw:true,f:()=>p(x)})),{t:'Gotowe'}],'Film gra dalej, więc od razu widać, czy napisy pasują.')}
 function menuJakosci(){if(!film)return;const u=q=>{const t=teraz();jakosc=q;UST.jakosc=q;zapUst();ustalTryb();ruszaj(t,chceGrac)};M('Jakość',[{t:`Oryginał, ${film.height}p`,na:!jakosc,f:()=>u(0)},...film.qualities.filter(q=>q<film.height).map(q=>({t:q+'p',na:q===jakosc,f:()=>u(q)})),{t:'Pomijanie openingów: '+(UST.pomijaj?'samo':'przyciskiem'),f:()=>{UST.pomijaj=!UST.pomijaj;zapUst()}}],'Mniejsza jakość pomaga, gdy film się zacina przez słabe Wi-Fi. Obraz przelicza wtedy komputer.')}
 
@@ -450,7 +498,7 @@ function klawisz(k,rep){
  const wolny=!widac_()||FOK===pasek||!FOK;if((k==='lewo'||k==='prawo')&&wolny){przesun(k==='prawo'?1:-1,rep);return true}
  if(k==='ok'&&FOK!==po&&wolny){if(!rep){const g=gra;przelacz();if(g&&!gra)srodek('Pauza');pokaz()}return true}
  if(!widac_()&&(k==='gora'||k==='dol')){pokaz();return true}if(widac_())pokaz(false);return false}
-return{graj,klawisz,zamknij,pokaz,schowaj,widac:widac_,get id(){return id},stan:()=>({t:teraz(),gra,strumien,h264,jakosc,audio,sub,lok:!!lok,napisow:kw.length,kwStan,tekst:na.textContent,cel})}})();
+return{graj,klawisz,zamknij,pokaz,schowaj,styl(){naS='';if(id)Styl.na(na,1)},widac:widac_,get id(){return id},stan:()=>({t:teraz(),gra,strumien,h264,jakosc,audio,sub,lok:!!lok,napisow:kw.length,kwStan,tekst:na.textContent,cel})}})();
 
 // ---------- start ----------
 for(const k of['MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaFastForward','MediaRewind','MediaTrackNext','MediaTrackPrevious','Caption','0','1','2','3','4','5','6','7','8','9'])mus(()=>TZ.tvinputdevice.registerKey(k));

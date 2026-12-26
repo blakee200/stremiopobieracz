@@ -76,7 +76,7 @@ HTML = r"""<div id="od" hidden><video id="odv" playsinline></video><div class="o
 USTAWIENIA = r"""<div class="stack" id="p_odtwarzanie"><h2>Język dźwięku</h2><p class="dim s">Film włączy się od razu w pierwszym języku, a gdy go nie ma w pliku, w drugim. Gdy nie ma żadnego, zostaje dźwięk ustawiony w pliku. Do wyboru są tylko języki z Twojej biblioteki.</p>
 <div id="odul"></div><p class="dim s">Inny język wybrany w odtwarzaczu dotyczy tylko tego filmu lub serialu.</p>
 <h2>Wygląd napisów</h2><div id="odup" aria-hidden="true"><span>Tak będą wyglądać napisy</span></div><div id="oduw"><!--WYGLAD--></div><div class="row"><button type="button" id="odur">Przywróć domyślny wygląd</button></div>
-<p class="dim s">Wygląd zapisuje się sam na komputerze z Komado i jest taki sam w oknie, przeglądarce i na innych urządzeniach. Aplikacje na telewizor i dekoder mają własną wielkość napisów.</p><p class="s" id="odum" role="status"></p></div>
+<p class="dim s">Wygląd zapisuje się sam na komputerze z Komado i jest taki sam w oknie, przeglądarce i na innych urządzeniach. Korzysta z niego też aplikacja na Samsunga, tylko wielkość ma własną. Aplikacja na dekoder ma własny wygląd napisów.</p><p class="s" id="odum" role="status"></p></div>
 """.replace("<!--WYGLAD-->", WYGLAD)
 
 JS = r"""

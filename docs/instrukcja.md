@@ -504,7 +504,7 @@ Przycisk „Ustawienia” jest na górze ekranu.
 
 ### Pilot, pobieranie i ograniczenia
 
-- Pilot działa tak samo jak [na dekoderze](#pilot). Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu.
+- Pilot działa tak samo jak [na dekoderze](#pilot). Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu. Przytrzymaj tam OK na tytule, żeby usunąć go z tej listy (także na komputerze, pliki zostają).
 - Pobieranie trwa tylko wtedy, gdy Komado jest otwarte na telewizorze. Telewizory mają mało pamięci, więc zwykle zmieści się kilka odcinków. Ile jest wolnego i ile zajmują filmy z Komado, widać w „Pobrane” i przed pobraniem. Żeby usunąć kilka plików naraz, kliknij tam „Zaznacz” (albo przytrzymaj OK na filmie), zaznacz pliki przyciskiem OK i wybierz „Usuń zaznaczone”. Pliki na komputerze zostają. Można też podłączyć dysk USB.
 - Odinstalowanie aplikacji usuwa pliki z pamięci telewizora.
 - Dźwięku DTS i TrueHD telewizor nie zna, więc komputer przelicza go w trakcie na Dolby Digital. Obraz zostaje wtedy oryginalny.

@@ -120,10 +120,16 @@ def main():
     time.sleep(4)
     zrzut("przejscie")
 
+    # aplikacja na telewizor ma swój port; poprzednia kopia nie może go trzymać po aktualizacji
+    hej = lambda: pytaj("http://127.0.0.1:8767/api/hej")[0] == 200
+    pytaj(STARY + "api/dekoder", {"do": "on"})
+    czekaj("port dla telewizora działa", hej, 15)
+
     # aktualizacja z okienka podmienia pliki obok Komado.exe, a okno i ikona zostają
     nr = "a" * 40
     wydaj(nr, ("*.py",))
     zaktualizuj(APKA, nr)
+    czekaj("po aktualizacji telewizor znów ma połączenie", lambda: hej() and pytaj(STARY + "api/dekoder")[1]["on"], 15)
     ok("po aktualizacji to samo okno", len(okna()) == 1 and len(procesy("Komado.exe")) == 1, okna())
     time.sleep(6)
     ok("okno nie zamyka się po aktualizacji", len(okna()) == 1 and pytaj(STARY + "api/state")[1]["addons"] == dodatki)

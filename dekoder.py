@@ -31,7 +31,7 @@ PORT = int(os.environ.get("PICKER_DEKODER_PORT", "8777" if okno.TEST else "8767"
 PROSBA_S = 300              # tyle sekund jest ważna prośba o połączenie
 NAJWIECEJ_PROSB = 5
 LOCK = threading.RLock()
-STAN = {"serwer": None, "blad": "", "id": "", "gra": 0, "apk": None, "wersja": (0, {})}
+STAN = {"serwer": None, "chce": False, "pilnuje": False, "blad": "", "id": "", "gra": 0, "apk": None, "wersja": (0, {})}
 SPAROWANE = []              # {"id", "name", "hash", "at"}; samego klucza nie zapisujemy
 PROSBY = {}                 # sekret dekodera -> {"id", "name", "code", "at", "state", "token"}
 SCIEZKI = {}                # numer pliku -> ścieżka; dekoder nie zna ścieżek na dysku
@@ -60,35 +60,59 @@ def otworz(dane):
         SPAROWANE[:] = [x for x in dane.get("devices") or [] if isinstance(x, dict) and {"id", "name", "hash"} <= set(x)]
         STAN["id"] = str(dane.get("id") or "") or secrets.token_hex(8)
     if dane.get("on"):
-        try:
-            wlacz(False)
-        except BladDekodera as e:
-            print("Dekoder:", e)
+        wlacz(False)
 
 
 def _zapisz():
-    zapisz({"on": bool(STAN["serwer"]), "id": STAN["id"], "devices": [dict(x) for x in SPAROWANE]})
+    zapisz({"on": STAN["chce"], "id": STAN["id"], "devices": [dict(x) for x in SPAROWANE]})
+
+
+def _sprobuj():
+    """-> czy serwer działa. Port bywa chwilę zajęty, bo po aktualizacji kończy się jeszcze poprzednia kopia Komado."""
+    with LOCK:
+        if not STAN["chce"] or STAN["serwer"]:
+            return True
+        try:
+            s = Serwer(("0.0.0.0", PORT), Obsluga)
+        except OSError as e:
+            if not STAN["blad"]:
+                print(f"Dekoder: port {PORT}:", e)
+            STAN["blad"] = f"Port {PORT} jest jeszcze zajęty. Komado próbuje dalej samo, zwykle trwa to do pół minuty. Jeśli to nie minie, uruchom ponownie komputer."
+            return False
+        STAN.update(serwer=s, blad="")
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        return True
+
+
+def _pilnuj():
+    nr = 0
+    while True:
+        time.sleep(2 if nr < 60 else 15)
+        nr += 1
+        with LOCK:
+            if _sprobuj():
+                STAN["pilnuje"] = False
+                return
 
 
 def wlacz(zapamietaj=True):
     with LOCK:
-        if not STAN["serwer"]:
-            try:
-                s = Serwer(("0.0.0.0", PORT), Obsluga)
-            except OSError:
-                STAN["blad"] = f"Port {PORT} jest zajęty przez inny program."
-                raise BladDekodera(STAN["blad"])
-            STAN.update(serwer=s, blad="")
-            threading.Thread(target=s.serve_forever, daemon=True).start()
+        STAN["chce"] = True
+        if not _sprobuj() and not STAN["pilnuje"]:
+            STAN["pilnuje"] = True
+            threading.Thread(target=_pilnuj, daemon=True).start()
         if zapamietaj:
             _zapisz()
 
 
-def wylacz():
+def wylacz(zapamietaj=True):
+    """zapamietaj=False: tylko zwalnia port przed aktualizacją, nowa wersja włączy się sama."""
     with LOCK:
         s, STAN["serwer"] = STAN["serwer"], None
+        STAN.update(chce=False, blad="")
         PROSBY.clear()
-        _zapisz()
+        if zapamietaj:
+            _zapisz()
     if s:
         s.shutdown()
         s.server_close()
@@ -99,7 +123,7 @@ def stan():
     _stare_prosby()
     with LOCK:
         on = bool(STAN["serwer"])
-        return {"on": on, "error": STAN["blad"], "devices": [{k: x.get(k) for k in ("id", "name", "at")} for x in SPAROWANE],
+        return {"on": on, "trying": STAN["chce"] and not on, "error": STAN["blad"], "devices": [{k: x.get(k) for k in ("id", "name", "at")} for x in SPAROWANE],
                 "asks": [{k: p[k] for k in ("id", "name", "code")} for p in PROSBY.values() if p["state"] == "czeka"],
                 "urls": [f"http://{a}:{PORT}" for a in sorted(przesylanie.adresy(), key=lambda a: not a.startswith("192.168."))
                          if ipaddress.ip_address(a).is_private] if on else [],

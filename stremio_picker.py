@@ -5376,6 +5376,7 @@ def main():
         wydajnosc.zapisz()
     srv.server_close()
     if UPDATE["restart"]:
+        dekoder.wylacz(False)       # ta kopia zyje jeszcze chwile po starcie nowej, a port jest jeden
         os.environ["PICKER_RELOAD"] = "1"       # karta jest juz otwarta i sama sie odswiezy
         return aktualizacja.uruchom_nowa()
     okno.koniec()

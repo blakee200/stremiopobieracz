@@ -8,6 +8,7 @@ import json
 import os
 import random
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -261,6 +262,47 @@ def film(sciezka, od, dzwiek, przekoduj, jakosc=0):
             "-movflags", "+frag_keyframe+empty_moov+default_base_moof+frag_discont", "-f", "mp4", "pipe:1"]
     bledy = tempfile.TemporaryFile()
     return proces(cmd, stderr=bledy), bledy
+
+
+STRUMIENIE = {}             # karta przeglądarki -> (ffmpeg, połączenie)
+
+
+def jeden_strumien(karta, p, polaczenie):
+    """Po zerwaniu sieci stary strumień potrafi wisieć minutami i trzymać ffmpeg, a z nim kartę graficzną.
+    Karta ogląda jeden film naraz, więc nowy strumień zamyka poprzedni."""
+    if not karta:
+        return
+    with LOCK:
+        stary = STRUMIENIE.get(karta)
+        STRUMIENIE[karta] = (p, polaczenie)
+    if stary:
+        stary[0].kill()
+        try:
+            stary[1].shutdown(socket.SHUT_RDWR)
+        except OSError:         # już zamknięte
+            pass
+
+
+def koniec_strumienia(p):
+    """-> czy ten strumień zastąpił nowszy"""
+    with LOCK:
+        for k, x in STRUMIENIE.items():
+            if x[0] is p:
+                del STRUMIENIE[k]
+                return False
+    return True
+
+
+def zglos_bledy(b):
+    """Kłopoty z oglądaniem trafiają do dziennika aplikacji. Kody opisuje docs/instrukcja.md."""
+    czysty = lambda x, n: re.sub(r"\s+", " ", str(x or ""))[:n]
+    sekundy = lambda x: x if isinstance(x, (int, float)) and 0 <= x < 1e15 else 0      # nan też odpada
+    bledy = b.get("bledy")
+    for x in (bledy if isinstance(bledy, list) else [])[:20]:
+        if isinstance(x, dict):     # zegar laptopa może się różnić, więc liczy się tylko, ile temu
+            kiedy = time.time() - min(max(0.0, (sekundy(b.get("teraz")) - sekundy(x.get("czas"))) / 1000), 86400)
+            print(f"Odtwarzacz, kod {czysty(x.get('kod'), 4)}, {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(kiedy))},",
+                  f"{Path(czysty(x.get('plik'), 500).replace(chr(92), '/')).name}, {sekundy(x.get('pos')) // 60:.0f}:{sekundy(x.get('pos')) % 60:02.0f}, {czysty(x.get('jakosc'), 12)}: {czysty(x.get('opis'), 300)}")
 
 
 def klatka(sciezka, t):

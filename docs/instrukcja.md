@@ -327,6 +327,21 @@ W Ustawieniach, w „Dostęp zdalny”, włączysz otwieranie aplikacji z innego
 2. W „Dostęp zdalny” kliknij „Włącz”. Za pierwszym razem Tailscale poprosi na swojej stronie o zgodę na adres HTTPS.
 3. Zainstaluj Tailscale na laptopie, zaloguj się na to samo konto i otwórz adres, który pokaże aplikacja.
 
+**Gdy łącze przerywa:** przy oglądaniu z daleka odtwarzacz wczytuje do 5 minut filmu na zapas (przy bardzo dużych plikach mniej, bo ogranicza go pamięć przeglądarki). Ile już jest, widać na jasnej części paska. Krótka przerwa w sieci nie zatrzymuje filmu, a po dłuższej rusza on sam. Jeśli film często staje, łącze jest wolniejsze niż film: wybierz niższą jakość na pasku.
+
+Przy kłopotach odtwarzacz pokazuje kod, a szczegóły zapisuje w dzienniku aplikacji (`%LOCALAPPDATA%\stremiopobieracz\dziennik.txt`), także wtedy, gdy film sam ruszył dalej:
+
+| Kod | Co się stało |
+| --- | --- |
+| P1 | Połączenie z komputerem się zerwało. |
+| P2 | Połączenie jest, ale nic nie przychodzi. |
+| P3 | Tailscale odpowiada, a aplikacja na komputerze nie. |
+| K1 | Aplikacja nie mogła odczytać albo przeliczyć filmu. |
+| K2 | Strumień filmu skończył się za wcześnie, np. plik jest ucięty. |
+| K3 | Komputer przysłał uszkodzony fragment filmu. |
+| B1 | Przeglądarka nie umie odtworzyć obrazu. |
+| B2 | Inny błąd w przeglądarce. |
+
 Komputer w domu musi być włączony, zalogowany i nie może się usypiać. Aplikacja nadal słucha tylko na `127.0.0.1`, a połączenia przekazuje jej Tailscale w Twojej prywatnej sieci. Wpuszcza tylko urządzenia zalogowane na to samo konto i odrzuca ruch z publicznego Tailscale Funnel. Certyfikat HTTPS sprawia, że nazwa komputera w Tailscale trafia do publicznego rejestru certyfikatów, ale sama nazwa nie daje dostępu.
 
 Z daleka nie widać przycisków, które otwierają coś na ekranie komputera w domu: „Otwórz plik”, „Pokaż w folderze”, „Wybierz folder”, „Otwórz w Stremio” i „Wyłącz aplikację”. Folder można wpisać ręcznie. Dostęp zdalny włącza się i wyłącza tylko na komputerze w domu.

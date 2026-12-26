@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.1"
-NUMER = 2           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.2"
+NUMER = 3           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -330,9 +330,10 @@ function Tytul(klucz){let d=null,jest=false,pliki=[],sezon=null,dziala=false,raz
  const z=()=>rysuj();
  return{w,pokaz(){if(dziala)return;dziala=true;Pobrane.sl.add(z);rysuj();wczytaj()},ukryj(){dziala=false;Pobrane.sl.delete(z)}}}
 
+const glowny=f=>f.audio.find(a=>a.i===f.pref)||f.audio.find(a=>a.main)||f.audio[0];
 async function wyborPobierania(pliki,nazwa,jest){if(!jest)return komunikat('Nie da się teraz pobrać',BRAK);let anul=false;const zam=menu(nazwa,[{t:'Anuluj'}],'Sprawdzam plik…',()=>{anul=true});
  let f,r,dy;try{[f,r,dy]=await Promise.all([pyt('/tv/film',{id:pliki[0].id},null,60000),pyt('/api/rozmiary',{id:pliki[0].id},null,60000),Pliki.dyski()])}catch(e){if(!anul){zam();komunikat('Nie da się teraz pobrać',e.message)}return}if(anul)return;zam();
- const ile=pliki.length,cal=pliki.reduce((s,x)=>s+(x.size||0),0)||f.size,gl=f.audio.find(a=>a.main)||f.audio[0],zd=!gl||f.zna.dzwiek.includes(gl.i),W=[];
+ const ile=pliki.length,cal=pliki.reduce((s,x)=>s+(x.size||0),0)||f.size,gl=glowny(f),zd=!gl||f.zna.dzwiek.includes(gl.i),W=[];
  if(f.zna.obraz&&zd)W.push(['Oryginał',-1,cal]);else if(f.zna.obraz&&'0'in r.sizes)W.push(['Oryginalny obraz, dźwięk AAC',0,cal]);for(const q of[1080,720,480]){const s=(r.sizes[q]||0)*ile;if(s>0&&(!W.length||s<cal))W.push([q+'p',q,s])}
  const na=x=>menu(nazwa,W.map(([n,q,s])=>({t:`${n}, ${q>0?'ok. ':''}${gb(s)}${x.wolne>=0&&s>x.wolne?'  (za mało miejsca)':''}`,f:()=>{if(x.wolne>=0&&s>x.wolne)return komunikat('Za mało miejsca',`Potrzeba ${gb(s)}, a na „${x.nazwa}” wolne jest ${gb(x.wolne)}. Wybierz mniejszą jakość, usuń coś z pobranych albo podłącz do telewizora dysk USB.`);dodajPob(pliki,f,q,x)}})),`${x.nazwa}: ${wolneZ(x)}${zKomado(x)?', filmy z Komado '+gb(zKomado(x)):''}.`+(ile>1?` Odcinków: ${ile}.`:'')+(W.some(v=>v[1]>0)?' Wersje 1080p i mniejsze najpierw przygotuje komputer.':'')+' Pobieranie trwa, dopóki Komado jest otwarte na telewizorze.');
  if(!W.length)return komunikat('Nie da się pobrać','Komputer nie umie przygotować tego pliku dla telewizora.');dy.length===1?na(dy[0]):menu('Gdzie zapisać?',dy.map(x=>({t:x.nazwa+', '+wolneZ(x),f:()=>na(x)})))}
@@ -374,8 +375,8 @@ function gotowy(o,g){film=o;dl=o.dur||0;h.textContent=o.name;pt.textContent=podp
 function ustalTryb(){const z=film.zna;if(lok){strumien=h264=false;return}h264=!z.obraz;strumien=jakosc>0||h264||audio>=0&&!z.dzwiek.includes(audio)}
 async function fragmenty(nr,raz){let s=lok?lok.seg||{}:await pyt('/api/segmenty',{id}).catch(()=>null);if(nr!==wersjaLad||!s)return;seg=s;frs.replaceChildren(...['op','ed'].filter(k=>s[k]&&dl).map(k=>el('i',{cls:'fr',st:`left:${s[k][0]/dl*100}%;width:${(s[k][1]-s[k][0])/dl*100}%`})));if(s.busy&&raz<40)setTimeout(()=>{if(nr===wersjaLad)fragmenty(nr,raz+1)},5000)}
 const napisyDost=()=>film.subs.filter(s=>s.ok&&(!lok||lok.napisy[s.i]));
-/** Te same zasady co na komputerze: do polskiego dźwięku tylko napisy wymuszone, do obcego pełne. */
-function domyslne(o){const a=UST.dzwiek&&o.audio.find(x=>x.lang===UST.dzwiek)||o.audio.find(x=>x.main)||o.audio[0];audio=lok&&lok.q>=0||!a?-1:a.i;const s=napisyDost(),j=o.lang||'pl',z=(l,w)=>s.find(x=>x.lang===l&&!!x.forced===w),t=UST.napisy;
+/** Ręczny wybór przy tym tytule, potem języki z Ustawień na komputerze, potem ostatnio wybrany język. Napisy jak na komputerze: do polskiego dźwięku tylko napisy wymuszone, do obcego pełne. */
+function domyslne(o){const pref=o.audio.some(x=>x.i===o.pref),a=UST.dzwiek&&(!pref||UST.dzwiekKey===o.key)&&o.audio.find(x=>x.lang===UST.dzwiek)||glowny(o);audio=lok&&lok.q>=0||!a?-1:a.i;const s=napisyDost(),j=o.lang||'pl',z=(l,w)=>s.find(x=>x.lang===l&&!!x.forced===w),t=UST.napisy;
  const n=t==='off'?null:t!=='auto'?z(t,false)||z(t,true)||z(j,false):a&&a.lang===j?z(j,true):z(j,false)||s.find(x=>x.main&&!x.forced)||s.find(x=>!x.lang&&!x.forced);sub=n?n.i:'';opoz=o.delays&&o.delays[sub]||0;}
 
 // ---------- napisy rysujemy sami: przesuwanie i wielkość działają od razu, także dla napisów z wnętrza pliku ----------
@@ -437,7 +438,7 @@ function blad(t){rozbierz();kr.hidden=true;graStan(false);const m=teraz();let zn
 // ---------- menu ----------
 const naz=o=>{const n=[o.name||'Nieznany język',o.info,o.title,o.forced?'wymuszone':''].filter(Boolean).join(', ');return n[0].toUpperCase()+n.slice(1)},M=(t,l,u)=>menu(t,l,u,()=>{if(id&&film)pokaz(false)});
 async function odcinkiM(){const nr=wersjaLad;let l;try{l=(await pyt('/api/pozycja',{key:film.key},null,5000)).files.filter(f=>f.there!==false)}catch(e){l=pobOdc()}if(nr!==wersjaLad)return;const by=new Set;M('Odcinki',l.filter(f=>{const k=f.season+'x'+f.episode;return by.has(k)?false:by.add(k)}).map(f=>({t:podpis(f),na:f.id===id,f:()=>{if(f.id!==id){zapisz();wczytaj(f.id)}}})))}
-function menuDzwieku(){if(!film)return;if(lok&&lok.q>=0)return komunikat('Dźwięk','Pobrana wersja ma jedną ścieżkę dźwięku.');M('Dźwięk',film.audio.map(a=>({t:naz(a),na:a.i===audio,f:()=>{if(a.i===audio)return;const t=teraz(),byl=strumien;audio=a.i;UST.dzwiek=a.lang;zapUst();if(lok)return void wybierzDzwiek();ustalTryb();if(byl||strumien)ruszaj(t,chceGrac);else if(ruszyl){if(!gra){mus(()=>AV().play());chceGrac=true;graStan(true)}wybierzDzwiek()}}})))}
+function menuDzwieku(){if(!film)return;if(lok&&lok.q>=0)return komunikat('Dźwięk','Pobrana wersja ma jedną ścieżkę dźwięku.');M('Dźwięk',film.audio.map(a=>({t:naz(a),na:a.i===audio,f:()=>{if(a.i===audio)return;const t=teraz(),byl=strumien;audio=a.i;UST.dzwiek=a.lang;UST.dzwiekKey=film.key;zapUst();if(lok)return void wybierzDzwiek();ustalTryb();if(byl||strumien)ruszaj(t,chceGrac);else if(ruszyl){if(!gra){mus(()=>AV().play());chceGrac=true;graStan(true)}wybierzDzwiek()}}})))}
 function menuNapisow(){if(!film)return;const l=napisyDost(),obr=film.subs.length-film.subs.filter(s=>s.ok).length,wyb=s=>{sub=s?s.i:'';opoz=film.delays&&film.delays[sub]||0;UST.napisy=s?s.lang||'auto':'off';zapUst();naS='';wczytajNapisy(teraz())};
  M('Napisy',[{t:'Wyłączone',na:!sub,f:()=>wyb(null)},...l.map(s=>({t:naz(s),na:s.i===sub,f:()=>wyb(s)})),...(sub?[{t:'Przesuń napisy…',f:menuPrzes}]:[]),{t:'Wielkość napisów…',f:()=>M('Wielkość napisów',[[.8,'Małe'],[1,'Zwykłe'],[1.25,'Duże'],[1.5,'Bardzo duże']].map(([x,t])=>({t,na:UST.wielkosc===x,f:()=>{UST.wielkosc=x;zapUst();naS=''}})))}],obr?`Napisy zapisane jako obrazki (${obr}) nie dają się tu włączyć.`:'')}
 function menuPrzes(){const p=x=>{opoz=Math.round(Math.max(-60,Math.min(60,opoz+x))*10)/10;film.delays={...film.delays,[sub]:opoz};if(lok)Pobrane.zmiana();srodek(`Napisy ${opoz>0?'+':''}${opoz.toFixed(1).replace('.',',')} s`);if(!lok||lok.q<0)pyt('/api/przesuniecie',null,{id,s:sub,delay:opoz}).catch(()=>{})};M('Przesuń napisy',[...[[-1,'Wcześniej o 1 s'],[-.1,'Wcześniej o 0,1 s'],[.1,'Później o 0,1 s'],[1,'Później o 1 s']].map(([x,t])=>({t,zostaw:true,f:()=>p(x)})),{t:'Gotowe'}],'Film gra dalej, więc od razu widać, czy napisy pasują.')}

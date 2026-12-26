@@ -18,8 +18,11 @@ object Mozliwosci {
         "mpeg4" to MimeTypes.VIDEO_MP4V, "mpeg2video" to MimeTypes.VIDEO_MPEG2)
     private val POJEMNIKI = setOf(".mkv", ".mp4", ".m4v", ".mov", ".webm", ".ts", ".avi")
 
+    /** Ścieżka w języku wybranym w Ustawieniach na komputerze albo null. */
+    fun wybranyDzwiek(film: JSONObject) = film.optInt("pref", -1).let { nr -> film.lista("audio").firstOrNull { nr >= 0 && it.optInt("i") == nr } }
+
     /** Ścieżka, która zagra bez pytania. */
-    fun glownyDzwiek(film: JSONObject) = film.lista("audio").let { l -> l.firstOrNull { it.optBoolean("main") } ?: l.firstOrNull() }
+    fun glownyDzwiek(film: JSONObject) = wybranyDzwiek(film) ?: film.lista("audio").let { l -> l.firstOrNull { it.optBoolean("main") } ?: l.firstOrNull() }
 
     fun dzwiek(c: Context, film: JSONObject): Boolean {
         val kodek = glownyDzwiek(film)?.optString("codec") ?: return true

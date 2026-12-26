@@ -107,6 +107,8 @@ def zapamietaj_powod(sciezka, tekst="", ponow=None, obok=None, niepewne=False):
     ponow["w_filmie"]: film ma własne napisy, ale nie są dobre. obok: napisy mają być w osobnym pliku; niepewne: obok filmu leżą napisy, które mogą nie pasować."""
     with LOCK:
         stary = DANE["powody"].pop(str(sciezka), None)
+        if tekst and (DANE["pliki"].get(str(sciezka)) or {}).get("ocena") == "dobre":     # ocena pliku, który był tu przed ponownym pobraniem
+            wyrzuc_poprawione(DANE["pliki"].pop(str(sciezka)))
         if tekst:
             w = DANE["powody"][str(sciezka)] = {"tekst": tekst, "kiedy": time.strftime("%Y-%m-%d"), "obok": bool(obok), "niepewne": niepewne}
             if ponow:
@@ -278,12 +280,22 @@ def wyjmij(wzor, e, n, dokad):
     return napisy.wyjmij(wzor, [(x["nr"], x["format"]) for x in e["napisy"]], n["nr"], dokad)
 
 
+def porownaj(wzor, plik, srt, t, e, p, nr):
+    """Ocena jednych napisów. Dźwięk potwierdza tylko czasy, więc tekst przy złych kwestiach trzeba poprawić przed porównaniem."""
+    popr = kolejnosc.popraw(srt) if plik.suffix == ".srt" else ""
+    if popr:
+        plik = t / f"tekst{nr}.srt"
+        plik.write_text(popr, encoding="utf-8")
+    wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"], p)
+    return ("przesuniete", 0.0, plik) if popr and wynik[0] == "dobre" else wynik
+
+
 def dokladnie(p, e):
     """Porównuje napisy z dźwiękiem i zapisuje w e najlepszy wynik."""
     wzor, najlepszy = napisy.dzwiek(p), None
     napisy.WOLNY_DYSK.set()
     napisy.mow("sprawdzam, czy napisy pasują do dźwięku...")
-    kolejnosc = {"dobre": 4, "przesuniete": 3, "niepewne": 2, "obce": 1, "niepelne": 0}
+    ranga = {"dobre": 4, "przesuniete": 3, "niepewne": 2, "obce": 1, "niepelne": 0}
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         lista, teksty = kandydaci(e), {}
@@ -301,24 +313,18 @@ def dokladnie(p, e):
                 if ile < max(5, 3 * e["minuty"]):       # same szyldy albo wstawki w obcym języku
                     wynik = ("niepelne", 0.0, None)
                 else:
-                    # dźwięk potwierdza tylko czasy; tekst przy złych kwestiach trzeba poprawić przed porównaniem
-                    popr = kolejnosc.popraw(srt) if plik.suffix == ".srt" else ""
-                    if popr:
-                        plik = t / f"tekst{nr}.srt"
-                        plik.write_text(popr, encoding="utf-8")
-                    wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"], p)
-                    if popr and wynik[0] == "dobre":
-                        wynik = ("przesuniete", 0.0, plik)
+                    wynik = porownaj(wzor, plik, srt, t, e, p, nr)
             else:
                 zrodlo = p.with_name(n["plik"])
                 ass = zrodlo.suffix.lower() in (".ass", ".ssa")
                 plik = t / f"obok{nr}{'.ass' if ass else '.srt'}"
                 b = zrodlo.read_bytes()
-                plik.write_text(czysty_tekst(b) if ass else napisy.na_srt(b, napisy.obraz(p)[0]), encoding="utf-8")
-                wynik = napisy.sprawdz(wzor, plik, t, e["jezyk"], p)
+                srt = czysty_tekst(b) if ass else napisy.na_srt(b, napisy.obraz(p)[0])
+                plik.write_text(srt, encoding="utf-8")
+                wynik = porownaj(wzor, plik, srt, t, e, p, nr)
                 if not n["pewne"] and wynik[0] not in ("dobre", "przesuniete"):
                     continue        # plik o innej nazwie, najwyraźniej do czegoś innego
-            if najlepszy is None or kolejnosc[wynik[0]] > kolejnosc[najlepszy[0][0]]:
+            if najlepszy is None or ranga[wynik[0]] > ranga[najlepszy[0][0]]:
                 najlepszy = wynik, skad, n
             if wynik[0] == "dobre":
                 break
@@ -544,6 +550,13 @@ def nowa_praca():
     return p
 
 
+def powod_bledu(x):
+    if isinstance(x, (Blad, napisy.BladApi, OSError, ValueError)):
+        return str(x)
+    print("Kontrola napisów:", type(x).__name__, x)
+    return f"błąd w aplikacji ({type(x).__name__}: {x})"
+
+
 def sprawdz_jeden(s, nastepny):
     praca, p = nowa_praca(), Path(s)
     praca["path"] = s
@@ -560,8 +573,10 @@ def sprawdz_jeden(s, nastepny):
         try:
             with wydajnosc.plik("kontrola", p.stem):
                 dokladnie(p, e)
-        except (napisy.BladApi, OSError, ValueError) as x:
-            e["blad"] = str(x)
+        except napisy.Przerwane:
+            raise
+        except Exception as x:      # kłopot z jednym plikiem nie może przerwać sprawdzania reszty
+            e["blad"] = powod_bledu(x)
         finally:
             napisy.WOLNY_DYSK.set()
             napisy.posprzataj(p)
@@ -588,9 +603,11 @@ def sprawdz_recznie(s):
             if not e["ocena"]:
                 with wydajnosc.plik("kontrola", p.stem):
                     dokladnie(p, e)
-        except (Blad, napisy.BladApi, OSError, ValueError) as x:
+        except napisy.Przerwane:
+            raise
+        except Exception as x:      # błąd musi być widać przy pliku, inaczej zostałby tam stary wynik
             st = p.stat() if p.is_file() else None
-            e = pusty([st.st_size, st.st_mtime, []] if st else [0, 0, []], str(x))
+            e = pusty([st.st_size, st.st_mtime, []] if st else [0, 0, []], powod_bledu(x))
         finally:
             napisy.WOLNY_DYSK.set()
             napisy.posprzataj(p)
@@ -657,6 +674,12 @@ def napraw_jeden(s):
             zapamietaj_powod(out)
             dodano(str(out))
         except (napisy.Limit, napisy.Niedostepne, BrakNapisow) as x:
+            if p.is_file() and e["odcisk"][:2] != [p.stat().st_size, p.stat().st_mtime]:       # z anime zniknęło „Signs & Songs”
+                with contextlib.suppress(napisy.BladApi, OSError, ValueError):
+                    nowy = zawartosc(p)
+                    with LOCK:
+                        DANE["pliki"][s] = nowy
+                    zmieniono(s, s)
             nieudane(s, str(x))
             zapamietaj_powod(s, str(x), x.ponow, niepewne=bool(czeka and czeka.get("niepewne")))
             odloz_reszte(s)

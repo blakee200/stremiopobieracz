@@ -29,7 +29,7 @@ DLUGO_S = 20 * 3600                         # po takim czekaniu na bazę anime d
 OBOK = {".srt", ".ass", ".ssa", ".sub", ".vtt", ".txt"}
 OBRAZKI = {"hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"}
 DOBRE = ("dobre", "obrazkowe", "dubbing")   # film da się oglądać, więc obce języki są zbędne
-SILNIKI = 5                                 # wersja oceny: 3 = obce napisy z filmu, 5 = osobno scena przed openingiem
+SILNIKI = 6                                 # wersja oceny: 3 = obce napisy z filmu, 5 = osobno scena przed openingiem, 6 = sceny, które weszły na siebie
 SZUKAJ = ("brak", "obce", "niepewne", "niepelne")       # potrzebne są nowe napisy
 NAZWY = {"polski": "pl", "polskie": "pl", "polish": "pl", "english": "en", "angielski": "en", "angielskie": "en", "german": "de", "deutsch": "de",
          "french": "fr", "spanish": "es", "italian": "it", "czech": "cs"}
@@ -482,7 +482,7 @@ def do_powtorki(e):
     """Wynik ze starszej wersji oceny, który może się teraz zmienić."""
     stare = e.get("silniki", 2)
     if e["ocena"] in ("dobre", "przesuniete"):      # tylko odcinki, bo filmy nie mają sceny przed openingiem
-        return stare < 5 and e["minuty"] < 70
+        return stare < SILNIKI and e["minuty"] < 70
     return e["ocena"] in ("niepewne", "obce") and stare < 3 and any(n["jezyk"] != e["jezyk"] and not n["wymuszone"] for n in e["napisy"])
 
 

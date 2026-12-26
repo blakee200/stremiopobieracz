@@ -158,6 +158,7 @@ def przed_znanym(kwestie, odcinki, opening, luz=1.5):
 
     if n < 4:
         return None
+    wszystkie = n
     if miesci(n) < 0:       # za dużo tekstu na tę scenę: pewnie jest też tłumaczenie piosenki, od największej przerwy
         i = max((i for i in range(4, n - 7) if miesci(i) >= 0 and kwestie[n - 1][1] - kwestie[i][0] > (do - od) / 2),
                 key=lambda i: kwestie[i][0] - kwestie[i - 1][1], default=None)
@@ -166,6 +167,10 @@ def przed_znanym(kwestie, odcinki, opening, luz=1.5):
         n = i
     k = kwestie[:n]
     pierwsza, ostatnia = k[0][0], max(b for _, b in k)
+    # tekst piosenki przesunął się razem ze sceną: jest ciągły tam, gdzie opening dopiero się zaczyna, a przed nim musi być przerwa
+    piosenka = kwestie[n:wszystkie]
+    obok_openingu = bool(piosenka) and piosenka[0][0] < od - 1.5 and piosenka[-1][1] - piosenka[0][0] <= do - od + luz and max(
+        (y[0] - x[1] for x, y in zip(piosenka, piosenka[1:]) if y[0] > od - 3 and x[1] < od + 6), default=9) < 1
     w = Wzorzec([x for x in odcinki if x[0] < od])
     if len(w.starty) < 4:
         return None
@@ -181,7 +186,86 @@ def przed_znanym(kwestie, odcinki, opening, luz=1.5):
     wyniki = [(wynik(d), d) for d in (-pierwsza - 0.3 + x * 0.05 for x in range(int(miesci(n) / 0.05) + 1))]
     if not wyniki:
         return None
+    if obok_openingu:
+        zakres = od - 1 - piosenka[0][0], do + luz - piosenka[-1][1]
+        naj, d = max((x for x in wyniki if zakres[0] <= x[1] <= zakres[1]), default=(0.0, 0.0))
+        return wszystkie, d, naj - max((v for v, x in wyniki if abs(x) <= 0.2), default=0.0)
     naj, d = max(wyniki)
     # obecne miejsce też musi wyraźnie przegrać, chyba że scena w ogóle się tam nie mieści
     obok = max((v for v, x in wyniki if abs(x - d) > 1.2 or abs(x) <= 0.2), default=0.0)
     return n, d, naj - obok
+
+
+# ---------- kawałek odcinka obok swojego miejsca ----------
+KAWALEK_LUZ_S = 0.3         # o tyle kwestie mogą na siebie zachodzić
+PODZIAL_KWESTII = 60        # najwyżej tyle kwestii dalej może być prawdziwe miejsce podziału
+
+
+def podzialy(przed, po, odcinki):
+    """Silnik potrafi przesunąć części odcinka osobno, ale miejsce podziału wybiera niedokładnie: bywa o pół minuty obok, a kwestie
+    pomiędzy zostają wtedy przy złej scenie. przed, po: te same kwestie w tej samej kolejności, przed dopasowaniem i po nim.
+    -> nowe czasy kwestii albo None, gdy podziały są dobre"""
+    n = len(przed)
+    if n != len(po) or n < 10 or len(odcinki) < 10:
+        return None
+    w, kolej = Wzorzec(odcinki), sorted(range(n), key=lambda i: przed[i])
+    a, b = [przed[i] for i in kolej], [po[i] for i in kolej]
+    o = [y[0] - x[0] for x, y in zip(a, b)]
+    # kwestie, które wypadły przed początkiem filmu, silnik obcina do zera, więc ich przesunięcie nic nie mówi
+    miejsca = [i for i in range(1, n) if abs(o[i] - o[i - 1]) > WSTEP_MIN_S and b[i - 1][0] > 0.05]
+    zmiana = False
+    for nr, s in enumerate(miejsca):
+        lewe, prawe = o[s - 1], o[s]
+        od = max(miejsca[nr - 1] + 1 if nr else 1, s - PODZIAL_KWESTII)
+        do = min(miejsca[nr + 1] - 1 if nr + 1 < len(miejsca) else n - 1, s + PODZIAL_KWESTII)
+        trafia = lambda i, d: w.trafienie(a[i][0] + d, max(a[i][0] + 0.1, a[i][1]) + d)
+        zysk, najlepszy, suma = {s: 0.0}, None, 0.0
+        for j in range(s + 1, do + 1):          # kwestie od s do j-1 przechodzą na lewą stronę
+            suma += trafia(j - 1, lewe) - trafia(j - 1, prawe)
+            zysk[j] = suma
+        suma = 0.0
+        for j in range(s - 1, od - 1, -1):      # kwestie od j do s-1 przechodzą na prawą
+            suma += trafia(j, prawe) - trafia(j, lewe)
+            zysk[j] = suma
+        koniec = max((x[1] for x in a[:od]), default=0.0)
+        mozliwe = {}
+        for j in range(od, do + 1):
+            koniec = max(koniec, a[j - 1][1])
+            mozliwe[j] = koniec + lewe <= a[j][0] + prawe + KAWALEK_LUZ_S        # części nie mogą na siebie zachodzić
+        dobre = [j for j in mozliwe if mozliwe[j]]
+        if not dobre:
+            continue
+        j = max(dobre, key=lambda j: (zysk[j], -abs(j - s)))
+        if j == s or mozliwe[s] and zysk[j] < 1.0:
+            continue
+        for i in range(min(j, s), max(j, s)):
+            d = lewe if j > s else prawe
+            b[i] = (a[i][0] + d, a[i][1] + d)
+        zmiana = True
+    if not zmiana:
+        return None
+    wynik = [None] * n
+    for i, x in zip(kolej, b):
+        wynik[i] = (max(0.0, x[0]), max(0.1, x[1]))
+    return wynik
+
+
+def sceny_na_sobie(k):
+    """W gotowych napisach jest naraz jedna kwestia. Gdy przez chwilę biegną dwa przeplatane wątki, to dwie sceny weszły na siebie, bo
+    odcinek został przecięty w złym miejscu. k: kwestie po kolei, bez szyldów. -> czy tak jest"""
+    i, n = 1, len(k)
+    while i < n:
+        if k[i][0] >= k[i - 1][1] - KAWALEK_LUZ_S:
+            i += 1
+            continue
+        watki = [[k[i - 1]], [k[i]]]
+        i += 1
+        while i < n and k[i][0] < max(x[-1][1] for x in watki) - 0.05:      # trwa jeszcze któryś z wątków
+            wolny = next((x for x in watki if k[i][0] >= x[-1][1] - 0.05), None)
+            if wolny is None:
+                break
+            wolny.append(k[i])
+            i += 1
+        if min(map(len, watki)) >= 3:
+            return True
+    return False

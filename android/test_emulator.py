@@ -1,8 +1,10 @@
 """Aplikacja na dekoder na emulatorze Android TV, połączona z prawdziwym Komado na tym komputerze.
 
-Użycie: python3 android/test_emulator.py app-release.apk [folder na zrzuty]
+Użycie: python3 android/test_emulator.py app-release.apk nowsza.apk [folder na zrzuty]
 Bez folderu zrzuty idą do logu jako base64, bo artefaktów przebiegu nie da się stąd pobrać."""
 import base64
+import hashlib
+import http.server
 import io
 import json
 import os
@@ -10,13 +12,14 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-APK, FOLDER = sys.argv[1], Path(sys.argv[2]) if len(sys.argv) > 2 else None
+APK, NOWSZA, FOLDER = sys.argv[1], sys.argv[2], Path(sys.argv[3]) if len(sys.argv) > 3 else None
 T = Path(tempfile.mkdtemp())
 G = "http://127.0.0.1:8765/api/"
 wyniki = []
@@ -160,9 +163,28 @@ def biblioteka():
     return d
 
 
+class GitHub(http.server.BaseHTTPRequestHandler):
+    """Udaje GitHuba z wydaną aplikacją na dekoder."""
+    pliki = {}
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        b = self.pliki.get(self.path.rsplit("/", 1)[-1])
+        self.send_response(200 if b else 404)
+        self.send_header("Content-Length", str(len(b or b"")))
+        self.end_headers()
+        self.wfile.write(b or b"")
+
+
+def wersja():
+    return int((re.search(r"versionCode=(\d+)", sh("dumpsys", "package", "pl.komado.tv")) or [0, 0])[1])
+
+
 def komado():
     return subprocess.Popen([sys.executable, str(REPO / "stremio_picker.py")], stdout=open(T / "log", "a"), stderr=subprocess.STDOUT,
-                            env={**os.environ, "PICKER_CONFIG": str(T / "config.json"), "PICKER_NO_BROWSER": "1"})
+                            env={**os.environ, "PICKER_CONFIG": str(T / "config.json"), "PICKER_NO_BROWSER": "1", "PICKER_GITHUB": "http://127.0.0.1:9400"})
 
 
 def od_nowa():
@@ -174,6 +196,7 @@ def od_nowa():
 def main():
     d = biblioteka()
     (T / "config.json").write_text(json.dumps({"addons": [{"name": "T", "url": "http://127.0.0.1:9/manifest.json"}], "movie_dir": str(T / "Filmy"), "series_dir": str(T / "Seriale"), "anime_dir": str(T / "Anime")}))
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 9400), GitHub).serve_forever, daemon=True).start()
     p = komado()
     for _ in range(60):
         try:
@@ -191,7 +214,14 @@ def main():
     od_nowa()
     ok("bez komputera czeka", czekaj("Szukam komputera", 20))
     api("dekoder", {"do": "on"})
-    ok("znajduje komputer i pokazuje kod", czekaj("Zezwól na połączenie", 40))
+    if "10.0.2." in sh("ip", "-4", "addr"):
+        ok("znajduje komputer i pokazuje kod", czekaj("Zezwól na połączenie", 40))
+    else:       # emulator z Androidem 9 ma osobną sieć Wi-Fi, więc komputer nie jest w tej samej podsieci
+        print("  ", sh("ip", "-4", "addr"))
+        klawisz("DPAD_CENTER", przerwa=2)
+        sh("input", "text", "10.0.2.2")
+        klawisz("ENTER", przerwa=1)
+        ok("łączy się po wpisaniu adresu i pokazuje kod", czekaj("Zezwól na połączenie", 40))
     prosba = api("dekoder")["asks"][0]
     ok("ten sam kod", prosba["code"] in ekran()[0], prosba)
     zrzut("laczenie")
@@ -256,6 +286,11 @@ def main():
 
     # ---------- pobieranie ----------
     ok("odcinek na stronie serialu", czekaj("Wznów", 20))
+    od_nowa()
+    czekaj("Oglądaj dalej", 40)
+    ok("serial pierwszy w „Oglądaj dalej”", "Beverly" in ekran()[1], ekran())
+    klawisz("DPAD_CENTER", przerwa=4)
+    ok("„Oglądaj dalej” otwiera stronę serialu", czekaj("Pobierz sezon", 15) and czekaj("Wznów", 5))
     klawisz("DPAD_DOWN", przerwa=1)
     ok("odcinek drugi", idz("2. ", "DPAD_RIGHT", 3) or idz("2. ", "DPAD_LEFT", 3))
     klawisz("DPAD_CENTER", dlugo=True, przerwa=4)
@@ -297,10 +332,40 @@ def main():
     klawisz("BACK", przerwa=2)
     ok("po filmie wraca na stronę serialu", czekaj("Wznów", 15) or czekaj("Oglądaj", 5))
     ok("komputer nic jeszcze nie wie", pozycja(d["e2"]).get("pos", 0) == bylo)
+    b = Path(NOWSZA).read_bytes()
+    GitHub.pliki = {"Komado.apk": b, "wersja.json": json.dumps({"code": 999, "name": "9.9", "sha256": hashlib.sha256(b).hexdigest()}).encode()}
     p = komado()
     time.sleep(6)
     od_nowa()
     ok("po włączeniu komputera dostaje miejsce z dekodera", gra_od(d["e2"], bylo + 5, 40), (bylo, pozycja(d["e2"])))
+
+    # ---------- aktualizacja z komputera ----------
+    ok("okienko nowej wersji", czekaj("Nowa wersja Komado", 60))
+    zrzut("aktualizacja")
+    klawisz("DPAD_CENTER", przerwa=2)
+    ok("prosi o zgodę na instalowanie", czekaj("Pozwól Komado", 10))
+    zrzut("aktualizacja-zgoda")
+    klawisz("DPAD_CENTER", przerwa=4)
+    zrzut("aktualizacja-ustawienia")
+    print("  ", ekran())
+    sh("appops", "set", "pl.komado.tv", "REQUEST_INSTALL_PACKAGES", "allow")
+    klawisz("BACK", przerwa=5)
+    if "pl.komado.tv" in sh("dumpsys", "activity", "activities").partition("ResumedActivity")[2][:200]:
+        print("   aplikacja na wierzchu:", ekran())
+    zrzut("aktualizacja-instalator")
+    print("  ", ekran())
+    for k in ("DPAD_RIGHT", "DPAD_LEFT", "DPAD_DOWN", "DPAD_DOWN"):
+        if re.search("install|update", ekran()[1], re.I):
+            break
+        klawisz(k)
+    klawisz("DPAD_CENTER", przerwa=12)
+    zrzut("aktualizacja-po")
+    print("  ", ekran())
+    ok("nowa wersja zainstalowana", wersja() == 999, wersja())
+    od_nowa()
+    ok("po aktualizacji połączenie zostaje", czekaj("Oglądaj dalej", 60))
+    time.sleep(5)
+    ok("nie proponuje tej samej wersji", not any("Nowa wersja" in x for x in ekran()[0]))
 
     # ---------- odłączenie ----------
     for x in api("dekoder")["devices"]:

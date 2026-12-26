@@ -10,8 +10,8 @@ android {
         applicationId = "pl.komado.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1         // wieksza przy kazdym wydaniu, inaczej dekoder nie zainstaluje nowej wersji
-        versionName = "1.0"
+        versionCode = (findProperty("wersja") as String?)?.toInt() ?: 2         // wieksza przy kazdym wydaniu, inaczej dekoder nie zainstaluje nowej wersji
+        versionName = "1.1"
     }
     buildTypes {
         release {
@@ -33,5 +33,6 @@ android {
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-ui:1.8.0")
+    implementation("androidx.core:core:1.13.1")
     implementation("androidx.leanback:leanback:1.0.0")
 }

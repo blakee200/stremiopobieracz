@@ -25,7 +25,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: '8.14.3'}
       - name: Buduj
-        run: cd android && gradle --no-daemon -q assembleRelease && ls -l app/build/outputs/apk/release
+        run: |
+          cd android
+          # druga, z wyższym numerem, służy tylko do sprawdzenia aktualizacji na emulatorze
+          gradle --no-daemon -q assembleRelease -Pwersja=999 && mv app/build/outputs/apk/release/app-release.apk /tmp/nowsza.apk
+          gradle --no-daemon -q assembleRelease && ls -l app/build/outputs/apk/release
       - name: Plik do podpisania
         run: |
           echo "APK_START"; base64 -w 20000 android/app/build/outputs/apk/release/app-release.apk; echo "APK_KONIEC"
@@ -44,4 +48,4 @@ jobs:
           ram-size: 3072M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: /usr/bin/python3 -u android/test_emulator.py android/app/build/outputs/apk/release/app-release.apk
+          script: /usr/bin/python3 -u android/test_emulator.py android/app/build/outputs/apk/release/app-release.apk /tmp/nowsza.apk

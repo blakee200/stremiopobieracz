@@ -84,6 +84,7 @@ class MainActivity : Activity() {
         naWierzchu = true
         biezacy?.pokaz()
         wTle({ Miejsca.wyslij() })
+        Aktualizacja.wrocil(this)
     }
 
     override fun onPause() {

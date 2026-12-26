@@ -226,6 +226,8 @@ const Pobrane={l:ls.daj('pobrane',[]),sl:new Set,trwa:null,sprawdzone:0,
   for(const x of l)try{const t=await tekst(adr('/tv/napisy',{id:p.id,s:x.i}),600000);if(t.includes('"koniec"')){const f='wgt-private/'+p.id+'-'+x.i+'-'+nr+'.txt';if(Pliki.pisz(f,t))w[x.i]=f}}catch(e){log('napisy do pobranego: '+e.message)}return w},
  /** Napisy na komputerze mogły się zmienić po pobraniu filmu: przybyło tłumaczenie albo poprawiono czasy. -> czy są nowe */
  async odswiez(p){if(p.sprawdza||!PC)return false;Object.defineProperty(p,'sprawdza',{value:true,configurable:true});try{const f=await pyt('/tv/film',{id:p.id},null,30000),zn=o=>JSON.stringify([o.size,o.subs]);if(zn(f)===zn(p.film)){if(JSON.stringify(f.delays)!==JSON.stringify(p.film.delays)){p.film.delays=f.delays;this.zmiana()}return false}
+   // odcinek pobrany na komputer od nowa może być innym wydaniem, a wtedy jego napisy nie pasują do starej kopii
+   const w=o=>JSON.stringify([o.video,o.height,o.audio.map(x=>[x.lang,x.info])]);if(Math.abs(f.dur-p.film.dur)>2||w(f)!==w(p.film))return false;
    const n=await this.napisyDo(p,f),ma=Object.keys(n).length;if(!this.l.includes(p)||!ma&&f.subs.some(x=>x.ok)){for(const x of Object.values(n))await Pliki.usun(x);return false}
    const stare=Object.values(p.napisy||{});p.napisy=n;p.film={...p.film,subs:f.subs,delays:f.delays,lang:f.lang,size:f.size};this.zmiana();for(const x of stare)await Pliki.usun(x);log('nowe napisy do pobranego '+p.id);return true}catch(e){return false}finally{delete p.sprawdza}},
  async odswiezWszystkie(){if(Date.now()-this.sprawdzone<1800000)return;this.sprawdzone=Date.now();for(const p of[...this.l])if(p.stan==='gotowe'&&!ODT.id)await this.odswiez(p)},

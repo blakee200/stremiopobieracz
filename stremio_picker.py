@@ -4079,6 +4079,7 @@ class Handler(BaseHTTPRequestHandler):
         """Strumien bez konca znanego z gory. Gdy strona przestaje czytac, ffmpeg czeka, a gdy sie rozlaczy, znika."""
         path, began = player_file(a.get("path")), time.monotonic()
         proc, log = odtwarzacz.film(path, max(0.0, float(a.get("t") or 0)), int(a.get("a") or -1), a.get("v") == "h264", int(a.get("q") or 0))
+        odtwarzacz.jeden_strumien(str(a.get("s") or "")[:40], proc, self.connection)
         try:
             data = proc.stdout.read(1 << 12)
             if not data:
@@ -4091,7 +4092,9 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionError, TimeoutError):     # przewinieto albo zamknieto odtwarzacz
             pass
         finally:
-            if proc.poll() is None:
+            if odtwarzacz.koniec_strumienia(proc):      # zastapiony nowszym, wiec blad ffmpeg nic nie znaczy
+                proc.kill()
+            elif proc.poll() is None:
                 proc.kill()
             elif proc.returncode:
                 log.seek(0)
@@ -4327,6 +4330,9 @@ class Handler(BaseHTTPRequestHandler):
             return offline_add(body)
         if key == ("POST", "/api/offline/usun"):
             offline.usun(body.get("id"))
+            return {}
+        if key == ("POST", "/api/odtwarzacz/blad"):
+            odtwarzacz.zglos_bledy(body)
             return {}
         if key == ("GET", "/api/odtwarzacz/odcinki"):       # tylko pobrane; tytuly i zdjecia strona bierze z /api/episodes
             return [{"season": s, "episode": e, "path": f, **odtwarzacz.pozycja(f)} for s, e, f in odtwarzacz.odcinki(player_file(a.get("path")))]
@@ -4638,8 +4644,8 @@ const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.ap
 const DALEKO=document.body.classList.contains('zdalnie'),NIEMA='Nie mam połączenia z komputerem w domu. Sprawdź, czy jest włączony i czy Tailscale działa na obu urządzeniach.';
 async function api(p,b){const done=POM.pytam(p);try{return await api_(p,b)}finally{done()}}
 async function api_(p,b){let r;try{r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Picker':'1'},body:b?JSON.stringify(b):undefined})}
- catch{throw Error(DALEKO?NIEMA:'Aplikacja nie działa. Uruchom ją ponownie.')}
- const j=await r.json().catch(()=>{throw Error(DALEKO?NIEMA:'Aplikacja odpowiedziała niezrozumiale.')});if(!r.ok)throw Error(j.error);return j}
+ catch{throw Object.assign(Error(DALEKO?NIEMA:'Aplikacja nie działa. Uruchom ją ponownie.'),{net:true})}
+ const j=await r.json().catch(()=>{throw Object.assign(Error(DALEKO?NIEMA:'Aplikacja odpowiedziała niezrozumiale.'),{net:true})});if(!r.ok)throw Error(j.error);return j}
 let msgT=0;
 const msg=(t='',e)=>{const m=$('msg');clearTimeout(msgT);(document.querySelector('dialog[open]')||document.body).append(m);m.textContent=t;m.className=e?'err':'';if(t&&!t.endsWith('…'))msgT=setTimeout(()=>m.textContent='',e?15000:5000)};
 $('msg').onclick=()=>msg();
@@ -5067,7 +5073,9 @@ function endAll(l){const bad=l.filter(j=>j.status==='błąd').length,go=guard(as
  const D=$('fix'),no=el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()});
  D.replaceChildren(el('div',{className:'stack'},el('h2',{textContent:'Wyczyścić listę zakończonych?'}),el('p',{textContent:`Na liście ${bad===1?'jest':bad%10>1&&bad%10<5&&(bad%100<12||bad%100>14)?'są':'jest'} ${many(bad,'nieudane pobieranie','nieudane pobierania','nieudanych pobierań')}. Po wyczyszczeniu nie będzie można użyć „Ponów”.`}),el('p',{className:'dim s',textContent:'Pobrane pliki zostaną na dysku.'}),
   el('div',{className:'row'},el('span',{className:'gap'}),no,el('button',{type:'button',className:'main',textContent:'Usuń wszystko',onclick:()=>{D.close();go()}}))));D.showModal();no.focus()}
-async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie')]);if(off>=OFF)return location.reload();off=0}catch{if(++off===OFF)msg('Aplikacja jest wyłączona. Uruchom ją ponownie.',1);return}const h=JSON.stringify([r,P]);if(h===last||held||UI.opened())return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);busyUp();parts();
+// przerwa w lacznosci nie moze przeladowac strony w trakcie filmu; odswiezy sie po wyjsciu z odtwarzacza
+const seeing=()=>!$('od').hidden;
+async function jobs(){let r;try{[r,P]=await Promise.all([api('jobs'),api('partie')]);if(off>=OFF){if(!seeing())return location.reload()}else off=0}catch{if(++off>=OFF&&!seeing()&&!jobs.off){jobs.off=1;msg(DALEKO?NIEMA:'Aplikacja jest wyłączona. Uruchom ją ponownie.',1)}return}const h=JSON.stringify([r,P]);if(h===last||held||UI.opened())return;last=h;const k=r.map(j=>j.id+j.status).join();if(k!==jobs.k){jobs.k=k;disks()}J=r;bar(r);busyUp();parts();
  const act=r.filter(j=>!fin.includes(j.status)).reverse().sort((a,b)=>(a.status==='w kolejce')-(b.status==='w kolejce')),end=r.filter(j=>fin.includes(j.status)),stop=act.filter(j=>j.status!=='napisy'&&j.status!=='telewizor');
  const on=P.filter(p=>p.state==='run');$('jn').textContent=act.length+P.reduce((a,p)=>a+(p.state==='run'?p.left.length:0),0)||'';$('stopall').hidden=stop.length<2&&!(stop.length&&on.length);$('stopall').textContent=`Anuluj wszystkie pobierania (${stop.length})`;$('stopall').onclick=guard(async()=>{await Promise.all(on.map(p=>api('partie',{id:p.id,do:'stop'})));await Promise.all(stop.map(j=>api('cancel',{id:j.id})))});
  $('endall').hidden=!end.length;$('endall').onclick=()=>endAll(end);

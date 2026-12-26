@@ -340,6 +340,8 @@ def main():
         time.sleep(2)
     print("  ", ekran()[0])
     zrzut("pobrane-gotowe")
+    t = " ".join(ekran()[0])
+    ok("pamięć urządzenia", re.search(r"Pamięć dekodera: wolne [\d,]+ GB z [\d,]+ GB", t) and re.search(r"Filmy z Komado: 1\d\d MB", t), t)
 
     # ---------- bez komputera ----------
     p.terminate()

@@ -10,8 +10,8 @@ android {
         applicationId = "pl.komado.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = (findProperty("wersja") as String?)?.toInt() ?: 2         // wieksza przy kazdym wydaniu, inaczej dekoder nie zainstaluje nowej wersji
-        versionName = "1.1"
+        versionCode = (findProperty("wersja") as String?)?.toInt() ?: 3         // wieksza przy kazdym wydaniu, inaczej dekoder nie zainstaluje nowej wersji
+        versionName = "1.2"
         // skad aplikacja bierze nowe wersje; inne zrodlo podaje tylko test na emulatorze
         buildConfigField("String", "WYDANIA", "\"${findProperty("wydania") ?: "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/android/"}\"")
     }

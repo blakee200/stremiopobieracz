@@ -455,7 +455,7 @@ Openingi i endingi pomijają się same, a po odcinku włącza się następny. Po
 
 ### Pobieranie na dekoder
 
-„Pobierz na dekoder” przy filmie i „Pobierz sezon” przy serialu kopiują pliki, żeby dało się je obejrzeć przy wyłączonym komputerze. Do wyboru jest oryginał albo mniejsza wersja, którą najpierw przygotuje komputer. Dekodery mają mało pamięci, więc przy większych filmach włóż kartę microSD albo podłącz dysk USB, jeśli dekoder ma takie gniazdo. Bez tego wybieraj mniejsze wersje i usuwaj obejrzane. Kartę lub dysk sformatuj jako exFAT, bo FAT32 nie mieści plików ponad 4 GB. Przerwane pobieranie rusza dalej od tego samego miejsca. Odinstalowanie aplikacji usuwa pobrane pliki.
+„Pobierz na dekoder” przy filmie i „Pobierz sezon” przy serialu kopiują pliki, żeby dało się je obejrzeć przy wyłączonym komputerze. Do wyboru jest oryginał albo mniejsza wersja, którą najpierw przygotuje komputer. Dekodery mają mało pamięci, więc przy większych filmach włóż kartę microSD albo podłącz dysk USB, jeśli dekoder ma takie gniazdo. Bez tego wybieraj mniejsze wersje i usuwaj obejrzane. W „Pobrane” widać, ile pamięci jest wolne, ile zajmują filmy z Komado, a ile inne aplikacje. Kartę lub dysk sformatuj jako exFAT, bo FAT32 nie mieści plików ponad 4 GB. Przerwane pobieranie rusza dalej od tego samego miejsca. Odinstalowanie aplikacji usuwa pobrane pliki.
 
 ### Dźwięk, obraz i bezpieczeństwo
 

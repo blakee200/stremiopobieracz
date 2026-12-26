@@ -222,11 +222,11 @@ fun MainActivity.wyborPobierania(pliki: List<JSONObject>, nazwa: String, polaczo
         if (dyski.isEmpty()) return@wTle komunikat("Nie da się teraz pobrać", "Dekoder nie udostępnia miejsca na pliki.").let { }
         fun naDysk(d: Dysk) = menu(nazwa, wersje.map { (n, q, r) ->
             Pozycja("$n, ${if (q > 0) "ok. " else ""}${rozmiarTekst(r)}" + if (r > d.wolne) "  (za mało miejsca)" else "") {
-                if (r > d.wolne) komunikat("Za mało miejsca", "Potrzeba ${rozmiarTekst(r)}, a na „${d.nazwa}” wolne jest ${rozmiarTekst(d.wolne)}. Wybierz mniejszą jakość, usuń coś z pobranych albo podłącz do dekodera dysk USB.")
+                if (r > d.wolne) komunikat("Za mało miejsca", "Potrzeba ${rozmiarTekst(r)}, a na „${d.nazwa}” wolne jest ${rozmiarTekst(d.wolne)}. Wybierz mniejszą jakość, usuń coś z pobranych albo włóż do dekodera kartę microSD lub dysk USB, jeśli ma takie gniazdo.")
                 else dodajDoPobrania(pliki, film, q, d)
             }
-        }, "${d.nazwa}: wolne ${rozmiarTekst(d.wolne)}." + (if (ile > 1) " Odcinków: $ile." else "") + if (wersje.any { it.second > 0 }) " Wersje 1080p i mniejsze najpierw przygotuje komputer." else "")
-        if (dyski.size == 1) naDysk(dyski[0]) else menu("Gdzie zapisać?", dyski.map { d -> Pozycja("${d.nazwa}, wolne ${rozmiarTekst(d.wolne)}") { naDysk(d) } })
+        }, "${d.opis}. Filmy z Komado zajmują ${rozmiarTekst(d.komado)}" + (d.dojdzie.let { if (it > 0) ", a w kolejce czeka jeszcze ${rozmiarTekst(it)}." else "." }) + (if (ile > 1) " Odcinków: $ile." else "") + if (wersje.any { it.second > 0 }) " Wersje 1080p i mniejsze najpierw przygotuje komputer." else "")
+        if (dyski.size == 1) naDysk(dyski[0]) else menu("Gdzie zapisać?", dyski.map { d -> Pozycja(d.opis) { naDysk(d) } })
     }
 }
 

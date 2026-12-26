@@ -23,6 +23,13 @@ import java.io.RandomAccessFile
 
 class Dysk(val nazwa: String, val folder: File) {
     val wolne get() = runCatching { StatFs(folder.path).availableBytes }.getOrDefault(0L)
+    val calosc get() = runCatching { StatFs(folder.path).totalBytes }.getOrDefault(0L)
+    private val moje get() = Pobrane.lista().filter { it.plik.parentFile == folder }
+    /** Filmy z Komado, razem z niedokończonymi. */
+    val komado get() = moje.sumOf { if (it.gotowy) it.rozmiar else it.jest }
+    /** Ile jeszcze dojdzie z kolejki. Rozmiaru wersji, których komputer nie przygotował, nie znamy. */
+    val dojdzie get() = moje.filter { !it.gotowy && it.stan != "blad" }.sumOf { (it.rozmiar - it.jest).coerceAtLeast(0) }
+    val opis get() = "$nazwa: wolne ${rozmiarTekst(wolne)} z ${rozmiarTekst(calosc)}"
 }
 
 /** Jeden film albo odcinek na dekoderze. [dane] to opis z komputera (/api/film), dzięki któremu da się oglądać bez niego. */
@@ -88,7 +95,7 @@ object Pobrane {
         return c.getExternalFilesDirs("filmy").filterNotNull().filter { runCatching { Environment.getExternalStorageState(it) }.getOrNull() == Environment.MEDIA_MOUNTED }
             .mapIndexed { i, f ->
                 val nazwa = if (i > 0 && Build.VERSION.SDK_INT >= 24) runCatching { sm.getStorageVolume(f)?.getDescription(c) }.getOrNull() else null
-                Dysk(if (i == 0) "Pamięć dekodera" else nazwa ?: "Dysk USB", f)
+                Dysk(if (i == 0) "Pamięć dekodera" else nazwa ?: "Karta lub dysk USB", f)
             }
     }
 

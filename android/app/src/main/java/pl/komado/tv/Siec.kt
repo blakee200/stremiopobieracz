@@ -77,8 +77,8 @@ object Siec {
         }
 
     /** GET albo, gdy jest [dane], POST. Zwraca treść odpowiedzi. */
-    fun tekst(adres: String, dane: JSONObject? = null, limit: Int = 15000): String {
-        val p = polaczenie(adres, limit)
+    fun tekst(adres: String, dane: JSONObject? = null, limit: Int = 15000, podpis: Boolean = true): String {
+        val p = polaczenie(adres, limit, podpis)
         try {
             if (dane != null) {
                 p.requestMethod = "POST"

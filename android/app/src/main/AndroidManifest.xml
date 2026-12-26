@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- komputer w sieci domowej nie ma certyfikatu, stad zwykle HTTP -->
@@ -20,6 +21,9 @@
         </activity>
         <activity android:name=".OdtwarzaczActivity" android:exported="false" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|colorMode" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="pl.komado.tv.pliki" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/pliki" />
+        </provider>
         <service android:name=".Pobieranie" android:exported="false" android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

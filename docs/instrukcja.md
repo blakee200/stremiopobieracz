@@ -440,7 +440,7 @@ Osobna aplikacja na dekoder, przystawkę albo telewizor z Android TV (od Android
 3. Gdy dekoder zapyta, pozwól temu programowi instalować aplikacje.
 4. Otwórz Komado na dekoderze. Samo znajdzie komputer i pokaże kod. Na komputerze sprawdź, czy kod jest taki sam, i kliknij „Zezwól”.
 
-Nową wersję instaluje się tak samo, na starej. Połączenie i pobrane filmy zostają.
+Instalujesz tylko raz. Następne wersje Komado na dekoderze pobiera samo z internetu, także przy wyłączonym komputerze, i pokazuje okienko z przyciskiem „Zainstaluj”, a potem Android poprosi o potwierdzenie. Za pierwszym razem trzeba też pozwolić Komado instalować aplikacje. Połączenie i pobrane filmy zostają.
 
 ### Pilot
 
@@ -455,7 +455,7 @@ Openingi i endingi pomijają się same, a po odcinku włącza się następny. Po
 
 ### Pobieranie na dekoder
 
-„Pobierz na dekoder” przy filmie i „Pobierz sezon” przy serialu kopiują pliki, żeby dało się je obejrzeć przy wyłączonym komputerze. Do wyboru jest oryginał albo mniejsza wersja, którą najpierw przygotuje komputer. Dekodery mają mało pamięci, więc przy większych filmach podłącz dysk USB. Dysk sformatuj jako exFAT, bo FAT32 nie mieści plików ponad 4 GB. Przerwane pobieranie rusza dalej od tego samego miejsca. Odinstalowanie aplikacji usuwa pobrane pliki.
+„Pobierz na dekoder” przy filmie i „Pobierz sezon” przy serialu kopiują pliki, żeby dało się je obejrzeć przy wyłączonym komputerze. Do wyboru jest oryginał albo mniejsza wersja, którą najpierw przygotuje komputer. Dekodery mają mało pamięci, więc przy większych filmach włóż kartę microSD albo podłącz dysk USB, jeśli dekoder ma takie gniazdo. Bez tego wybieraj mniejsze wersje i usuwaj obejrzane. Kartę lub dysk sformatuj jako exFAT, bo FAT32 nie mieści plików ponad 4 GB. Przerwane pobieranie rusza dalej od tego samego miejsca. Odinstalowanie aplikacji usuwa pobrane pliki.
 
 ### Dźwięk, obraz i bezpieczeństwo
 

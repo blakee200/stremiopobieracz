@@ -31,7 +31,7 @@ PORT = int(os.environ.get("PICKER_DEKODER_PORT", "8777" if okno.TEST else "8767"
 PROSBA_S = 300              # tyle sekund jest ważna prośba o połączenie
 NAJWIECEJ_PROSB = 5
 LOCK = threading.RLock()
-STAN = {"serwer": None, "blad": "", "id": "", "gra": 0, "apk": None}
+STAN = {"serwer": None, "blad": "", "id": "", "gra": 0, "apk": None, "wersja": (0, {})}
 SPAROWANE = []              # {"id", "name", "hash", "at"}; samego klucza nie zapisujemy
 PROSBY = {}                 # sekret dekodera -> {"id", "name", "code", "at", "state", "token"}
 SCIEZKI = {}                # numer pliku -> ścieżka; dekoder nie zna ścieżek na dysku
@@ -337,11 +337,32 @@ def usun_przygotowany(nr):
 
 
 # ---------- plik instalacyjny ----------
+def wersja():
+    """Najnowsza wydana wersja: {"code", "name", "sha256"}. Puste, gdy nie wiadomo, bo nie było internetu."""
+    do_kiedy, w = STAN["wersja"]
+    if time.time() < do_kiedy:
+        return w
+    try:
+        d = json.loads(aktualizacja.pytaj("contents/android/wersja.json", ustawienia().get("token"), "application/vnd.github.raw+json", 15))
+        w, na = {"code": int(d["code"]), "name": str(d["name"]), "sha256": str(d["sha256"])}, 600
+    except (aktualizacja.BladAktualizacji, ValueError, KeyError, TypeError):
+        na = 60
+    STAN["wersja"] = (time.time() + na, w)
+    return w
+
+
+def _aktualny(p):
+    if not p.exists():
+        return False
+    w = wersja()
+    return hashlib.sha256(p.read_bytes()).hexdigest() == w["sha256"] if w else time.time() - p.stat().st_mtime < 600
+
+
 def apk():
     """Najnowsza aplikacja z GitHuba, a bez internetu ostatnio pobrana."""
     p = STAN["apk"]
     try:
-        if not p.exists() or time.time() - p.stat().st_mtime > 600:
+        if not _aktualny(p):
             b = aktualizacja.pytaj("contents/android/Komado.apk", ustawienia().get("token"), "application/vnd.github.raw+json", 60)
             if b[:4] != b"PK\x03\x04":
                 raise aktualizacja.BladAktualizacji("To, co przyszło z GitHuba, nie jest aplikacją.")
@@ -571,6 +592,7 @@ DROGI = {
     ("GET", "/api/pozycja"): lambda a: pozycja(a["key"]),
     ("GET", "/api/miniatury"): lambda a: miniatury(a["key"]),
     ("GET", "/api/film"): lambda a: film(a["id"]),
+    ("GET", "/api/wersja"): lambda a: {k: w for k, w in wersja().items() if k != "sha256"},
     ("GET", "/tv/film"): lambda a: {**film(a["id"]), "zna": samsung.co_zna(sciezka(a["id"]))},
     ("POST", "/tv/dziennik"): lambda b: samsung.dziennik(b.get("linie") or []),
     ("GET", "/api/segmenty"): lambda a: odtwarzacz.segmenty(sciezka(a["id"])),

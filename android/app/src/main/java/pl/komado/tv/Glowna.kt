@@ -109,6 +109,8 @@ class Glowna(a: MainActivity) : Ekran(a) {
     private val opis = a.napis(rozmiar = 13f, linie = 3).apply { setLineSpacing(0f, 1.2f) }
     private val pobrane = a.przycisk("Pobrane", R.drawable.ic_pobierz) { a.otworz(ListaPobranych(a)) }
     private val komputer = a.przycisk("Komputer", R.drawable.ic_komputer) { oKomputerze() }
+    private var nowa: Aktualizacja.Nowa? = null
+    private val aktualizacja = a.przycisk("Nowa wersja", R.drawable.ic_pobierz) { nowa?.let { Aktualizacja.okno(a, it) } }.apply { visibility = View.GONE }
     private val adapter = Polki()
     private val lista = VerticalGridView(a).apply {
         adapter = this@Glowna.adapter
@@ -126,7 +128,7 @@ class Glowna(a: MainActivity) : Ekran(a) {
         }
     }
     override val widok = a.kolumna(
-        a.wiersz(a.napis("Komado", 17f, FIOLET2, true), stan.wymiar(0, ROWNO, 1f, lewo = 14), pobrane.wymiar(ROWNO, 34, prawo = 8), komputer.wymiar(ROWNO, 34, prawo = 16), zegar)
+        a.wiersz(a.napis("Komado", 17f, FIOLET2, true), stan.wymiar(0, ROWNO, 1f, lewo = 14), aktualizacja.wymiar(ROWNO, 34, prawo = 8), pobrane.wymiar(ROWNO, 34, prawo = 8), komputer.wymiar(ROWNO, 34, prawo = 16), zegar)
             .apply { setPadding(dp(MARGINES), dp(20), dp(MARGINES), 0) },
         a.kolumna(tytul, meta.wymiar(PELNO, ROWNO, gora = 5), opis.wymiar(PELNO, ROWNO, gora = 6)).apply { gravity = Gravity.BOTTOM; setPadding(dp(MARGINES), 0, 0, 0) }.wymiar(600, 160, dol = 12),
         lista.wymiar(PELNO, 0, 1f)
@@ -138,6 +140,8 @@ class Glowna(a: MainActivity) : Ekran(a) {
     private val tik = object : Runnable {
         override fun run() {
             zegar.text = DateFormat.getTimeFormat(a).format(Date())
+            sprawdzWersje()
+            nowa?.let { Aktualizacja.zapytaj(a, it) }        // gdy wcześniej zasłaniało ją inne okno
             EKRAN.postDelayed(this, 5000)
         }
     }
@@ -152,6 +156,12 @@ class Glowna(a: MainActivity) : Ekran(a) {
         tik.run()
         rysuj()
         if (Siec.polaczony) wczytaj()
+    }
+
+    private fun sprawdzWersje() = Aktualizacja.sprawdz(a) { n ->
+        nowa = n
+        aktualizacja.visibility = if (n != null) View.VISIBLE else View.GONE
+        if (n != null && dziala) Aktualizacja.zapytaj(a, n)
     }
 
     override fun ukryj() {
@@ -201,8 +211,10 @@ class Glowna(a: MainActivity) : Ekran(a) {
             polka("Oglądaj dalej", o.lista("recent").map { x ->
                 val dur = x.optDouble("dur", 0.0)
                 val pod = if (x.optString("kind") == "series") "S${x.optInt("season")}, odc. ${x.optInt("episode")}" else if (dur > 0) "Zostało ${((dur - x.optDouble("pos")) / 60).toInt().coerceAtLeast(1)} min" else ""
+                val strona = { a.otworz(Tytul(a, x.getString("key"))) }
+                // serial otwiera swoją stronę, bo tam widać, który odcinek jest następny; film gra od razu
                 Rzecz(x.getString("key"), x.tekst("name"), pod, x.tekst("poster"), if (dur > 0) (x.optDouble("pos") / dur).toFloat() else 0f,
-                    dluzej = { a.otworz(Tytul(a, x.getString("key"))) }, wybor = { wybierz(x.getString("key"), x, podpisOdcinka(x)) }) { a.ogladaj(x.getString("id")) }
+                    dluzej = strona, wybor = { wybierz(x.getString("key"), x, podpisOdcinka(x)) }) { if (x.optString("kind") == "series") strona() else a.ogladaj(x.getString("id")) }
             })
         }
         polka("Pobrane na dekoder", gotowe.groupBy { it.dane.tekst("key") }.values.map { l ->

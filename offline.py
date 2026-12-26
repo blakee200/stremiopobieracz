@@ -91,7 +91,7 @@ def opcje(sciezka, jezyk):
     o = odtwarzacz.sonda(sciezka)
     x = odtwarzacz.opis(o, sciezka)
     jakosci = [q for q in odtwarzacz.JAKOSCI if q <= max(x["height"], 360)]
-    return {"audio": x["audio"], "subs": x["subs"], "sub": wybierz_napisy(x["subs"], jezyk), "height": x["height"], "copy": bez_zmian(odtwarzacz.obraz(o)),
+    return {"audio": x["audio"], "pref": x["pref"], "subs": x["subs"], "sub": wybierz_napisy(x["subs"], jezyk), "height": x["height"], "copy": bez_zmian(odtwarzacz.obraz(o)),
             "sizes": {q: rozmiar(o, sciezka, q) for q in ([0] if bez_zmian(odtwarzacz.obraz(o)) else []) + jakosci}}
 
 
@@ -179,7 +179,7 @@ def sprawdz_stop():
 def polecenie(ff, o, x, z, cel, wtopic, sub, out):
     """Cały wiersz poleceń ffmpeg. W jego folderze roboczym leżą już napisy.ass albo napisy.srt."""
     v = odtwarzacz.obraz(o)
-    a = next((s for s in o["streams"] if s["index"] == z["audio"] and s.get("codec_type") == "audio"), None) or \
+    a = next((s for s in o["streams"] if s["index"] == (z["audio"] if z["audio"] >= 0 else x["pref"]) and s.get("codec_type") == "audio"), None) or \
         next((s for s in o["streams"] if s.get("codec_type") == "audio" and (s.get("disposition") or {}).get("default")), None) or \
         next((s for s in o["streams"] if s.get("codec_type") == "audio"), None)
     tekst = sub and sub["ok"]

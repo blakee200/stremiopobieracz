@@ -242,6 +242,11 @@ def gotowy_odtwarzacz():
         raise BladDekodera("Komputer przygotowuje odtwarzacz. Potrwa to kilka minut, spróbuj potem jeszcze raz.")
 
 
+def z_wybranym(x):
+    """Aplikacje sprzed ustawień języka patrzą tylko na „main”, więc oznaczamy tak ścieżkę w wybranym języku."""
+    return {**x, "audio": [{**a, "main": a["i"] == x["pref"]} for a in x["audio"]]} if x["pref"] >= 0 else x
+
+
 def film(nr):
     """Wszystko, czego dekoder potrzebuje, żeby zagrać albo pobrać ten plik."""
     s = sciezka(nr)
@@ -252,7 +257,7 @@ def film(nr):
     return {"id": nr, "key": n["key"], "kind": n["kind"], "name": n["name"], "title": n["title"], "season": n["season"], "episode": n["episode"],
             "poster": n["poster"], "background": n["background"], "size": os.path.getsize(s), "ext": Path(s).suffix.lower(), "dur": x["dur"], "height": x["height"], "rate": x["rate"],
             "video": kodeki[v["index"]], "bit10": "10" in str(v.get("pix_fmt")), "qualities": [q for q in odtwarzacz.JAKOSCI if q <= max(x["height"], 360)],
-            "audio": [{**a, "codec": kodeki[a["i"]]} for a in x["audio"]], "subs": x["subs"], "lang": ustawienia().get("lang") or "pl",
+            "audio": [{**a, "codec": kodeki[a["i"]]} for a in z_wybranym(x)["audio"]], "pref": x["pref"], "subs": x["subs"], "lang": ustawienia().get("lang") or "pl",
             "delays": odtwarzacz.przesuniecia(s), "watch": miejsce(s), "next": numer(dalej) if dalej else ""}
 
 
@@ -575,7 +580,7 @@ DROGI = {
     ("POST", "/tv/dziennik"): lambda b: samsung.dziennik(b.get("linie") or []),
     ("GET", "/api/segmenty"): lambda a: odtwarzacz.segmenty(sciezka(a["id"])),
     ("GET", "/api/klatka"): lambda a: {"t": przesylanie.klatka(sciezka(a["id"]), float(a["t"]))},
-    ("GET", "/api/rozmiary"): lambda a: offline.opcje(sciezka(a["id"]), ustawienia().get("lang") or "pl"),
+    ("GET", "/api/rozmiary"): lambda a: z_wybranym(offline.opcje(sciezka(a["id"]), ustawienia().get("lang") or "pl")),
     ("GET", "/api/przygotowany"): lambda a: przygotowany(a["id"]),
     ("POST", "/api/przygotuj"): przygotuj,
     ("POST", "/api/przygotowany/usun"): lambda b: usun_przygotowany(str(b["id"])),

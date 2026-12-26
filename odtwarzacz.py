@@ -34,6 +34,7 @@ HDR = {"smpte2084", "arib-std-b67"}
 JAKOSCI = {1080: (1920, 5000, 160), 720: (1280, 2500, 128), 480: (854, 1200, 96), 360: (640, 600, 96)}
 
 
+jezyki_audio = lambda rodzaj: []            # aplikacja podstawia tu wybrane języki dźwięku, od najważniejszego
 po_obejrzeniu = lambda sciezka: None       # aplikacja podstawia tu zapis na połączonych kontach
 
 
@@ -147,6 +148,18 @@ def wysokosc(v):
     return next((q for q, a, b in ((2160, 3000, 1700), (1440, 2200, 1300), (1080, 1700, 900), (720, 1100, 650), (480, 750, 420)) if s >= a or w >= b), 360)
 
 
+DODATKOWA = re.compile(r"(?i)comment|komentarz|audiodeskrypcja|descri")
+
+
+def ulubiony(sciezka, dzwiek):
+    """Numer ścieżki w pierwszym z wybranych języków, który jest w pliku, albo -1. Komentarz twórców tylko z braku innej."""
+    for j in jezyki_audio(biblioteka.rodzaj(sciezka)):
+        pasuja = [a for a in dzwiek if a["lang"] == j]
+        if pasuja:
+            return min(pasuja, key=lambda a: (bool(DODATKOWA.search(a["title"])), not a["main"]))["i"]
+    return -1
+
+
 def opis(o, sciezka):
     """Ścieżki dźwięku i napisów do wyboru na stronie."""
     def tagi(s):
@@ -177,7 +190,7 @@ def opis(o, sciezka):
         sub.append({"i": f"x{nr}", "lang": k, "name": biblioteka.JEZYKI.get(k, ""), "title": "osobny plik", "main": False, "ok": True, "forced": False})
     return {"dur": dlugosc(o), "offset": poczatek(o) + ZAPAS, "codec": kodek(v), "height": wysokosc(v),
             "rate": round(liczba((o.get("format") or {}).get("bit_rate")) / 1000), "rates": {h: b + d for h, (_, b, d) in JAKOSCI.items()},
-            "audio": dzwiek, "subs": sub}
+            "audio": dzwiek, "pref": ulubiony(sciezka, dzwiek), "subs": sub}
 
 
 def obok(sciezka):

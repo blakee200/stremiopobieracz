@@ -97,5 +97,5 @@ def przejmij_testowa(cel):
 
 def ustaw_kopie(cfg):
     """Kopia nie może startować sama ani przejąć dostępu zdalnego, który prowadzi do zwykłego Kinomatu."""
-    cfg.update(zdalny={}, autostart=False, auto_install=False)
+    cfg.update(zdalny={}, dekoder={}, autostart=False, auto_install=False)
     return cfg

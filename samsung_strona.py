@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.4"
-NUMER = 5           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.5"
+NUMER = 6           # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -296,7 +296,7 @@ function Glowna(){let d=ls.daj('biblioteka',null),jest=null,dziala=false,t0=0,t1
   jest=true;const s=JSON.stringify(o);if(s!==JSON.stringify(d)){d=o;for(const k in opisy)delete opisy[k];ls.zap('biblioteka',o)}Pobrane.rusz();Pobrane.odswiezWszystkie();if(!dziala)return;rysuj();t1=setTimeout(wczytaj,o.busy?5000:60000);sprawdzWersje()}
  const wybierz=(x,pod)=>{const n=x.key+'|'+pod;if(wyb===n)return;wyb=n;h.textContent=x.name;const p=o=>{me.textContent=pod||krotko(o);tr.textContent=o.description||'';tlo(o.background)};p(opisy[x.key]||x);if(!opisy[x.key])setTimeout(()=>{if(wyb===n&&jest)pyt('/api/pozycja',{key:x.key}).then(o=>{opisy[x.key]=o;if(wyb===n)p(o)},()=>{})},220)};
  function rysuj(){const o=jest===false?null:d,P=[],pl=(n,l)=>{if(l.length)P.push([n,l])},tyt=x=>()=>otworz(Tytul(x.key));
-  if(o)pl('Oglądaj dalej',o.recent.map(x=>{const se=x.kind==='series';return{id:x.key,n:x.name,d:se?`S${x.season}, odc. ${x.episode}`:x.dur>0?`Zostało ${Math.max(1,Math.floor((x.dur-x.pos)/60))} min`:'',img:x.poster,c:x.dur>0?x.pos/x.dur:0,klik:se?tyt(x):()=>ODT.graj(x.id),dlugo:tyt(x),wybor:()=>wybierz(x,podpis(x))}}));
+  if(o)pl('Oglądaj dalej',o.recent.map(x=>{const se=x.kind==='series';return{id:x.key,n:x.name,d:se?`S${x.season}, odc. ${x.episode}`:x.dur>0?`Zostało ${Math.max(1,Math.floor((x.dur-x.pos)/60))} min`:'',img:x.poster,c:x.dur>0?x.pos/x.dur:0,klik:se?tyt(x):()=>ODT.graj(x.id),dlugo:()=>menuDalej(x,se,tyt(x)),wybor:()=>wybierz(x,podpis(x))}}));
   const gr={};for(const p of Pobrane.l)if(p.stan==='gotowe')(gr[p.film.key]=gr[p.film.key]||[]).push(p);
   pl('Pobrane na telewizor',Object.values(gr).map(l=>{const x=l[0].film;return{id:x.key,n:x.name,d:x.kind==='series'?odcinki(l.length):gb(l[0].jest),img:obrazPob(l[0],'plakat'),z:'pobierz',klik:tyt(x),wybor:()=>wybierz({...x,background:obrazPob(l[0],'kadr')},'Na telewizorze, także bez komputera')}}));
   if(o){const kf=x=>({id:x.key,n:x.name,img:x.poster,klik:tyt(x),wybor:()=>wybierz(x,'')}),por=new Intl.Collator('pl').compare,ro=k=>o.items.filter(x=>x.kind===k).sort((a,b)=>por(a.name,b.name)).map(kf);
@@ -306,6 +306,10 @@ function Glowna(){let d=ls.daj('biblioteka',null),jest=null,dziala=false,t0=0,t1
   const tw=Pobrane.trwa;bp.lastChild.textContent=tw&&tw.rozmiar&&tw.stan==='pobiera'?`Pobieranie ${Math.floor(Pobrane.proc(tw))}%`:'Pobrane';
   if(!P.length){wyb='';tlo('');h.textContent=jest===false?'Brak połączenia z komputerem':d?'Biblioteka jest pusta':'Wczytuję bibliotekę…';me.textContent='';tr.textContent=jest===false?'Włącz komputer z Komado. Filmy pobrane na telewizor pokażą się tutaj i zagrają też bez niego.':d?'Tu pojawią się filmy i seriale, które pobierzesz w Komado na komputerze.':''}
   if(EKR[EKR.length-1]&&EKR[EKR.length-1].w===w){if(P.length&&pusto&&(!FOK||!FOK.isConnected||FOK===bp)&&!okna().length&&!ODT.id)fok(pol.querySelector('.f'),true);else popraw()}}
+ const menuDalej=(x,se,otw)=>menu(x.name,[{t:se?'Wszystkie odcinki':'Szczegóły',i:'lista',f:otw},{t:'Usuń z „Oglądaj dalej”',f:()=>menu('Usunąć z „Oglądaj dalej”?',[{t:'Zostaw'},{t:'Usuń',f:()=>zDalej(x)}],'„'+x.name+'” zniknie z tej listy także na komputerze. Pliki zostają.')}]);
+ /** Najpierw idą miejsca z telewizora: wysłane później dodałyby ten tytuł z powrotem. */
+ async function zDalej(x){try{await Miejsca.wyslij();await pyt('/tv/zapomnij',null,{key:x.key})}catch(e){return komunikat('Nie udało się usunąć',e.message)}
+  if(d){d={...d,recent:d.recent.filter(y=>y.key!==x.key)};ls.zap('biblioteka',d)}dymek('Usunięte z „Oglądaj dalej”.');if(dziala){rysuj();wczytaj()}}
  async function oKomputerze(){const dy=(await Pliki.dyski()).filter(x=>x.wolne>=0).map(x=>`${x.nazwa}: ${wolneZ(x)}`).join('\n');menu('Komputer',[{t:'Odśwież bibliotekę',f:wczytaj},{t:'Sprawdź nową wersję aplikacji',f:()=>sprawdzWersje(false,true)},{t:'Wyślij dziennik na komputer',f:async()=>{log(opisTv());await wyslijDz();dymek(DZ.length?BRAK:'Wysłane. Dziennik jest w Komado na komputerze.')}},{t:'Połącz z innym komputerem',f:()=>{PC=null;ls.usun('komputer');ls.usun('biblioteka');odNowa(Laczenie())}}],`${PC?PC.nazwa:''}: ${jest===false?'brak połączenia':'połączony'}\nWersja aplikacji: ${WERSJA}${dy?'\n'+dy:''}`)}
  const z=()=>rysuj();
  return{w,pokaz(){if(dziala)return;dziala=true;Pobrane.sl.add(z);wyb='';const c=()=>{zg.textContent=godz(new Date)};c();t0=setInterval(c,5000);rysuj();if(FOK&&FOK._wybor)FOK._wybor();wczytaj();Styl.wczytaj()},ukryj(){dziala=false;Pobrane.sl.delete(z);clearInterval(t0);clearTimeout(t1)}}}
@@ -517,6 +521,6 @@ for(const k of['MediaPlay','MediaPause','MediaPlayPause','MediaStop','MediaFastF
 document.addEventListener('visibilitychange',()=>{if(document.hidden)ODT.zamknij();else{odszukano=0;Pobrane.rusz();const s=EKR[EKR.length-1];if(s){s.ukryj&&s.ukryj();s.pokaz&&s.pokaz();popraw()}}});
 if(K.uwagi.length)log(K.uwagi.join(', '));
 Pobrane.start();otworz(PC?Glowna():Laczenie());
-K.test={ODT,Pobrane,Miejsca,get fok(){return FOK},EKR};if(K.dziala)K.dziala();
+K.test={ODT,Pobrane,Miejsca,get fok(){return FOK},ustawFok:fok,EKR};if(K.dziala)K.dziala();
 })();
 """.replace("%WERSJA%", WERSJA).replace("%ADRES%", ADRES)

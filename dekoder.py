@@ -624,6 +624,7 @@ DROGI = {
     ("GET", "/tv/film"): lambda a: {**film(a["id"]), "zna": samsung.co_zna(sciezka(a["id"]))},
     ("GET", "/tv/ustawienia"): lambda a: odtwarzanie(),
     ("POST", "/tv/ustawienia"): lambda b: odtwarzanie({k: b[k] for k in ("audio", "look") if k in b}),
+    ("POST", "/tv/zapomnij"): lambda b: odtwarzacz.zapomnij(str(b["key"])) or {},
     ("POST", "/tv/dziennik"): lambda b: samsung.dziennik(b.get("linie") or []),
     ("GET", "/api/segmenty"): lambda a: odtwarzacz.segmenty(sciezka(a["id"])),
     ("GET", "/api/klatka"): lambda a: {"t": przesylanie.klatka(sciezka(a["id"]), float(a["t"]))},

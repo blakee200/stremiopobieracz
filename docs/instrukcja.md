@@ -24,6 +24,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 - [Automatyczne napisy](#automatyczne-napisy)
 - [Przesyłanie na telewizor](#przesyłanie-na-telewizor)
 - [Komado na dekoder z Android TV](#komado-na-dekoder-z-android-tv)
+- [Komado na telewizor Samsung](#komado-na-telewizor-samsung)
 - [Oglądanie na telewizorze bez komputera](#oglądanie-na-telewizorze-bez-komputera)
 - [Dźwięk i napisy na liście](#dźwięk-i-napisy-na-liście)
 - [Real-Debrid](#real-debrid)
@@ -193,6 +194,12 @@ Gdy silnik nie jest pewny, plik ma opis „Nie wiem na pewno” i sam się nie z
 **Znaki wodne:** podpisy grup i tłumaczy (np. „[Mioro-Subs]”), adresy stron z napisami i reklamy znikają same. Nowe napisy są czyszczone od razu, odtwarzacz ukrywa rozpoznane podpisy, a pliki, które już masz, aplikacja przegląda w tle po jednym, od tytułów oglądanych ostatnio. Czeka, gdy coś oglądasz w Komado. Obraz, dźwięk i czasy zostają bez zmian. Na ekranie „Napisy” widać postęp, przycisk „Wstrzymaj” i listę „Co usunięto”. Napisy sprzed zmiany są w folderze danych aplikacji, w `napisy_przed_czyszczeniem`. W plikach innych niż MKV czyszczone są tylko osobne napisy obok filmu, a znaków będących częścią obrazu nie da się usunąć.
 
 **Jeden film albo odcinek:** otwórz tytuł w Bibliotece i kliknij „Sprawdź napisy” w menu „⋯”. Aplikacja od nowa porówna napisy z dźwiękiem, także gdy plik był już sprawdzany, a wynik pokaże przy nim. Niczego przy tym nie zmienia. Gdy coś jest nie tak, obok wyniku pojawi się „Napraw” albo „Poszukaj nowych napisów”. Gdy trwa sprawdzanie całej biblioteki, wybrany plik wchodzi poza kolejką.
+
+### Pomylone sezony
+
+„Pomylone sezony” w menu „⋯” Biblioteki szukają odcinków anime zapisanych w złym sezonie. Aplikacja porównuje dźwięk odcinków o tym samym numerze, np. S02E06 z S01E06. Gdy to samo nagranie jest w dwóch sezonach, pokazuje oba pliki. Obejrzyj je i usuń ten, który jest w złym miejscu, a potem pobierz brakujący odcinek ze strony serialu. Nic nie znika samo, a para z kliknięciem „To nie pomyłka” już się nie pokaże.
+
+Odcinka nie da się sprawdzić, gdy nie masz tego samego numeru z wcześniejszego sezonu. Nie znajdzie się też pomyłka, gdy pliki mają dźwięk w różnych językach.
 
 ### Odtwarzacz
 
@@ -455,6 +462,41 @@ Openingi i endingi pomijają się same, a po odcinku włącza się następny. Po
 Dekoder dostaje oryginalny plik. Gdy nie zna formatu dźwięku (np. DTS) albo obrazu, komputer przelicza go w trakcie. Przy słabym Wi-Fi mniejszą jakość wybierzesz w filmie, w „Jakość”.
 
 Aplikacja na komputerze słucha wtedy w sieci domowej na porcie 8767. Filmy dostaje tylko dekoder, na który pozwolisz, i nie może on niczego usuwać ani zmieniać na komputerze. Połączenie w sieci domowej nie jest szyfrowane. Dekoder odłączysz w tych samych ustawieniach.
+
+## Komado na telewizor Samsung
+
+Osobna aplikacja na telewizory Samsung z Tizenem. Robi to samo co aplikacja na dekoder: pokazuje bibliotekę z komputera, odtwarza ją i pobiera pliki na telewizor. Sprawdzona na symulatorze, na prawdziwym telewizorze jeszcze nie.
+
+### Instalacja (raz)
+
+Telewizor i komputer muszą być w tej samej sieci domowej, a telewizor włączony.
+
+1. Na komputerze otwórz Ustawienia → „Komado na dekoder” i kliknij „Włącz”. Gdy pojawi się „Odblokuj w zaporze”, też to kliknij. Zostaw tę stronę otwartą, jest na niej adres komputera.
+2. Na telewizorze otwórz Aplikacje, zjedź na sam dół do „Ustawienia aplikacji” (App Settings) i wpisz pilotem 12345. Jeśli pilot nie ma cyfr, użyj przycisku 123. W okienku włącz „Developer mode”, w „Host PC IP” wpisz adres komputera i zatwierdź.
+3. Uruchom telewizor ponownie: przytrzymaj przycisk zasilania na pilocie, aż pokaże się logo, albo wyjmij wtyczkę na 30 sekund.
+4. Na komputer pobierz [Komado.wgt](https://github.com/blakee200/stremiopobieracz/raw/main/tizen/Komado.wgt) i [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung/releases/latest) (na Windows plik `win-x64.zip`). To niezależny, darmowy program, który wgrywa aplikacje na telewizory Samsunga.
+5. W Apps2Samsung wybierz telewizor, potem „Install a file…” i wskaż Komado.wgt. Program poprosi o zalogowanie na konto Samsung, bo telewizor przyjmuje tylko aplikacje podpisane certyfikatem z takiego konta.
+6. Otwórz Komado na telewizorze. Samo znajdzie komputer i pokaże kod. Na komputerze sprawdź, czy kod jest taki sam, i kliknij „Zezwól”.
+
+| Kłopot | Co zrobić |
+|---|---|
+| Apps2Samsung nie widzi telewizora | Sprawdź „Host PC IP” i jeszcze raz uruchom telewizor ponownie. |
+| „Author certificate not match” | Usuń Komado z telewizora i wgraj je ponownie. |
+| Windows nie pozwala otworzyć Apps2Samsung | Program nie ma podpisu wydawcy. Przy SmartScreen wybierz „Więcej informacji” → „Uruchom mimo to”. Inteligentna kontrola aplikacji (Smart App Control) blokuje go całkiem. Nie wyłączaj jej pochopnie, bo czasem nie da się jej włączyć z powrotem. |
+| Komado na telewizorze nie znajduje komputera | Kliknij na komputerze „Odblokuj w zaporze” albo wpisz adres ręcznie. |
+
+### Aktualizacje
+
+Przy każdym uruchomieniu i co kilka minut Komado na telewizorze sprawdza nową wersję w internecie, a gdy go nie ma, na komputerze. Nową pobiera i włącza samo, ale nie przerywa filmu ani pobierania. Gdy nowa wersja się nie uruchomi, wraca poprzednia. Plik Komado.wgt trzeba wgrać ponownie tylko wtedy, gdy zmienią się uprawnienia aplikacji. Komado samo o tym powie.
+
+### Pilot, pobieranie i ograniczenia
+
+- Pilot działa tak samo jak [na dekoderze](#pilot). Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu.
+- Pobieranie trwa tylko wtedy, gdy Komado jest otwarte na telewizorze. Telewizory mają mało pamięci, więc zwykle zmieści się kilka odcinków. Ile jest wolnego, widać przed pobraniem. Można też podłączyć dysk USB.
+- Odinstalowanie aplikacji usuwa pliki z pamięci telewizora.
+- Dźwięku DTS i TrueHD telewizor nie zna, więc komputer przelicza go w trakcie na Dolby Digital. Obraz zostaje wtedy oryginalny.
+- Napisów zapisanych jako obrazki (np. PGS z Blu-ray) nie da się włączyć.
+- Gdy coś nie działa, na telewizorze wybierz „Komputer” → „Wyślij dziennik na komputer”.
 
 ## Oglądanie na telewizorze bez komputera
 

@@ -25,6 +25,7 @@ import offline
 import okno
 import plakaty
 import przesylanie
+import samsung
 
 PORT = int(os.environ.get("PICKER_DEKODER_PORT", "8777" if okno.TEST else "8767"))     # stały, bo dekoder szuka komputera po porcie
 PROSBA_S = 300              # tyle sekund jest ważna prośba o połączenie
@@ -400,7 +401,7 @@ class Obsluga(BaseHTTPRequestHandler):
         self.send_response(kod)
         self.send_header("Content-Type", typ)
         self.send_header("Content-Length", str(len(b)))
-        for k, w in {"Cache_Control": "no-store", **inne}.items():
+        for k, w in {"Cache_Control": "no-store", "Access_Control_Allow_Origin": "*", **inne}.items():      # Samsung: aplikacja to strona z innego adresu, a dostęp i tak daje dopiero klucz
             self.send_header(k.replace("_", "-"), w)
         self.end_headers()
         if self.command != "HEAD":
@@ -441,7 +442,13 @@ class Obsluga(BaseHTTPRequestHandler):
                 return self.wyslij(200, popros(b.get("name")))
             if co == ("GET", "/api/paruj"):
                 return self.wyslij(200, odpowiedz_na_prosbe(a.get("secret") or ""))
-            if not znany(self.headers.get("Authorization")):
+            if co == ("GET", "/komado.wgt"):
+                return self.wyslij(200, samsung.paczka(), "application/octet-stream", Content_Disposition='attachment; filename="Komado.wgt"')
+            if co == ("GET", "/tv/wersja"):
+                return self.wyslij(200, samsung.wersja())
+            if co == ("GET", "/tv/app"):
+                return self.wyslij(200, samsung.aplikacja())
+            if not znany(self.headers.get("Authorization") or "Bearer " + a.get("k", "")):      # odtwarzacz Samsunga nie umie wysłać nagłówka
                 return self.wyslij(401, {"error": "Ten dekoder nie jest już połączony z komputerem."})
             uzywane()
             if co == ("GET", "/plik"):
@@ -449,6 +456,10 @@ class Obsluga(BaseHTTPRequestHandler):
                 return self.plik(s, TYPY.get(Path(s).suffix.lower(), "application/octet-stream"))
             if co == ("GET", "/strumien"):
                 return self.na_biezaco(a)
+            if co == ("GET", "/tv/strumien"):
+                return self.na_biezaco(a, True)
+            if co == ("GET", "/tv/napisy"):
+                return self.napisy_po_kolei(a)
             if co == ("GET", "/przygotowany"):
                 x = offline.plik(a.get("id") or "")
                 if not x:
@@ -512,15 +523,33 @@ class Obsluga(BaseHTTPRequestHandler):
                 self.close_connection = True
             self.connection.settimeout(self.timeout)
 
-    def na_biezaco(self, a):
+    def napisy_po_kolei(self, a):
+        """Kwestie po jednej w wierszu: z dużego pliku czyta się je minutami, a pierwsze są potrzebne od razu."""
+        kwestie = samsung.napisy(sciezka(a.get("id")), str(a.get("s") or ""), max(0.0, float(a.get("od") or 0)))
+        try:
+            k = next(kwestie)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            while k:
+                self.wfile.write(k)
+                k = next(kwestie, None)
+        finally:
+            kwestie.close()
+
+    def na_biezaco(self, a, na_samsunga=False):
         gotowy_odtwarzacz()
-        p, log = strumien(sciezka(a.get("id")), max(0.0, float(a.get("t") or 0)), int(a.get("a") or -1), a.get("v") == "h264", int(a.get("q") or 0))
+        co = sciezka(a.get("id")), max(0.0, float(a.get("t") or 0)), int(a.get("a") or -1), a.get("v") == "h264", int(a.get("q") or 0)
+        p, log, typ = samsung.strumien(*co) if na_samsunga else (*strumien(*co), "video/x-matroska")
         try:
             d = p.stdout.read(1 << 12)
             if not d:
                 raise BladDekodera("Nie udało się odczytać filmu od tego miejsca.")
             self.send_response(200)
-            self.send_header("Content-Type", "video/x-matroska")
+            self.send_header("Content-Type", typ)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
@@ -564,6 +593,8 @@ DROGI = {
     ("GET", "/api/miniatury"): lambda a: miniatury(a["key"]),
     ("GET", "/api/film"): lambda a: film(a["id"]),
     ("GET", "/api/wersja"): lambda a: {k: w for k, w in wersja().items() if k != "sha256"},
+    ("GET", "/tv/film"): lambda a: {**film(a["id"]), "zna": samsung.co_zna(sciezka(a["id"]))},
+    ("POST", "/tv/dziennik"): lambda b: samsung.dziennik(b.get("linie") or []),
     ("GET", "/api/segmenty"): lambda a: odtwarzacz.segmenty(sciezka(a["id"])),
     ("GET", "/api/klatka"): lambda a: {"t": przesylanie.klatka(sciezka(a["id"]), float(a["t"]))},
     ("GET", "/api/rozmiary"): lambda a: offline.opcje(sciezka(a["id"]), ustawienia().get("lang") or "pl"),

@@ -107,6 +107,8 @@ def zapamietaj_powod(sciezka, tekst="", ponow=None, obok=None, niepewne=False):
     ponow["w_filmie"]: film ma własne napisy, ale nie są dobre. obok: napisy mają być w osobnym pliku; niepewne: obok filmu leżą napisy, które mogą nie pasować."""
     with LOCK:
         stary = DANE["powody"].pop(str(sciezka), None)
+        if tekst and (DANE["pliki"].get(str(sciezka)) or {}).get("ocena") == "dobre":     # ocena pliku, który był tu przed ponownym pobraniem
+            wyrzuc_poprawione(DANE["pliki"].pop(str(sciezka)))
         if tekst:
             w = DANE["powody"][str(sciezka)] = {"tekst": tekst, "kiedy": time.strftime("%Y-%m-%d"), "obok": bool(obok), "niepewne": niepewne}
             if ponow:

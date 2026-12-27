@@ -37,7 +37,7 @@ enum Testy {
         case "zamknij": p.okno.window?.performClose(nil)
         case "otworz": p.okno.otworz()
         case "aktualizuj": try await Aktualizacja.zainstaluj(try await Aktualizacja.najnowsza())
-        case "wyjdz": NSApp.terminate(nil)
+        case "wyjdz": RunLoop.main.perform { NSApp.terminate(nil) }
         case "znajdz":
             guard let n = await Tailscale.urzadzenia() else { return "rozlaczony" }
             return ["nazwy": n]
@@ -56,6 +56,7 @@ enum Testy {
         o["gra"] = Odtwarzacz.wspolny.id ?? ""
         o["czas"] = g?.currentTime().seconds ?? 0
         o["rate"] = Double(g?.rate ?? 0)
+        o["okno"] = (NSApp.windows.first { $0.contentView is AVPlayerView && $0.isVisible } ?? p.okno.window)?.windowNumber ?? 0
         o["lista"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Pobrane.wspolne.lista))
         return o
     }

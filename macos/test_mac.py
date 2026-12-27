@@ -127,7 +127,7 @@ def js(kod, **k):
 def zrzut(nazwa):
     time.sleep(.8)
     p, j = T / f"{nazwa}.png", T / f"{nazwa}.jpg"
-    subprocess.run(["screencapture", "-x", str(p)])
+    subprocess.run(["screencapture", "-x", "-o", "-l", str(mac("stan")["okno"]), str(p)])
     if p.exists():
         subprocess.run(["sips", "-Z", "1400", "-s", "format", "jpeg", "-s", "formatOptions", "70", str(p), "--out", str(j)], capture_output=True)
         print("ZRZUT", nazwa, base64.b64encode(j.read_bytes()).decode(), flush=True)
@@ -312,8 +312,11 @@ def testy(app, nowsza, procesy):
 
     # aktualizacja
     zainst = T / "Komado.app"
-    m.terminate()
-    m.wait(20)
+    js(f"location.hash='#ogladaj/'+encodeURIComponent({json.dumps(e1)})")
+    czekaj(lambda: js("const v=document.querySelector('#od video');return v&&v.currentTime>7"), 60)
+    mac("wyjdz")
+    ok("⌘Q zamyka program", czekaj(lambda: m.poll() is not None, 10))
+    ok("miejsce z okna zapisane przy zamykaniu", {x["episode"]: x for x in pc("odtwarzacz/odcinki?path=" + quote(e1))}[1]["pos"] > 6)
     subprocess.run(["ditto", str(app), str(zainst)], check=True)
     zip_ = T / "wydania/Komado.zip"
     subprocess.run(["ditto", "-c", "-k", "--keepParent", str(nowsza), str(zip_)], check=True)
@@ -335,7 +338,7 @@ def testy(app, nowsza, procesy):
     ok("stary proces się zakończył", czekaj(lambda: m.poll() is not None, 20))
     numer = subprocess.run(["plutil", "-extract", "CFBundleVersion", "raw", str(zainst / "Contents/Info.plist")], capture_output=True, text=True).stdout.strip()
     ok("program podmieniony", numer == "1000", numer)
-    ok("nowa wersja się uruchomiła", czekaj(lambda: subprocess.run(["pgrep", "-f", str(zainst)], capture_output=True).returncode == 0, 20))
+    ok("nowa wersja się uruchomiła", czekaj(lambda: set(subprocess.run(["pgrep", "-f", str(zainst)], capture_output=True, text=True).stdout.split()) - {str(m.pid)}, 20))
 
 
 if __name__ == "__main__":

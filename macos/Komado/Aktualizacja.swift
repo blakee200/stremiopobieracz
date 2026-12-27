@@ -20,29 +20,36 @@ enum Aktualizacja {
         do {
             let w = try await najnowsza()
             guard w.code > Stale.numer else {
-                if recznie { powiedz("Masz najnowszą wersję (\(Stale.nazwaWersji)).") }
+                if recznie { await powiedz("Masz najnowszą wersję (\(Stale.nazwaWersji)).") }
                 return
             }
+            if !recznie && NSApp.mainWindow?.isVisible != true { return }      // zapytamy, gdy ktoś będzie patrzył
             if !recznie && UserDefaults.standard.integer(forKey: "pominieta") == w.code { return }
             let a = NSAlert()
             a.messageText = "Jest nowa wersja Komado na Maca: \(w.name)"
             a.informativeText = "Program pobierze ją i uruchomi się ponownie. Pobierane pliki dokończą się same."
             a.addButton(withTitle: "Zainstaluj")
             a.addButton(withTitle: "Nie teraz")
-            guard a.runModal() == .alertFirstButtonReturn else {
+            guard await zapytaj(a) == .alertFirstButtonReturn else {
                 UserDefaults.standard.set(w.code, forKey: "pominieta")
                 return
             }
             try await zainstaluj(w)
         } catch {
-            if recznie || !(error is DecodingError) && (error as? Blad)?.kod == 2 { powiedz(error.localizedDescription) }
+            if recznie || !(error is DecodingError) && (error as? Blad)?.kod == 2 { await powiedz(error.localizedDescription) }
         }
     }
 
-    @MainActor static func powiedz(_ t: String) {
+    @MainActor static func powiedz(_ t: String) async {
         let a = NSAlert()
         a.messageText = t
-        a.runModal()
+        _ = await zapytaj(a)
+    }
+
+    /// Okienko przyczepione do okna nie zatrzymuje pobierania, a osobne tak.
+    @MainActor static func zapytaj(_ a: NSAlert) async -> NSApplication.ModalResponse {
+        if let o = NSApp.mainWindow, o.isVisible, o.attachedSheet == nil { return await a.beginSheetModal(for: o) }
+        return a.runModal()
     }
 
     @MainActor static func zainstaluj(_ w: Wersja) async throws {
@@ -67,7 +74,7 @@ enum Aktualizacja {
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; exec open \"$1\"", String(ProcessInfo.processInfo.processIdentifier), ja.path]
         try p.run()
-        NSApp.terminate(nil)
+        RunLoop.main.perform { NSApp.terminate(nil) }       // poza kolejką zadań, bo zamykanie na nią czeka
     }
 
     private static func uruchom(_ program: String, _ a: [String]) throws {

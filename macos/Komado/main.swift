@@ -31,7 +31,10 @@ final class Program: NSObject, NSApplicationDelegate, UNUserNotificationCenterDe
         Odtwarzacz.wspolny.zamknij()
         guard okno?.gotowa == true else { return .terminateNow }
         okno.oproznij()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { NSApp.reply(toApplicationShouldTerminate: true) }
+        // system czeka na odpowiedź w osobnej pętli, w której zwykłe zegary stoją
+        let t = Timer(timeInterval: 0.7, repeats: false) { _ in NSApp.reply(toApplicationShouldTerminate: true) }
+        RunLoop.main.add(t, forMode: .common)
+        RunLoop.main.add(t, forMode: .modalPanel)
         return .terminateLater
     }
 

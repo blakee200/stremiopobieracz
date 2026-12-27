@@ -193,8 +193,7 @@ final class Okno: NSWindowController, NSWindowDelegate, NSToolbarDelegate, WKNav
     }
 
     func webView(_ w: WKWebView, runJavaScriptAlertPanelWithMessage t: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        Aktualizacja.powiedz(t)
-        completionHandler()
+        Task { await Aktualizacja.powiedz(t); completionHandler() }
     }
 
     func webView(_ w: WKWebView, runJavaScriptConfirmPanelWithMessage t: String, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
@@ -202,7 +201,7 @@ final class Okno: NSWindowController, NSWindowDelegate, NSToolbarDelegate, WKNav
         a.messageText = t
         a.addButton(withTitle: "OK")
         a.addButton(withTitle: "Anuluj")
-        completionHandler(a.runModal() == .alertFirstButtonReturn)
+        Task { completionHandler(await Aktualizacja.zapytaj(a) == .alertFirstButtonReturn) }
     }
 
     func webView(_ w: WKWebView, runOpenPanelWith p: WKOpenPanelParameters, initiatedByFrame f: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
@@ -225,7 +224,7 @@ final class Okno: NSWindowController, NSWindowDelegate, NSToolbarDelegate, WKNav
     }
 
     func download(_ d: WKDownload, didFailWithError e: Error, resumeData: Data?) {
-        if (e as NSError).code != NSURLErrorCancelled { Aktualizacja.powiedz("Nie udało się zapisać pliku.") }
+        if (e as NSError).code != NSURLErrorCancelled { Task { await Aktualizacja.powiedz("Nie udało się zapisać pliku.") } }
     }
 
     // ---------- rozmowa ze stroną ----------

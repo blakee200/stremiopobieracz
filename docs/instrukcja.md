@@ -17,6 +17,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 - [Biblioteka](#biblioteka)
 - [Na iPada i Maca, bez internetu](#na-ipada-i-maca-bez-internetu)
 - [Dostęp zdalny z laptopa](#dostęp-zdalny-z-laptopa)
+- [Komado na Maca](#komado-na-maca)
 - [Miejsce na dysku](#miejsce-na-dysku)
 - [Przerwane pobieranie i niedziałające źródła](#przerwane-pobieranie-i-niedziałające-źródła)
 - [Aktualizacje](#aktualizacje)
@@ -312,7 +313,7 @@ Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internet
 
 1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo ikonę pobierania (strzałkę w dół) przy odcinku. „Cały sezon” nad odcinkami przygotuje wszystkie pobrane odcinki sezonu.
 2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Postęp widać na ekranie „Pobieranie”.
-3. Na iPadzie albo Macu otwórz Komado przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane.
+3. Na iPadzie albo Macu otwórz Komado przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane. Na Macu wygodniejszy jest [osobny program](#komado-na-maca).
 
 - **Cały sezon:** „Pobierz cały sezon” w „Pobieranie” pobiera odcinki po kolei, także te, które dopiero się przygotowują. Zostaw ten ekran otwarty, dopóki nie skończy. Przeglądarka może zapytać o zgodę na pobranie kilku plików albo o każdy z osobna.
 - **Napisy na stałe w obrazie** (domyślnie) widać w każdym odtwarzaczu, a w anime zostają ozdobne style. Obraz jest wtedy przeliczany do H.264, najwyżej 1080p, więc trwa to dłużej.
@@ -347,6 +348,27 @@ Przy kłopotach odtwarzacz pokazuje kod, a szczegóły zapisuje w dzienniku apli
 Komputer w domu musi być włączony, zalogowany i nie może się usypiać. Aplikacja nadal słucha tylko na `127.0.0.1`, a połączenia przekazuje jej Tailscale w Twojej prywatnej sieci. Wpuszcza tylko urządzenia zalogowane na to samo konto i odrzuca ruch z publicznego Tailscale Funnel. Certyfikat HTTPS sprawia, że nazwa komputera w Tailscale trafia do publicznego rejestru certyfikatów, ale sama nazwa nie daje dostępu.
 
 Z daleka nie widać przycisków, które otwierają coś na ekranie komputera w domu: „Otwórz plik”, „Pokaż w folderze”, „Wybierz folder”, „Otwórz w Stremio” i „Wyłącz aplikację”. Folder można wpisać ręcznie. Dostęp zdalny włącza się i wyłącza tylko na komputerze w domu.
+
+## Komado na Maca
+
+Program na MacBooka z macOS 13 albo nowszym. Ma te same ekrany co Komado na komputerze, bo się z nim łączy: filmy, pobieranie ze źródeł i ustawienia zostają na komputerze w domu. Sam pobiera filmy na Maca i odtwarza je bez internetu.
+
+1. Włącz na komputerze [dostęp zdalny](#dostęp-zdalny-z-laptopa), a na Macu zainstaluj Tailscale i zaloguj się na to samo konto.
+2. Otwórz na Macu Terminal, wklej to polecenie i naciśnij Enter. Wkłada Komado do folderu Aplikacje i je otwiera:
+
+   ```
+   curl -fL https://github.com/blakee200/stremiopobieracz/raw/main/macos/Komado.zip -o /tmp/Komado.zip && ditto -x -k /tmp/Komado.zip /Applications && open /Applications/Komado.app
+   ```
+
+3. Komado samo poszuka komputera. Kliknij przy nim „Połącz”. Jeśli go nie znajdzie, przepisz adres z „Dostęp zdalny”.
+
+Możesz też pobrać [Komado.zip](https://github.com/blakee200/stremiopobieracz/raw/main/macos/Komado.zip) w przeglądarce, ale program nie jest podpisany kontem Apple, więc Mac za pierwszym razem go zatrzyma. Trzeba go wtedy dopuścić w Ustawieniach systemowych, w „Prywatność i ochrona”.
+
+- **Pobieranie na Maca:** w Bibliotece kliknij „Na tego Maca” przy filmie, odcinku albo sezonie. Gdy komputer przygotuje plik, pobierze się on sam, także przy zamkniętym oknie. Po zerwaniu połączenia, uśpieniu albo ponownym uruchomieniu Komado dokańcza od miejsca, w którym skończyło.
+- **Oglądanie bez internetu:** pobrane filmy są w zakładce „Na tym Macu” i w folderze Filmy → Komado. Po odcinku włącza się następny pobrany z tego sezonu.
+- **Miejsce oglądania** z filmu obejrzanego bez internetu trafia do Komado na komputerze, gdy wróci połączenie.
+- **Zamknięcie okna** nie przerywa pobierania. Komado kończy ⌘Q.
+- **Nowe wersje** tego programu instalują się po kliknięciu „Zainstaluj”. Ekrany aktualizują się razem z Komado na komputerze.
 
 ## Miejsce na dysku
 

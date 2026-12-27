@@ -47,9 +47,17 @@ enum Testy {
         let g = Odtwarzacz.wspolny.player
         var napisy = ""
         if let w = g?.currentItem, let gr = try? await w.asset.loadMediaSelectionGroup(for: .legible) { napisy = w.currentMediaSelection.selectedMediaOption(in: gr)?.displayName ?? "" }
-        return ["wersja": Stale.numer, "zakladka": p.okno.zakladka.rawValue, "gotowa": p.okno.gotowa, "widoczne": p.okno.window?.isVisible == true, "tytul": p.okno.window?.title ?? "",
-                "ekran": p.okno.window?.contentView.map { "\(type(of: $0))" } ?? "", "gra": Odtwarzacz.wspolny.id ?? "", "czas": g?.currentTime().seconds ?? 0, "rate": Double(g?.rate ?? 0), "napisy": napisy,
-                "lista": try JSONSerialization.jsonObject(with: JSONEncoder().encode(Pobrane.wspolne.lista))] as [String: Any]
+        var o: [String: Any] = ["wersja": Stale.numer, "napisy": napisy]
+        o["zakladka"] = p.okno.zakladka.rawValue
+        o["gotowa"] = p.okno.gotowa
+        o["widoczne"] = p.okno.window?.isVisible == true
+        o["tytul"] = p.okno.window?.title ?? ""
+        if let v = p.okno.window?.contentView { o["ekran"] = String(describing: type(of: v)) }
+        o["gra"] = Odtwarzacz.wspolny.id ?? ""
+        o["czas"] = g?.currentTime().seconds ?? 0
+        o["rate"] = Double(g?.rate ?? 0)
+        o["lista"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Pobrane.wspolne.lista))
+        return o
     }
 }
 #endif

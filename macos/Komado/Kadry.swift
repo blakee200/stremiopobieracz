@@ -8,7 +8,7 @@ enum Kadry {
 
     static func usun(_ id: String) { try? FileManager.default.removeItem(at: plik(id)) }
 
-    static func kadr(_ p: Pozycja) async -> NSImage? {
+    @MainActor static func kadr(_ p: Pozycja) async -> NSImage? {
         if let i = NSImage(contentsOf: plik(p.id)) { return i }
         let film = AVURLAsset(url: p.adresPliku), g = AVAssetImageGenerator(asset: film)
         g.appliesPreferredTrackTransform = true

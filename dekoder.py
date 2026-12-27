@@ -289,11 +289,9 @@ def film(nr):
 
 def zapisz_miejsce(b):
     """Miejsce w filmie. Dekoder bez połączenia odkłada je na później, więc starsze niż to na komputerze pomijamy."""
-    s, kiedy = sciezka(b.get("id")), time.time() - max(0.0, float(b.get("ago") or 0))
-    with odtwarzacz.LOCK:
-        if (odtwarzacz.DANE["pozycje"].get(s) or {}).get("at", 0) > kiedy + 2:
-            return {}
-    odtwarzacz.zapisz_pozycje(s, float(b["pos"]), float(b["dur"]), bool(b.get("end")))
+    s = sciezka(b.get("id"))
+    if not odtwarzacz.nowsza(s, b.get("ago")):
+        odtwarzacz.zapisz_pozycje(s, float(b["pos"]), float(b["dur"]), bool(b.get("end")))
     return {}
 
 

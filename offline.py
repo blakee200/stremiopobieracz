@@ -398,21 +398,23 @@ def sezon(sciezka):
 
 
 def dodaj(sciezki, jezyk, sub="auto", audio=-1, burn=True, q=1080):
-    """-> ile plików doszło do kolejki; tych samych nie robimy drugi raz"""
-    ile = 0
+    """-> (ile plików doszło do kolejki, id wszystkich o które proszono); tych samych nie robimy drugi raz"""
+    ile, idy = 0, []
     with LOCK:
         for s in sciezki:
             chce = {"path": s, "lang": jezyk, "sub": sub, "audio": audio, "burn": burn, "q": q}
             stary = next((x for x in LISTA if {k: x.get(k) for k in chce} == chce), None)
             if stary and stary["state"] != "blad":
+                idy.append(stary["id"])
                 continue
             if stary:
                 LISTA.remove(stary)
             LISTA.append({"id": secrets.token_urlsafe(18), **chce, "name": tytul(s), "group": sezon(s), "state": "czeka", "size": 0, "file": "", "note": "", "error": "", "at": time.time(), "got": 0})
+            idy.append(LISTA[-1]["id"])
             ile += 1
         zapisz()
     uruchom()
-    return ile
+    return ile, idy
 
 
 def usun(id_):
@@ -437,12 +439,20 @@ def przenies(stara, nowa):
             zapisz()
 
 
-def lista():
+def miejsce(sciezka):
+    """Gdzie skończyło się oglądanie. „ago” zamiast godziny, bo zegary dwóch komputerów mogą się różnić."""
+    p = odtwarzacz.DANE["pozycje"].get(sciezka) or {}
+    return {"pos": p.get("pos", 0), "dur": p.get("dur", 0), "done": p.get("done", False), "ago": max(0, round(time.time() - p["at"]))} if p.get("at") else None
+
+
+def lista(miejsca=False):
+    """miejsca: dla aplikacji na Maca, która sama odtwarza pobrane pliki"""
     with LOCK:
         for x in LISTA:
             if "group" not in x:        # wpis sprzed podziału na sezony
                 x["group"] = sezon(x["path"])
         return [{**{k: x[k] for k in ("id", "path", "name", "group", "state", "size", "note", "error")}, "got": x["got"], "sending": bool(WYSYLKI.get(x["id"])),
+                 **({"watch": miejsce(x["path"])} if miejsca else {}),
                  **({"pct": TERAZ["pct"], "eta": TERAZ["eta"]} if TERAZ["id"] == x["id"] else {})} for x in LISTA]
 
 

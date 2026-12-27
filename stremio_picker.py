@@ -587,7 +587,8 @@ def offline_add(body):
     q = int(body.get("q") or 0)
     if not paths or q and q not in odtwarzacz.JAKOSCI:
         raise AppError("Nie wiem, co przygotować.")
-    return {"added": offline.dodaj(paths, load_config()["sub_lang"], str(body.get("sub", "auto")), int(body.get("audio", -1)), bool(body.get("burn")), q)}
+    added, ids = offline.dodaj(paths, load_config()["sub_lang"], str(body.get("sub", "auto")), int(body.get("audio", -1)), bool(body.get("burn")), q)
+    return {"added": added, "ids": ids}
 
 
 # ---------- aplikacja na dekoder (dekoder.py) ----------
@@ -4357,7 +4358,7 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/odtwarzanie"):
             return playback_save(body)
         if key == ("GET", "/api/offline"):
-            return offline.lista()
+            return offline.lista(bool(a.get("miejsca")))
         if key == ("GET", "/api/offline/opcje"):
             return offline_options(a.get("path"))
         if key == ("POST", "/api/offline"):
@@ -4377,7 +4378,9 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("GET", "/api/odtwarzacz/segmenty"):
             return odtwarzacz.segmenty(player_file(a.get("path")))
         if key == ("POST", "/api/odtwarzacz/pozycja"):
-            odtwarzacz.zapisz_pozycje(player_file(body.get("path")), float(body["pos"]), float(body["dur"]), bool(body.get("end")))
+            path = player_file(body.get("path"))
+            if "ago" not in body or not odtwarzacz.nowsza(path, body["ago"]):      # aplikacja na Maca przysyla miejsca z ogladania bez internetu
+                odtwarzacz.zapisz_pozycje(path, float(body["pos"]), float(body["dur"]), bool(body.get("end")))
             return {}
         if key == ("POST", "/api/odtwarzacz/przesuniecie"):
             odtwarzacz.zapisz_przesuniecie(player_file(body.get("path")), str(body.get("s") or ""), float(body["delay"]))

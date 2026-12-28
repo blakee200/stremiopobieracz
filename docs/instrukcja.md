@@ -153,7 +153,7 @@ Ekran „Biblioteka” pokazuje pobrane filmy i seriale z plakatami, opisem, oce
 
 **Wszystko, Seriale, Filmy, Anime:** duże przyciski nad kadrem to główny podział. Po wyborze cała Biblioteka, razem z kadrem i „Oglądaj dalej”, pokazuje tylko ten rodzaj. Liczba przy nazwie mówi, ile masz tytułów. Kolekcje, Historia, Podsumowanie i Zrzuty są obok, pod „Więcej”.
 
-**Strona filmu i serialu:** w tle jest kadr, a kolor strony jest z niego wzięty. Duży przycisk włącza film albo przerwany lub następny odcinek. Niżej są odcinki: kliknij zdjęcie, żeby oglądać. Po najechaniu na nie myszą (na tablecie i telefonie zawsze) widać ikony: kreski to podsumowanie tego, co było wcześniej, a strzałka w dół zabiera odcinek na iPada lub Maca. W menu „⋯” są jakość, rozmiar, dźwięk i napisy pliku oraz „Sprawdź napisy”, „Otwórz plik”, „Pokaż w folderze” i „Usuń”. Szary sezon ze strzałką nie jest jeszcze pobrany: kliknij go, żeby wybrać odcinki. Podobne menu ma cały sezon i cały serial.
+**Strona filmu i serialu:** w tle jest kadr, a kolor strony jest z niego wzięty. Duży przycisk włącza film albo przerwany lub następny odcinek. Niżej są odcinki: kliknij zdjęcie, żeby oglądać. Po najechaniu na nie myszą (na tablecie i telefonie zawsze) widać ikony: kreski to podsumowanie tego, co było wcześniej, a strzałka w dół zabiera odcinek na iPada lub Maca. W menu „⋯” są jakość, rozmiar, dźwięk i napisy pliku oraz „Sprawdź napisy”, „Otwórz plik”, „Pokaż w folderze” i „Usuń”. Szary sezon ze strzałką nie jest jeszcze pobrany: kliknij go, żeby wybrać odcinki. Podobne menu ma cały sezon i cały serial. „Zaznacz odcinki” nad listą pozwala wybrać kilka odcinków naraz i oznaczyć je jako obejrzane albo pobrać na iPada lub Maca.
 
 Gdy zatrzymasz mysz na plakacie albo na karcie w „Oglądaj dalej”, kafelek płynnie się rozwija: pokazuje krótki opis i przycisk „Oglądaj”. Przy serialu włącza on przerwany odcinek, a jeśli takiego nie ma, pierwszy nieobejrzany.
 
@@ -312,7 +312,7 @@ W „Mangach” czytasz własne pliki: CBZ, CBR, ZIP, EPUB, PDF i foldery z obra
 Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internetu. Komado robi z niego osobny plik MP4 z polskimi napisami, a oryginał zostaje bez zmian.
 
 1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo ikonę pobierania (strzałkę w dół) przy odcinku. „Cały sezon” nad odcinkami przygotuje wszystkie pobrane odcinki sezonu.
-2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Postęp widać na ekranie „Pobieranie”.
+2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Na telefonie i iPadzie wybierasz też, czy napisy mają być na stałe w obrazie. Postęp widać na ekranie „Pobieranie”.
 3. Na iPadzie albo Macu otwórz Komado przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane. Na Macu wygodniejszy jest [osobny program](#komado-na-maca).
 
 - **Cały sezon:** „Pobierz cały sezon” w „Pobieranie” pobiera odcinki po kolei, także te, które dopiero się przygotowują. Zostaw ten ekran otwarty, dopóki nie skończy. Przeglądarka może zapytać o zgodę na pobranie kilku plików albo o każdy z osobna.
@@ -364,8 +364,8 @@ Program na MacBooka z macOS 13 albo nowszym. Ma te same ekrany co Komado na komp
 
 Możesz też pobrać [Komado.zip](https://github.com/blakee200/stremiopobieracz/raw/main/macos/Komado.zip) w przeglądarce, ale program nie jest podpisany kontem Apple, więc Mac za pierwszym razem go zatrzyma. Trzeba go wtedy dopuścić w Ustawieniach systemowych, w „Prywatność i ochrona”.
 
-- **Pobieranie na Maca:** w Bibliotece kliknij „Na tego Maca” przy filmie, odcinku albo sezonie. Gdy komputer przygotuje plik, pobierze się on sam, także przy zamkniętym oknie. Po zerwaniu połączenia, uśpieniu albo ponownym uruchomieniu Komado dokańcza od miejsca, w którym skończyło.
-- **Oglądanie bez internetu:** pobrane filmy są w zakładce „Na tym Macu” i w folderze Filmy → Komado. Po odcinku włącza się następny pobrany z tego sezonu.
+- **Pobieranie na Maca:** w Bibliotece kliknij „Na tego Maca” przy filmie, odcinku albo sezonie i wybierz jakość. „Oryginalna” rusza od razu, bo Mac dostaje plik bez zmian, z napisami i dźwiękiem w środku. Mniejsze jakości komputer musi najpierw przeliczyć. Pobieranie działa także przy zamkniętym oknie. Po zerwaniu połączenia, uśpieniu albo ponownym uruchomieniu Komado dokańcza od miejsca, w którym skończyło.
+- **Oglądanie bez internetu:** pobrane filmy są w zakładce „Na tym Macu” i w folderze Filmy → Komado. Po odcinku włącza się następny pobrany z tego sezonu. Oryginalne pliki odtwarza biblioteka VLC, którą program pobiera raz (ok. 55 MB) z videolan.org, dlatego grają też filmy AV1 na Macach bez sprzętowego dekodera. Spacja to pauza, strzałki przewijają i zmieniają głośność, a F włącza pełny ekran.
 - **Miejsce oglądania** z filmu obejrzanego bez internetu trafia do Komado na komputerze, gdy wróci połączenie.
 - **Zamknięcie okna** nie przerywa pobierania. Komado kończy ⌘Q.
 - **Nowe wersje** tego programu instalują się po kliknięciu „Zainstaluj”. Ekrany aktualizują się razem z Komado na komputerze.

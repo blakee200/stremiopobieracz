@@ -587,6 +587,9 @@ def offline_add(body):
     q = int(body.get("q") or 0)
     if not paths or q and q not in odtwarzacz.JAKOSCI:
         raise AppError("Nie wiem, co przygotować.")
+    if body.get("orig"):        # program na Maca odtwarza kazdy format, wiec nie ma o co pytac ani czego przeliczac
+        added, ids = offline.dodaj(paths, load_config()["sub_lang"], burn=False, q=0, orig=True)
+        return {"added": added, "ids": ids}
     added, ids = offline.dodaj(paths, load_config()["sub_lang"], str(body.get("sub", "auto")), int(body.get("audio", -1)), bool(body.get("burn")), q)
     return {"added": added, "ids": ids}
 
@@ -4135,9 +4138,11 @@ class Handler(BaseHTTPRequestHandler):
     def send_offline(self, nr):
         """Gotowy plik jako zalacznik. Z czescia pliku (Range), zeby przerwane pobieranie dalo sie wznowic."""
         x = offline.plik(nr)
+        if not x and offline.zmienia_sie(nr):
+            return self.send(503, "Plik jeszcze się przygotowuje. Spróbuj za chwilę.", "text/plain")
         if not x:
             return self.send(404, "Tego pliku już nie ma. Przygotuj go w Komado jeszcze raz.", "text/plain")
-        size, tag, name = os.path.getsize(x["file"]), f'"{x["id"]}"', clean(x["name"]) + ".mp4"
+        size, tag, name = os.path.getsize(x["file"]), f'"{x.get("tag") or x["id"]}"', clean(x["name"]) + offline.koncowka(x)
         part = offline.zakres(self.headers.get("Range"), size) if self.headers.get("If-Range", tag) == tag else None
         if part is False:
             self.send_response(416)
@@ -4146,7 +4151,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.end_headers()
         a, b = part or (0, size - 1)
         self.send_response(206 if part else 200)
-        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Type", "video/mp4" if name.endswith(".mp4") else "video/x-matroska")
         self.send_header("Content-Length", str(b - a + 1))
         if part:
             self.send_header("Content-Range", f"bytes {a}-{b}/{size}")

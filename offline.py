@@ -2,6 +2,9 @@
 
 iPad i Mac nie otwierają same MKV, więc ffmpeg robi osobny plik MP4. Oryginał jest tylko czytany. Gotowe pliki mają
 końcówkę .kinomat, żeby Jellyfin i biblioteka nie wzięły ich za filmy, i po pewnym czasie znikają same.
+
+Program na Maca (macos/) ma własny odtwarzacz, więc dostaje oryginał ("orig") bez przeliczania i bez drugiego pliku na dysku.
+Tylko napisy z osobnego pliku albo przesunięte są najpierw wkładane do kopii MKV, co trwa kilka sekund.
 """
 import ctypes
 import json
@@ -19,11 +22,11 @@ import napisy
 import odtwarzacz
 
 LOCK = threading.RLock()
-LISTA = []                  # {"id", "path", "name", "sub", "audio", "burn", "q", "state", "size", "file", "note", "error", "at", "got"}
+LISTA = []                  # {"id", "path", "name", "sub", "audio", "burn", "q", "state", "size", "file", "note", "error", "at", "got"}, dla Maca też "orig", "tag", "a", "s", "kopia"
 STAN = {"plik": None, "folder": None, "zainstaluj": None, "watek": None, "wysylane": 0}
 WYSYLKI = {}                # id -> ile połączeń właśnie pobiera ten plik
 TERAZ = {"id": "", "proces": None, "pct": 0.0, "eta": 0, "stop": False}
-BUDZIK = threading.Event()
+BUDZIK, BUDZIK_ORYGINALOW = threading.Event(), threading.Event()
 KONCOWKA = ".kinomat"
 PO_POBRANIU, BEZ_POBRANIA = 86400, 7 * 86400        # po ilu sekundach gotowy plik znika
 CZCIONKI = (".ttf", ".otf", ".ttc")
@@ -254,6 +257,91 @@ def przygotuj(z):
         raise
 
 
+# ---------- oryginał dla Maca ----------
+def slad(sciezka):
+    s = os.stat(sciezka)
+    return s.st_size, s.st_mtime_ns
+
+
+def oryginal(z):
+    """Wybiera ścieżki i podaje plik z biblioteki takim, jaki jest. -> False, gdy najpierw trzeba do niego włożyć napisy."""
+    if not os.path.isfile(z["path"]):
+        raise BladOffline("Nie widzę już tego filmu. Mógł zostać usunięty albo przeniesiony, albo dysk jest odłączony.")
+    if not odtwarzacz.programy():
+        STAN["zainstaluj"]()
+    rozmiar_, czas = slad(z["path"])
+    o = odtwarzacz.sonda(z["path"])
+    x = odtwarzacz.opis(o, z["path"])
+    ktore = wybierz_napisy(x["subs"], z["lang"])
+    nr = lambda typ, i: next((n for n, s in enumerate(s for s in o["streams"] if s.get("codec_type") == typ) if str(s["index"]) == str(i)), -1)
+    sub = next((s for s in x["subs"] if s["i"] == ktore), None)
+    opis = f"oryginał {x['height']}p, " + (("napisy" + (f" ({sub['name']})" if sub["name"] else "")) if sub else "bez napisów")
+    dane = {"a": nr("audio", x["pref"]), "s": nr("subtitle", ktore) if sub else -1, "note": opis}
+    if sub and sub["ok"] and (dane["s"] < 0 or odtwarzacz.przesuniecia(z["path"]).get(ktore)):
+        z.update(dane, kopia=ktore)
+        return False
+    z.update(dane, kopia="", file=z["path"], size=rozmiar_, tag=f"{z['id']}-{czas}", at=time.time(), state="gotowe")
+    return True
+
+
+def kopia_z_napisami(z):
+    folder = Path(STAN["folder"]())
+    folder.mkdir(parents=True, exist_ok=True)
+    potrzeba, wolne = os.path.getsize(z["path"]) * 1.03, shutil.disk_usage(folder).free
+    if potrzeba > wolne:
+        raise BladOffline(f"Za mało miejsca na dysku: potrzeba ok. {gb(potrzeba)}, a wolne jest {gb(wolne)}.")
+    o, out = odtwarzacz.sonda(z["path"]), folder / f"{secrets.token_hex(8)}{KONCOWKA}"
+    try:
+        with tempfile.TemporaryDirectory() as t:
+            linie, ile = linie_napisow(z["path"], z["kopia"])
+            (Path(t) / "napisy.ass").write_text(przesun_ass(linie, ile), "utf-8")
+            sprawdz_stop()
+            koduj([odtwarzacz.programy()[0], "-v", "error", "-nostdin", "-y", "-progress", "pipe:1", "-i", z["path"], "-i", "napisy.ass",
+                   "-map", f"0:{odtwarzacz.obraz(o)['index']}", "-map", "0:a?", "-map", "1:0", "-map", "0:t?", "-c", "copy",
+                   "-metadata:s:s:0", f"language={napisy.KODY.get(z['lang'], 'und')}", "-disposition:s:0", "default", "-f", "matroska", out], t, odtwarzacz.dlugosc(o))
+        z["s"] = 0
+        return out
+    except BaseException:
+        usun_plik(out)
+        raise
+
+
+def praca_oryginalow():
+    """Osobno, żeby Mac nie czekał, aż skończy się przeliczanie filmu na iPada."""
+    while True:
+        with LOCK:
+            z = next((x for x in LISTA if x["state"] == "czeka" and x.get("orig") and not x.get("kopia")), None)
+        if not z:
+            BUDZIK_ORYGINALOW.wait()
+            BUDZIK_ORYGINALOW.clear()
+            continue
+        try:
+            od_razu = oryginal(z)
+        except Exception as e:
+            od_razu = True
+            print("Offline:", type(e).__name__, e)
+            z.update(state="blad", error=str(e) if isinstance(e, (BladOffline, odtwarzacz.BladOdtwarzacza)) else f"Nie udało się przygotować pliku: {e}", at=time.time())
+        zapisz()
+        if not od_razu:
+            BUDZIK.set()
+
+
+def odswiez_oryginaly():
+    """Plik w bibliotece mógł się zmienić po dodaniu, np. dostał napisy. Wtedy wybieramy ścieżki od nowa."""
+    zmiana = False
+    with LOCK:
+        for x in LISTA:
+            if x["state"] == "gotowe" and x["file"] == x["path"]:
+                try:
+                    rozmiar_, czas = slad(x["path"])
+                except OSError:
+                    continue
+                if (rozmiar_, f"{x['id']}-{czas}") != (x["size"], x["tag"]):
+                    x["state"], zmiana = "czeka", True
+    if zmiana:
+        uruchom()
+
+
 def gb(n):
     return f"{n / 2 ** 30:.1f} GB".replace(".", ",")
 
@@ -291,7 +379,7 @@ def nie_usypiaj(tak):
 def praca():
     while True:
         with LOCK:
-            z = next((x for x in LISTA if x["state"] == "czeka"), None)
+            z = next((x for x in sorted(LISTA, key=lambda x: not x.get("kopia")) if x["state"] == "czeka" and (x.get("kopia") or not x.get("orig"))), None)
             if z:
                 z["state"] = "robi"
                 TERAZ.update(id=z["id"], proces=None, pct=0.0, eta=0, stop=False)
@@ -303,7 +391,7 @@ def praca():
         nie_usypiaj(True)
         out, blad = None, ""
         try:
-            out = przygotuj(z)
+            out = kopia_z_napisami(z) if z.get("orig") else przygotuj(z)
         except Przerwane:
             pass
         except (BladOffline, odtwarzacz.BladOdtwarzacza) as e:
@@ -314,17 +402,17 @@ def praca():
         nie_usypiaj(False)
         with LOCK:
             TERAZ.update(id="", proces=None)
-            if z not in LISTA:      # usunięto w trakcie
+            if not any(x is z for x in LISTA):      # usunięto w trakcie albo Mac chce oryginał
                 if out:
                     usun_plik(out)
             elif out:
-                z.update(state="gotowe", file=str(out), size=out.stat().st_size, at=time.time())
+                z.update(state="gotowe", file=str(out), size=out.stat().st_size, tag=z["id"], at=time.time())
             elif blad:
                 z.update(state="blad", error=blad, at=time.time())
             else:
                 z["state"] = "czeka"        # aplikacja się wyłącza
             zapisz()
-        if TERAZ["stop"] and any(x["id"] == z["id"] for x in LISTA):
+        if TERAZ["stop"] and any(x is z for x in LISTA):
             return
 
 
@@ -333,7 +421,9 @@ def uruchom():
         if STAN["watek"] is None:
             STAN["watek"] = threading.Thread(target=praca, daemon=True)
             STAN["watek"].start()
+            threading.Thread(target=praca_oryginalow, daemon=True).start()
     BUDZIK.set()
+    BUDZIK_ORYGINALOW.set()
 
 
 def zatrzymaj():
@@ -353,6 +443,9 @@ def przerwij():
 
 
 def usun_plik(p):
+    """Tylko pliki, które sami zrobiliśmy. Wpis dla Maca wskazuje na oryginał z biblioteki."""
+    if Path(p).suffix != KONCOWKA:
+        return
     try:
         Path(p).unlink(missing_ok=True)
         Path(p).parent.rmdir()      # tylko gdy pusty
@@ -397,13 +490,21 @@ def sezon(sciezka):
     return f"{n['name']}, " + (f"sezon {n['season']}" if n["season"] else "odcinki specjalne")
 
 
-def dodaj(sciezki, jezyk, sub="auto", audio=-1, burn=True, q=1080):
-    """-> (ile plików doszło do kolejki, id wszystkich o które proszono); tych samych nie robimy drugi raz"""
+def dodaj(sciezki, jezyk, sub="auto", audio=-1, burn=True, q=1080, orig=False):
+    """orig: plik bez zmian dla programu na Maca. -> (ile plików doszło do kolejki, id wszystkich o które proszono); tych samych nie robimy drugi raz"""
     ile, idy = 0, []
     with LOCK:
         for s in sciezki:
-            chce = {"path": s, "lang": jezyk, "sub": sub, "audio": audio, "burn": burn, "q": q}
-            stary = next((x for x in LISTA if {k: x.get(k) for k in chce} == chce), None)
+            chce = {"path": s, "lang": jezyk, "sub": sub, "audio": audio, "burn": burn, "q": q, **({"orig": True} if orig else {})}
+            stary = next((x for x in LISTA if {k: x.get(k) for k in chce} == chce and bool(x.get("orig")) == orig), None)
+            czeka = next((x for x in LISTA if x["path"] == s and x["state"] in W_TOKU and not x.get("orig")), None) if orig and not stary else None
+            if czeka:       # ten sam film czeka na przeliczenie, a Mac już go nie potrzebuje
+                if TERAZ["id"] == czeka["id"]:
+                    przerwij()
+                LISTA[LISTA.index(czeka)] = {**czeka, **chce, "state": "czeka", "note": ""}
+                idy.append(czeka["id"])
+                ile += 1
+                continue
             if stary and stary["state"] != "blad":
                 idy.append(stary["id"])
                 continue
@@ -434,6 +535,8 @@ def przenies(stara, nowa):
     with LOCK:
         moje = [x for x in LISTA if x["path"] == stara]
         for x in moje:
+            if x["file"] == stara:
+                x["file"] = nowa
             x["path"] = nowa
         if moje:
             zapisz()
@@ -445,13 +548,19 @@ def miejsce(sciezka):
     return {"pos": p.get("pos", 0), "dur": p.get("dur", 0), "done": p.get("done", False), "ago": max(0, round(time.time() - p["at"]))} if p.get("at") else None
 
 
+def koncowka(x):
+    return ".mp4" if not x.get("orig") else ".mkv" if x.get("kopia") else Path(x["path"]).suffix.lower()
+
+
 def lista(miejsca=False):
     """miejsca: dla aplikacji na Maca, która sama odtwarza pobrane pliki"""
+    odswiez_oryginaly()
     with LOCK:
         for x in LISTA:
             if "group" not in x:        # wpis sprzed podziału na sezony
                 x["group"] = sezon(x["path"])
-        return [{**{k: x[k] for k in ("id", "path", "name", "group", "state", "size", "note", "error")}, "got": x["got"], "sending": bool(WYSYLKI.get(x["id"])),
+        return [{**{k: x[k] for k in ("id", "path", "name", "group", "state", "size", "note", "error")}, "got": x["got"], "sending": bool(WYSYLKI.get(x["id"])), "ext": koncowka(x),
+                 **({"orig": True, "tag": x.get("tag", ""), "a": x.get("a", -1), "s": x.get("s", -1)} if x.get("orig") else {}),
                  **({"watch": miejsce(x["path"])} if miejsca else {}),
                  **({"pct": TERAZ["pct"], "eta": TERAZ["eta"]} if TERAZ["id"] == x["id"] else {})} for x in LISTA]
 
@@ -462,9 +571,16 @@ def trwa():
 
 # ---------- pobieranie ----------
 def plik(id_):
+    odswiez_oryginaly()
     with LOCK:
         x = next((x for x in LISTA if x["state"] == "gotowe" and secrets.compare_digest(x["id"].encode(), str(id_).encode())), None)
     return x if x and os.path.isfile(x["file"]) else None
+
+
+def zmienia_sie(id_):
+    """Plik istnieje, ale trzeba go jeszcze przygotować. Pobieranie ma wtedy spróbować za chwilę."""
+    with LOCK:
+        return any(x["id"] == str(id_) and x["state"] in W_TOKU for x in LISTA)
 
 
 def zakres(naglowek, rozmiar_):

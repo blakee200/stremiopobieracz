@@ -11,7 +11,9 @@ const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body
  const button=(files,text='Na iPada lub Maca',rest=[],cls='')=>el('button',{type:'button',className:cls,textContent:naMaca(text),title:'Przygotuj plik do oglądania bez internetu',disabled:!files.some(f=>f.there),onclick:guard(()=>open(files.filter(f=>f.there),rest.filter(f=>f.there)))});
  const left=s=>s>=3600?`ok. ${Math.floor(s/3600)} godz. ${Math.round(s%3600/60)} min`:s>=90?`ok. ${Math.round(s/60)} min`:'ok. minuty';
  // jeden plik: pelny wybor. Kilka: wspolna jakosc, a dzwiek i napisy dobiera aplikacja
- async function open(files,rest=[]){const D=$('fix'),one=files.length===1,S=saved();let o=null;
+ async function forMac(files){const x=await api('offline',{paths:files.map(f=>f.path),...(window.KOMADO_MAC.oryginal?{orig:true}:{q:0,burn:false})});MAC.postMessage({co:'pobierz',ids:x.ids||[]});
+  msg(files.length>1?`Pobieram na tego Maca: ${many(files.length,'plik','pliki','plików')}.`:'Pobieram na tego Maca.');if(on)load()}
+ async function open(files,rest=[]){if(MAC)return forMac(files);const D=$('fix'),one=files.length===1,S=saved();let o=null;
   if(one){D.replaceChildren(el('p',{textContent:'Sprawdzam plik…'}));D.showModal();
    try{for(;;){o=await api('offline/opcje?path='+encodeURIComponent(files[0].path));if(!o.prepare)break;if(!D.open)return;D.replaceChildren(el('p',{textContent:'Przygotowuję odtwarzacz. Za pierwszym razem potrwa to chwilę…'}));await new Promise(r=>setTimeout(r,2000))}}
    catch(e){D.close();throw e}if(!D.open)return}
@@ -28,15 +30,15 @@ const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body
    info.textContent=one&&!o.sub&&!subs.value?'Ten plik nie ma '+(st.sub_lang==='pl'?'polskich':'Twoich')+' napisów. Możesz ich najpierw poszukać przyciskiem „Sprawdź napisy”.':pic()?'Te napisy są zapisane jako obrazki, więc da się je dodać tylko na stałe.':''}
   if(subs)subs.onchange=quality;quality();
   D.replaceChildren(el('form',{className:'stack ofd',onsubmit:guard(async e=>{e.preventDefault();const b=burn.querySelector('input').checked;localStorage.offline=JSON.stringify({burn:b,q:+q.value});
-    const x=await api('offline',{paths:files.map(f=>f.path),q:+q.value,burn:b,...(one?{sub:subs.value,audio:audio?+audio.value:-1}:{})});MAC?.postMessage({co:'pobierz',ids:x.ids||[]});D.close();if(location.hash==='#pobieranie')load();else location.hash='#pobieranie';msg(MAC?'Przygotowuję. Gdy plik będzie gotowy, sam pobierze się na tego Maca.':x.added?'Przygotowuję. Gdy plik będzie gotowy, pobierzesz go tutaj.':'Ten plik jest już na liście.')})},
-   el('h2',{textContent:one?naMaca('Na iPada lub Maca'):`${naMaca('Na iPada lub Maca')}: ${many(files.length,'plik','pliki','plików')}`}),el('p',{className:'dim s',textContent:'Komado zrobi osobny plik MP4, który obejrzysz bez internetu. Oryginał zostaje bez zmian.'}),
+    const x=await api('offline',{paths:files.map(f=>f.path),q:+q.value,burn:b,...(one?{sub:subs.value,audio:audio?+audio.value:-1}:{})});D.close();if(location.hash==='#pobieranie')load();else location.hash='#pobieranie';msg(x.added?'Przygotowuję. Gdy plik będzie gotowy, pobierzesz go tutaj.':'Ten plik jest już na liście.')})},
+   el('h2',{textContent:one?'Na iPada lub Maca':`Na iPada lub Maca: ${many(files.length,'plik','pliki','plików')}`}),el('p',{className:'dim s',textContent:'Komado zrobi osobny plik MP4, który obejrzysz bez internetu. Oryginał zostaje bez zmian.'}),
    ...(audio?[fld('Dźwięk',audio)]:[]),...(subs?[fld('Napisy',subs)]:[el('p',{className:'s',textContent:'Do każdego pliku trafią napisy w Twoim języku, jeśli je ma.'})]),how,fld('Jakość',q),info,
    el('div',{className:'row'},...(one&&rest.length>1?[el('button',{type:'button',textContent:`Cały sezon (${rest.length})`,title:'Przygotuj wszystkie pobrane odcinki tego sezonu',onclick:guard(()=>open(rest))})]:[]),el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),el('button',{className:'main',textContent:'Przygotuj'}))));if(!D.open)D.showModal()}
  const BUSY=x=>x.state==='robi'||x.state==='czeka';
  // aplikacja na Maca pobiera sama, takze po zamknieciu okna, i podaje tu stan swoich plikow: {id:{state,pct}}
  let mine={};window.komadoMac=m=>{mine=m;if(on&&!held)show()};
  const TU={czeka:'czeka na pobranie na tego Maca',siec:'czeka na połączenie',pauza:'pobieranie wstrzymane',gotowe:'jest na tym Macu',blad:'nie udało się pobrać na tego Maca'},onMac=x=>{const m=mine[x.id];return m&&(m.state==='pobiera'?`pobiera się na tego Maca: ${m.pct}%`:TU[m.state])};
- const take=x=>{if(MAC)return void MAC.postMessage({co:'pobierz',ids:[x.id]});const n=x.name.replace(/[<>:"/\\|?*%#]/g,' ')+'.mp4',a=el('a',{href:'/offline/'+x.id+'/'+encodeURIComponent(n),download:n});document.body.append(a);a.click();a.remove()};
+ const take=x=>{if(MAC)return void MAC.postMessage({co:'pobierz',ids:[x.id]});const n=x.name.replace(/[<>:"/\\|?*%#]/g,' ')+x.ext,a=el('a',{href:'/offline/'+x.id+'/'+encodeURIComponent(n),download:n});document.body.append(a);a.click();a.remove()};
  // caly sezon: odcinki po kolei, bo przegladarka na iPadzie gubi kilka pobran zaczetych naraz. Nastepny rusza, gdy serwer wyslal poprzedni do konca
  // odcinek przygotowany dwa razy liczy sie raz (nowszy), a pobrane juz odcinki pomijamy, chyba ze pobrane sa wszystkie
  let run_=null;const todo=g=>{const l=[...new Map(items.filter(x=>x.group===g&&x.state!=='blad').map(x=>[x.path,x])).values()],fresh=l.filter(x=>MAC?!mine[x.id]||mine[x.id].state==='blad':!x.got);return fresh.length?fresh:l};

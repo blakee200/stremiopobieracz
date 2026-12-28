@@ -147,9 +147,9 @@ final class Vlc {
             NSLog("Komado: w libvlc brakuje %@", brak.joined(separator: ", "))
             return nil
         }
-        let argumenty = ["--no-video-title-show", "--no-osd", "--no-stats", "--no-snapshot-preview", "--no-sub-autodetect-file", "--no-metadata-network-access"].map { strdup($0) }
+        let argumenty = ["--no-video-title-show", "--no-osd", "--no-stats", "--no-snapshot-preview", "--no-sub-autodetect-file", "--no-metadata-network-access"].map { (s: String) -> UnsafeMutablePointer<CChar> in strdup(s) }
         defer { argumenty.forEach { free($0) } }
-        guard let s = argumenty.map({ UnsafePointer<CChar>($0) }).withUnsafeBufferPointer({ nowy(Int32($0.count), $0.baseAddress) }) else {
+        guard let s = argumenty.map({ Optional(UnsafePointer<CChar>($0)) }).withUnsafeBufferPointer({ nowy(Int32($0.count), $0.baseAddress) }) else {
             NSLog("Komado: libvlc nie wystartowało")
             return nil
         }

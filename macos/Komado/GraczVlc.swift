@@ -18,6 +18,7 @@ final class GraczVlc: ObservableObject {
     private(set) lazy var widok = PlotnoVlc(self)
 
     private let vlc: Vlc, gracz: Vlc.W, pozycja: Pozycja
+    private var klatki: Klatki?
     private var zegar: Timer?, ruszyl = false, zapisany = Date(), ruch = Date(), czuwanie: NSObjectProtocol?
 
     init(_ v: Vlc, _ p: Pozycja) {
@@ -33,7 +34,13 @@ final class GraczVlc: ObservableObject {
     }
 
     func graj() {
-        vlc.widok(gracz, Unmanaged.passUnretained(widok.obraz).toOpaque())
+        if Klatki.potrzebne {
+            widok.obraz.wantsLayer = true
+            klatki = Klatki(widok.obraz.layer!)
+            klatki?.podlacz(vlc, gracz)
+        } else {
+            vlc.widok(gracz, Unmanaged.passUnretained(widok.obraz).toOpaque())
+        }
         _ = vlc.graj(gracz)
         czuwanie = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "Film")
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.sprawdz() }
@@ -109,11 +116,11 @@ final class GraczVlc: ObservableObject {
         zegar?.invalidate()
         zegar = nil
         if let c = czuwanie { ProcessInfo.processInfo.endActivity(c); czuwanie = nil }
-        let (v, g, w) = (vlc, gracz, widok)
+        let (v, g, w, k) = (vlc, gracz, widok, klatki)
         DispatchQueue.global(qos: .userInitiated).async {
             v.stop(g)
             v.zwolnijGracza(g)
-            DispatchQueue.main.async { _ = w }      // widok musi przeżyć zatrzymanie
+            DispatchQueue.main.async { _ = (w, k) }      // widok musi przeżyć zatrzymanie
         }
     }
 }

@@ -95,7 +95,15 @@ final class Vlc {
     typealias FListaNapisow = @convention(c) (W) -> UnsafeMutableRawPointer?
     typealias FZwolnijListe = @convention(c) (UnsafeMutableRawPointer) -> Void
     typealias FZdjecie = @convention(c) (W, UInt32, UnsafePointer<CChar>, UInt32, UInt32) -> Int32
+    typealias Ja = UnsafeMutableRawPointer
+    typealias FFormat = @convention(c) (UnsafeMutablePointer<Ja>?, UnsafeMutablePointer<CChar>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<UInt32>?) -> UInt32
+    typealias FKlatka = @convention(c) (Ja?, UnsafeMutablePointer<Ja?>?) -> Ja?
+    typealias FPoKlatce = @convention(c) (Ja?, Ja?, UnsafePointer<Ja?>?) -> Void
+    typealias FPokaz = @convention(c) (Ja?, Ja?) -> Void
+    typealias FNaFormat = @convention(c) (W, FFormat?, (@convention(c) (Ja?) -> Void)?) -> Void
+    typealias FNaKlatki = @convention(c) (W, FKlatka?, FPoKlatce?, FPokaz?, Ja?) -> Void
     let silnik: W
+    let naFormat: FNaFormat, naKlatki: FNaKlatki
     let media: FMedia
     let opcja: FOpcja
     let zwolnijMedia: FZwolnijMedia
@@ -143,7 +151,8 @@ final class Vlc {
               let naGlosnosc = f("audio_set_volume", FNaGlosnosc.self),
               let napisy = f("video_get_spu", FGraj.self), let naNapisy = f("video_set_spu", FNaGlosnosc.self), let listaNapisow = f("video_get_spu_description", FListaNapisow.self),
               let dzwiek = f("audio_get_track", FGraj.self), let naDzwiek = f("audio_set_track", FNaGlosnosc.self), let listaDzwieku = f("audio_get_track_description", FListaNapisow.self),
-              let zwolnijListe = f("track_description_list_release", FZwolnijListe.self), let zdjecie = f("video_take_snapshot", FZdjecie.self) else {
+              let zwolnijListe = f("track_description_list_release", FZwolnijListe.self), let zdjecie = f("video_take_snapshot", FZdjecie.self),
+              let naFormat = f("video_set_format_callbacks", FNaFormat.self), let naKlatki = f("video_set_callbacks", FNaKlatki.self) else {
             NSLog("Komado: w libvlc brakuje %@", brak.joined(separator: ", "))
             return nil
         }
@@ -154,6 +163,7 @@ final class Vlc {
             return nil
         }
         silnik = s
+        self.naFormat = naFormat; self.naKlatki = naKlatki
         self.media = media; self.opcja = opcja; self.zwolnijMedia = zwolnijMedia; self.gracz = gracz; self.zwolnijGracza = zwolnijGracza
         self.widok = widok; self.graj = graj; self.pauza = pauza; self.stop = stop; self.stan = stan; self.czas = czas; self.naCzas = naCzas; self.dlugosc = dlugosc
         self.naGlosnosc = naGlosnosc; self.napisy = napisy; self.naNapisy = naNapisy; self.listaNapisow = listaNapisow

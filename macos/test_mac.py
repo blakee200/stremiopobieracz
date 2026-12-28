@@ -217,7 +217,7 @@ def testy(app, nowsza, procesy):
     czekaj(lambda: "sizes" in pc("offline/opcje?path=" + quote(e1)), 300, 2)       # za pierwszym razem komputer instaluje ffmpeg
     js(f"location.hash='#ogladaj/'+encodeURIComponent({json.dumps(e1)})")
     gra = czekaj(lambda: js("const v=document.querySelector('#od video');return v&&v.currentTime>2&&!v.paused"), 90)
-    ok("film z komputera gra w oknie", gra, js("const v=document.querySelector('#od video');return v?[v.currentTime,v.paused,v.error&&v.error.message,document.querySelector('#od').innerText]:0"))
+    ok("film z komputera gra w oknie", gra, js("const v=document.querySelector('#od video'),b=v&&v.buffered,t=c=>window.MediaSource&&MediaSource.isTypeSupported('video/mp4; codecs=\"'+c+'\"');return v?[v.currentTime,v.paused,v.readyState,v.error&&v.error.message,b.length&&[b.start(0),b.end(0)],t('av01.0.05M.10'),t('avc1.64001f'),t('opus'),t('av01.0.05M.10, opus'),performance.getEntriesByType('resource').slice(-6).map(x=>x.name.slice(-140))]:0"))
     zrzut("odtwarzacz")
     js("location.hash='#pobieranie'")
 

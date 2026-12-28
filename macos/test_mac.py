@@ -161,7 +161,8 @@ def media():
     (T / "pl.srt").write_text("".join(f"{i + 1}\n00:00:{3 * i + 1:02d},000 --> 00:00:{3 * i + 3:02d},000\nZażółć gęślą jaźń {i}\n\n" for i in range(19)))
     for n in (1, 2):
         ffmpeg("-f", "lavfi", "-i", f"testsrc2=s=1280x720:r=24:d=60,noise=alls={20 * n}:allf=t", "-f", "lavfi", "-i", f"sine=f={440 * n}:d=60", "-i", T / "pl.srt", "-map", 0, "-map", 1, "-map", 2,
-               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-b:v", "3M", "-c:a", "aac", "-c:s", "copy", "-metadata:s:a:0", "language=eng", "-metadata:s:s:0", "language=pol", s / f"Test Show S01E0{n}.mkv")
+               # pierwszy odcinek jest w AV1, którego procesory przed M3 nie odtwarzają sprzętowo
+               *(["-c:v", "libsvtav1", "-preset", "11", "-pix_fmt", "yuv420p10le", "-b:v", "3M", "-c:a", "libopus"] if n == 1 else ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-b:v", "3M", "-c:a", "aac"]), "-c:s", "copy", "-metadata:s:a:0", "language=eng", "-metadata:s:s:0", "language=pol", s / f"Test Show S01E0{n}.mkv")
     (T / "pc/config.json").write_text(json.dumps({"addons": [{"name": "T", "url": "http://127.0.0.1:9/manifest.json"}], "movie_dir": str(T / "pc/m/Filmy"), "series_dir": str(T / "pc/m/Seriale"),
                                                   "zdalny": {"host": f"127.0.0.1:{PROXY}", "login": SIEC["konto"]}}))
 
@@ -216,7 +217,7 @@ def testy(app, nowsza, procesy):
     czekaj(lambda: "sizes" in pc("offline/opcje?path=" + quote(e1)), 300, 2)       # za pierwszym razem komputer instaluje ffmpeg
     js(f"location.hash='#ogladaj/'+encodeURIComponent({json.dumps(e1)})")
     gra = czekaj(lambda: js("const v=document.querySelector('#od video');return v&&v.currentTime>2&&!v.paused"), 90)
-    ok("film z komputera gra w oknie", gra, js("const v=document.querySelector('#od video');return v?[v.currentTime,v.paused,v.error&&v.error.message,document.querySelector('#od').innerText]:0"))
+    ok("film z komputera gra w oknie", gra, js("const v=document.querySelector('#od video'),b=v&&v.buffered,t=c=>window.MediaSource&&MediaSource.isTypeSupported('video/mp4; codecs=\"'+c+'\"');return v?[v.currentTime,v.paused,v.readyState,v.error&&v.error.message,b.length&&[b.start(0),b.end(0)],t('av01.0.05M.10'),t('avc1.64001f'),t('opus'),t('av01.0.05M.10, opus'),performance.getEntriesByType('resource').slice(-6).map(x=>x.name.slice(-140))]:0"))
     zrzut("odtwarzacz")
     js("location.hash='#pobieranie'")
 
@@ -224,9 +225,13 @@ def testy(app, nowsza, procesy):
     SIEC.update(tnij=2, wolno=6_000_000)
     czekaj(lambda: js("OFL.open([1,2].map(n=>({path:p.replace('E01','E0'+n)})));return true".replace("p.replace", json.dumps(e1) + ".replace")))
     czekaj(lambda: js("return !!document.querySelector('.ofd .main')"))
-    js("document.querySelector('.ofd input[value=\"0\"]').click();document.querySelector('.ofd select').value='0';document.querySelector('.ofd .main').click()")
+    ok("w oknie jest tylko jakość", js("return document.querySelectorAll('.ofd select').length===1&&!document.querySelector('.ofd input')&&document.querySelector('.ofd select').value==='0'"))
+    zrzut("okno-jakosc")
+    teraz = time.time()
+    js("document.querySelector('.ofd .main').click()")
     ok("oba odcinki na liście", czekaj(lambda: len(mac("stan")["lista"]) == 2), mac("stan")["lista"])
     czekaj(lambda: any(x["stan"] == "pobiera" and x["bajty"] for x in mac("stan")["lista"]), 120, .1)
+    ok("oryginał rusza od razu", time.time() - teraz < 15, time.time() - teraz)
     mac("pobrane")
     zrzut("pobieranie")
     mac("komado")
@@ -239,13 +244,13 @@ def testy(app, nowsza, procesy):
     na_pc = {x["id"]: x["file"] for x in json.loads((T / "pc/offline.json").read_text())}
     suma = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
     ok("pliki takie same jak na komputerze", all(suma(T / "filmy" / x["plik"]) == suma(na_pc[x["id"]]) for x in l))
-    ok("nazwy i folder sezonu", sorted(x["plik"] for x in l) == [f"Test Show, sezon 1/Test Show S01E0{n}.mp4" for n in (1, 2)], [x["plik"] for x in l])
+    ok("nazwy i folder sezonu", sorted(x["plik"] for x in l) == [f"Test Show, sezon 1/Test Show S01E0{n}.mkv" for n in (1, 2)], [x["plik"] for x in l])
     ok("nic nie zostało po pobieraniu", not os.listdir(T / "filmy/.pobieranie"))
 
     # ponowne uruchomienie w połowie pobierania
     SIEC["wolno"] = 1_500_000
-    js("await api('offline',{paths:[p],q:0,burn:false,sub:''}).then(x=>MAC.postMessage({co:'pobierz',ids:x.ids}))".replace("[p]", f"[{json.dumps(e1)}]"))
-    czekaj(lambda: any(x["stan"] == "pobiera" and x["bajty"] > 1_000_000 for x in mac("stan")["lista"]), 60, .1)
+    js("await api('offline',{paths:[p],q:720,burn:false}).then(x=>MAC.postMessage({co:'pobierz',ids:x.ids}))".replace("[p]", f"[{json.dumps(e1)}]"))
+    czekaj(lambda: any(x["stan"] == "pobiera" and x["bajty"] > 1_000_000 for x in mac("stan")["lista"]), 120, .1)
     trzeci = mac("stan")["lista"][-1]["id"]
     m.kill()
     m.wait()
@@ -254,8 +259,12 @@ def testy(app, nowsza, procesy):
     procesy.append(m)
     ok("po zabiciu programu dokańcza od przerwanego miejsca", czekaj(gotowe, 60) and SIEC["zakresy"] and SIEC["zakresy"][0], SIEC["zakresy"])
     ok("wznowiony plik jest cały", suma(T / "filmy" / mac("stan")["lista"][-1]["plik"]) == suma({x["id"]: x["file"] for x in json.loads((T / "pc/offline.json").read_text())}[trzeci]))
+    mac("graj", id=trzeci)
+    ok("przeliczony MP4 też gra, z napisami", czekaj(lambda: 1 < mac("stan")["czas"] < 5 and mac("stan")["napisy"], 20, .1), mac("stan"))
+    mac("stopfilm")
     mac("usun", id=trzeci)
-    ok("usunięty z Maca, oryginał zostaje", len([p for p in (T / "filmy").rglob("*.mp4")]) == 2 and os.path.exists(e1))
+    ok("usunięty z Maca, oryginał zostaje", len([p for p in (T / "filmy").rglob("*.mkv")]) == 2 and not list((T / "filmy").rglob("*.mp4")) and os.path.exists(e1))
+    ok("odtwarzacz pobrał się sam", czekaj(lambda: mac("stan")["silnik"], 120), mac("stan")["silnik"])
 
     # bez internetu
     SIEC["zyje"] = False
@@ -272,6 +281,9 @@ def testy(app, nowsza, procesy):
     ok("pobrany odcinek gra bez internetu", czekaj(lambda: mac("stan")["czas"] > 3, 30), mac("stan"))
     ok("polskie napisy same się włączyły", mac("stan")["napisy"] != "", mac("stan")["napisy"])
     zrzut("offline-film")
+    p = T / "offline-film.png"
+    jasnosc = subprocess.run(["ffmpeg", "-v", "error", "-i", str(p), "-vf", "scale=64:36,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+    ok("widać obraz, a nie czarne okno", jasnosc and sum(jasnosc) / len(jasnosc) > 30, sum(jasnosc) / max(1, len(jasnosc)))
     mac("przewin", t=30)
     czekaj(lambda: mac("stan")["czas"] > 32, 20)
     mac("stopfilm")

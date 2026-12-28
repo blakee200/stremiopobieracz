@@ -194,7 +194,7 @@ setInterval(()=>{if(!cur||!F||tv)return;if(held&&(!flow||ahead()>=8||Q[0]?.end||
 async function put(d,g){for(;;){await idle();if(g!==gen)return false;if(v.error)throw bad('B1','Przeglądarka nie umie odtworzyć tego pliku.',VERR());
  try{sb.appendBuffer(d);await idle();return g===gen}catch(e){if(e.name!=='QuotaExceededError')throw e;const c=v.currentTime;if(v.buffered.length&&v.buffered.start(0)<c-6){sb.remove(0,c-5);await idle()}await sleep(400)}}}
 // jakosc: nizsza jest przeliczana na biezaco i ma gorna granice transferu. Oryginal zostaje, gdy i tak jest lzejszy
-const plain=(f=F,a=aud)=>!!f.codec&&MediaSource.isTypeSupported(type('copy',f,a)),gb=k=>k?', ok. '+dec((k*3600/8e6).toFixed(1))+' GB/godz.':'';
+const DULL=new Set,plain=(f=F,a=aud)=>!!f.codec&&!DULL.has(f.codec)&&MediaSource.isTypeSupported(type('copy',f,a)),gb=k=>k?', ok. '+dec((k*3600/8e6).toFixed(1))+' GB/godz.':'';
 function best(f,a){const ok=plain(f,a),can=Object.keys(f.rates).map(Number).filter(h=>h<=Math.max(f.height,360)&&(!ok||!f.rate||f.rates[h]<f.rate*.9)).sort((x,y)=>y-x),
  k=!S.q||ok&&f.rate&&f.rate<=f.rates[S.q]?0:can.find(h=>h<=S.q)||0;return{ok,can,k,mode:k||!ok?'h264':'copy'}}
 const voice=f=>{const lng=l=>f.audio.find(a=>a.lang===l);return(S.pick&&S.pick.key===f.key&&lng(S.pick.lang)||f.audio.find(a=>a.i===f.pref)||S.audio&&lng(S.audio)||f.audio.find(a=>a.main)||f.audio[0])?.i??-1},
@@ -206,6 +206,9 @@ function quality(){const b=best(F,aud),{ok,can}=b;q=b.k;mode=b.mode;
 let again_=0;
 function recode(){if(!cur)return;if(mode==='h264')return fail('Nie udało się odtworzyć tego pliku.','B1',VERR());const t=now();if(moved&&Date.now()-again_>60000){again_=Date.now();return start(t)}mode='h264';flash('Przekodowuję obraz');start(t)}
 v.onerror=()=>{if(cur&&v.error&&v.getAttribute('src')){report('B1',VERR());recode()}};
+// Safari potrafi obiecac AV1, ktorego Mac nie umie odtworzyc: film jest wczytany, a obrazu nie ma i nie ma tez bledu
+let dull=0;setInterval(()=>{const b=v.buffered,n=b.length;if(!cur||!F||tv||mode!=='copy'||v.readyState!==1||!n||b.end(n-1)-Math.max(v.currentTime,b.start(0))<8)return void(dull=0);if(++dull<4)return;
+ dull=0;DULL.add(F.codec);report('B1','film wczytany, ale bez obrazu: '+F.codec);mode='h264';flash('Przekodowuję obraz');start(now())},1000);
 const play=()=>{want=true;v.play().catch(e=>{if(e.name==='NotAllowedError'){light();want=false;note();ui();if(PAD())flash('Naciśnij raz dowolny klawisz albo kliknij, a film ruszy')}})};
 function seek(t,by){if(!F)return;t=Math.min(Math.max(0,t),Math.max(0,F.dur-.5));if(tv){tv.pos=t;tvAt=Date.now();clearTimeout(seekT);seekT=setTimeout(()=>tvDo('seek',t),350);return ui()}if(!by)for(const k of['op','ed'])if(segs[k]&&t>=segs[k][0]&&t<segs[k][1])free[k]=true;
  stay=false;card();clearTimeout(seekT);const s=span(t),e=span(v.currentTime)?.[1];if(s||flow&&target===null&&e&&t>=e&&t<Math.max(e,qEnd())+8){ran=false;hold(false);target=null;own=v.currentTime=t}else{target=t;note(true);seekT=setTimeout(()=>{start(t)},180)}

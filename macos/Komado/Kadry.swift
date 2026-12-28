@@ -3,13 +3,14 @@ import AVFoundation
 import AppKit
 
 enum Kadry {
-    private static let folder = Stale.dane.appendingPathComponent("kadry", isDirectory: true)
-    private static func plik(_ id: String) -> URL { folder.appendingPathComponent(id + ".jpg") }
+    static let folder = Stale.dane.appendingPathComponent("kadry", isDirectory: true)
+    static func plik(_ id: String) -> URL { folder.appendingPathComponent(id + ".jpg") }
 
     static func usun(_ id: String) { try? FileManager.default.removeItem(at: plik(id)) }
 
     @MainActor static func kadr(_ p: Pozycja) async -> NSImage? {
         if let i = NSImage(contentsOf: plik(p.id)) { return i }
+        if p.oryginal == true { return nil }        // kadr zapisze GraczVlc przy pierwszym oglądaniu
         let film = AVURLAsset(url: p.adresPliku), g = AVAssetImageGenerator(asset: film)
         g.appliesPreferredTrackTransform = true
         g.maximumSize = CGSize(width: 480, height: 270)

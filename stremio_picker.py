@@ -587,6 +587,9 @@ def offline_add(body):
     q = int(body.get("q") or 0)
     if not paths or q and q not in odtwarzacz.JAKOSCI:
         raise AppError("Nie wiem, co przygotować.")
+    if body.get("orig"):        # program na Maca odtwarza kazdy format, wiec nie ma o co pytac ani czego przeliczac
+        added, ids = offline.dodaj(paths, load_config()["sub_lang"], burn=False, q=0, orig=True)
+        return {"added": added, "ids": ids}
     added, ids = offline.dodaj(paths, load_config()["sub_lang"], str(body.get("sub", "auto")), int(body.get("audio", -1)), bool(body.get("burn")), q)
     return {"added": added, "ids": ids}
 
@@ -4135,9 +4138,11 @@ class Handler(BaseHTTPRequestHandler):
     def send_offline(self, nr):
         """Gotowy plik jako zalacznik. Z czescia pliku (Range), zeby przerwane pobieranie dalo sie wznowic."""
         x = offline.plik(nr)
+        if not x and offline.zmienia_sie(nr):
+            return self.send(503, "Plik jeszcze się przygotowuje. Spróbuj za chwilę.", "text/plain")
         if not x:
             return self.send(404, "Tego pliku już nie ma. Przygotuj go w Komado jeszcze raz.", "text/plain")
-        size, tag, name = os.path.getsize(x["file"]), f'"{x["id"]}"', clean(x["name"]) + ".mp4"
+        size, tag, name = os.path.getsize(x["file"]), f'"{x.get("tag") or x["id"]}"', clean(x["name"]) + offline.koncowka(x)
         part = offline.zakres(self.headers.get("Range"), size) if self.headers.get("If-Range", tag) == tag else None
         if part is False:
             self.send_response(416)
@@ -4146,7 +4151,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.end_headers()
         a, b = part or (0, size - 1)
         self.send_response(206 if part else 200)
-        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Type", "video/mp4" if name.endswith(".mp4") else "video/x-matroska")
         self.send_header("Content-Length", str(b - a + 1))
         if part:
             self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
@@ -5241,11 +5246,12 @@ async function libItem(key,sea){const[m,rec]=await Promise.all([api('biblioteka/
  if(ser){const all=[...new Set(m.files.map(f=>f.season))],body=el('div',{className:'stack',style:'gap:16px'}),dn=el('span',{style:'display:contents'}),name=s=>s?'Sezon '+s:'Specjalne',next=nextUp(m,rec.find(x=>x.key===key)?.path);
   czyn.append(...SER.hero(next,all.filter(Boolean).length>1),dn,...heroMenu,...(next?KADR.left(next.watch.pos,next.watch.dur):[]));
   const show=s=>{sea=libItem.sea=s;const miss=m.missing.filter(e=>e.season===s),l=m.files.filter(f=>f.season===s);dn.replaceChildren(SER.down(l,s?`Pobierz cały sezon ${s} na iPada lub Maca`:'Pobierz odcinki specjalne na iPada lub Maca',[]));
+   const list=SER.list(m,s,hs,more),[wyb,bar]=SER.pick(l,x=>[...mark(x,'odcinki','Odcinki oznaczone jako'),SER.down(x,'Pobierz zaznaczone na iPada lub Maca',[],naMaca('Na iPada lub Maca'))]);
    body.replaceChildren(el('div',{className:'row sez'},...all.map(x=>{const b=el('button',{type:'button',className:'chip',textContent:name(x),onclick:()=>show(x)});b.setAttribute('aria-pressed',x===s);return b}),
-    ...(m.other||[]).map(x=>{const b=UI.both(el('button',{type:'button',className:'chip brak',title:'Niepobrany, wybierz odcinki',onclick:guard(()=>libGet(m,x,[]))}),'down',name(x));b.ariaLabel=name(x)+', niepobrany, wybierz odcinki';return b}),el('span',{className:'gap'}),
+    ...(m.other||[]).map(x=>{const b=UI.both(el('button',{type:'button',className:'chip brak',title:'Niepobrany, wybierz odcinki',onclick:guard(()=>libGet(m,x,[]))}),'down',name(x));b.ariaLabel=name(x)+', niepobrany, wybierz odcinki';return b}),el('span',{className:'gap'}),...(l.length>1?[wyb]:[]),
     ...(miss.length?[el('button',{type:'button',className:'bare',title:'Nie masz odcinków: '+spans(miss.map(e=>e.episode)),textContent:'Pobierz brakujące ('+miss.length+')',onclick:guard(()=>libGet(m,s,miss))})]:[]),
     ...(all.length>1?UI.menu('Więcej: '+name(s).toLowerCase(),[...mark(l,s?'sezon':'odcinki specjalne',s?`Sezon ${s} oznaczony jako`:'Odcinki specjalne oznaczone jako'),el('button',{type:'button',textContent:s?'Usuń sezon':'Usuń specjalne',disabled:!l.some(f=>f.there),onclick:()=>libDel(m,l,`„${m.name}”, ${s?'sezon '+s:'odcinki specjalne'}`)})]):[])),
-    SER.list(m,s,hs,more),...noSubsAll(l));KADR.move()};show(all.includes(sea)?sea:all[0]);under.push(body)}
+    list,bar,...noSubsAll(l));KADR.move()};show(all.includes(sea)?sea:all[0]);under.push(body)}
  else{const row=(f,...x)=>[UI.both(el('button',{className:(one?'main ':'')+'hero',type:'button',disabled:!f.there,onclick:()=>watch(f.path)}),'play',f.watch.pos>5?'Wznów':'Oglądaj'),SER.down([f],'Pobierz na iPada lub Maca',[]),...x,...KADR.left(f.watch.pos,f.watch.dur)],gone=f=>f.there?[]:[el('p',{className:'err s',textContent:'Dysk jest odłączony.'})],why=f=>f.no_subs?.tekst?[noSubs([f],'Czemu bez napisów')]:[];under.push(SAG.line(m.id));
   if(one){const f=m.files[0];czyn.append(...row(f,...heroMenu));under.push(f.ui[1],...gone(f),...why(f))}
   else{czyn.append(...heroMenu);under.push(...m.files.map(f=>el('div',{className:'stack plik'},el('div',{className:'czyn'},...row(f,...UI.menu('Więcej: '+f.name,more(f,`„${f.name}”`)))),el('div',{className:'s dim',textContent:SER.facts(f)+'\n'+f.name}),f.ui[1],...gone(f),...why(f))))}}

@@ -14,7 +14,7 @@ struct Pozycja: Codable, Identifiable, Equatable {
     var opis = ""
     var tag: String?                // zmienia się razem z plikiem na komputerze
     var koncowka: String?
-    var oryginal: Bool?, dzwiek: Int?, napisy: Int?
+    var oryginal: Bool?, dzwiek: Int?, napisy: Int?, karta: Bool?       // karta: obraz musi rysować karta graficzna
     // oglądanie
     var pos = 0.0, dur = 0.0, obejrzane = false, kiedy = 0.0, wyslane = true
 
@@ -210,6 +210,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDataDelegate {
                 lista[i].oryginal = x.orig
                 lista[i].dzwiek = x.a
                 lista[i].napisy = x.s
+                lista[i].karta = x.gpu
                 lista[i].opis = zadanie == nil ? "" : "W kolejce"
             case "blad": zle(i, x.error.isEmpty ? "Komputer nie przygotował tego pliku." : x.error)
             case "robi": lista[i].opis = "Komputer przygotowuje plik: \(Int(x.pct ?? 0))%"

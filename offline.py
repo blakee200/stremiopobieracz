@@ -22,7 +22,7 @@ import napisy
 import odtwarzacz
 
 LOCK = threading.RLock()
-LISTA = []                  # {"id", "path", "name", "sub", "audio", "burn", "q", "state", "size", "file", "note", "error", "at", "got"}, dla Maca też "orig", "tag", "a", "s", "kopia"
+LISTA = []                  # {"id", "path", "name", "sub", "audio", "burn", "q", "state", "size", "file", "note", "error", "at", "got"}, dla Maca też "orig", "tag", "a", "s", "gpu", "kopia"
 STAN = {"plik": None, "folder": None, "zainstaluj": None, "watek": None, "wysylane": 0}
 WYSYLKI = {}                # id -> ile połączeń właśnie pobiera ten plik
 TERAZ = {"id": "", "proces": None, "pct": 0.0, "eta": 0, "stop": False}
@@ -276,7 +276,8 @@ def oryginal(z):
     nr = lambda typ, i: next((n for n, s in enumerate(s for s in o["streams"] if s.get("codec_type") == typ) if str(s["index"]) == str(i)), -1)
     sub = next((s for s in x["subs"] if s["i"] == ktore), None)
     opis = f"oryginał {x['height']}p, " + (("napisy" + (f" ({sub['name']})" if sub["name"] else "")) if sub else "bez napisów")
-    dane = {"a": nr("audio", x["pref"]), "s": nr("subtitle", ktore) if sub else -1, "note": opis}
+    dane = {"a": nr("audio", x["pref"]), "s": nr("subtitle", ktore) if sub else -1, "note": opis,
+            "gpu": x["height"] > 1080 or odtwarzacz.obraz(o).get("color_transfer") in odtwarzacz.HDR}
     if sub and sub["ok"] and (dane["s"] < 0 or odtwarzacz.przesuniecia(z["path"]).get(ktore)):
         z.update(dane, kopia=ktore)
         return False
@@ -560,7 +561,7 @@ def lista(miejsca=False):
             if "group" not in x:        # wpis sprzed podziału na sezony
                 x["group"] = sezon(x["path"])
         return [{**{k: x[k] for k in ("id", "path", "name", "group", "state", "size", "note", "error")}, "got": x["got"], "sending": bool(WYSYLKI.get(x["id"])), "ext": koncowka(x),
-                 **({"orig": True, "tag": x.get("tag", ""), "a": x.get("a", -1), "s": x.get("s", -1)} if x.get("orig") else {}),
+                 **({"orig": True, "tag": x.get("tag", ""), "a": x.get("a", -1), "s": x.get("s", -1), "gpu": x.get("gpu", False)} if x.get("orig") else {}),
                  **({"watch": miejsce(x["path"])} if miejsca else {}),
                  **({"pct": TERAZ["pct"], "eta": TERAZ["eta"]} if TERAZ["id"] == x["id"] else {})} for x in LISTA]
 

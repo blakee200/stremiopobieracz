@@ -38,7 +38,7 @@ struct PlikNaKomputerze: Decodable {
     let id: String, path: String, name: String, group: String, state: String, size: Int64, error: String
     let pct: Double?
     let watch: Miejsce?
-    let ext: String?, tag: String?, orig: Bool?, a: Int?, s: Int?     // orig: plik bez zmian, a i s: która ścieżka dźwięku i napisów
+    let ext: String?, tag: String?, orig: Bool?, a: Int?, s: Int?, gpu: Bool?     // orig: plik bez zmian, a i s: która ścieżka dźwięku i napisów, gpu: 4K albo HDR
 }
 
 enum Siec {

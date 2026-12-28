@@ -19,6 +19,7 @@ final class GraczVlc: ObservableObject {
 
     private let vlc: Vlc, gracz: Vlc.W, pozycja: Pozycja
     private var klatki: Klatki?
+    private let naKlatkach: Bool
     private var zegar: Timer?, ruszyl = false, zapisany = Date(), ruch = Date(), czuwanie: NSObjectProtocol?
 
     init(_ v: Vlc, _ p: Pozycja) {
@@ -28,13 +29,15 @@ final class GraczVlc: ObservableObject {
         var opcje = p.pos > 5 ? [":start-time=\(p.pos)"] : []
         if let a = p.dzwiek, a >= 0 { opcje.append(":audio-track=\(a)") }
         if let s = p.napisy, s >= 0 { opcje.append(":sub-track=\(s)") }
+        naKlatkach = p.karta != true || !Klatki.jestOpenGL
+        if naKlatkach { opcje += [":avcodec-hw=none", ":codec=dav1d,avcodec,all"] }     // napisów nie da się nałożyć na klatkę z pamięci karty
         opcje.forEach { v.opcja(m, $0) }
         gracz = v.gracz(m)!
         v.zwolnijMedia(m)
     }
 
     func graj() {
-        if Klatki.potrzebne {
+        if naKlatkach {
             widok.obraz.wantsLayer = true
             klatki = Klatki(widok.obraz.layer!)
             klatki?.podlacz(vlc, gracz)

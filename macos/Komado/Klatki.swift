@@ -1,21 +1,19 @@
-// Zapasowy obraz dla libVLC: tam, gdzie system nie daje OpenGL (np. w maszynie wirtualnej), sami pokazujemy gotowe klatki.
+// Obraz z libVLC jako gotowe klatki, które pokazujemy sami. OpenGL, którym rysuje samo VLC, Apple uznało za przestarzały,
+// więc zostawiamy mu tylko 4K i HDR, bo tam procesor byłby za wolny, a kolory bez karty graficznej są wyblakłe.
 import AppKit
 import CoreVideo
 import OpenGL
 
 final class Klatki {
-    /// Zwykle obraz rysuje samo VLC przez OpenGL. Sprawdzamy raz, czy system na to pozwala.
-    static let potrzebne: Bool = {
-        #if TESTY
-        if Stale.srodowisko["KOMADO_KLATKI"] != nil { return true }
-        #endif
+    /// Czy system pozwala rysować przez OpenGL (w maszynie wirtualnej nie).
+    static let jestOpenGL: Bool = {
         var format: CGLPixelFormatObj?, ile: GLint = 0, kontekst: CGLContextObj?
         let a: [CGLPixelFormatAttribute] = [kCGLPFAAccelerated, kCGLPFADoubleBuffer, kCGLPFAAllowOfflineRenderers, CGLPixelFormatAttribute(0)]
-        guard CGLChoosePixelFormat(a, &format, &ile) == kCGLNoError, let format else { return true }
+        guard CGLChoosePixelFormat(a, &format, &ile) == kCGLNoError, let format else { return false }
         defer { CGLReleasePixelFormat(format) }
-        guard CGLCreateContext(format, nil, &kontekst) == kCGLNoError, let kontekst else { return true }
+        guard CGLCreateContext(format, nil, &kontekst) == kCGLNoError, let kontekst else { return false }
         CGLReleaseContext(kontekst)
-        return false
+        return true
     }()
 
     private let warstwa: CALayer

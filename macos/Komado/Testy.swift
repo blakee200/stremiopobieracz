@@ -32,8 +32,10 @@ enum Testy {
         case "usun": Pobrane.wspolne.usun([id])
         case "teraz": Pobrane.wspolne.teraz()
         case "graj": if let x { Odtwarzacz.wspolny.graj(x) }
+        case "przewin" where Odtwarzacz.wspolny.gracz != nil: Odtwarzacz.wspolny.gracz?.przewin(na: j["t"] as? Double ?? 0)
+        case "silnik": await Silnik.wspolny.przygotuj(odRazu: true)
         case "przewin": await Odtwarzacz.wspolny.player?.seek(to: CMTime(seconds: j["t"] as? Double ?? 0, preferredTimescale: 600))
-        case "stopfilm": NSApp.windows.first { $0.contentView is AVPlayerView }?.performClose(nil)
+        case "stopfilm": Odtwarzacz.wspolny.okno?.performClose(nil)
         case "zamknij": p.okno.window?.performClose(nil)
         case "otworz": p.okno.otworz()
         case "aktualizuj": try await Aktualizacja.zainstaluj(try await Aktualizacja.najnowsza())
@@ -56,7 +58,13 @@ enum Testy {
         o["gra"] = Odtwarzacz.wspolny.id ?? ""
         o["czas"] = g?.currentTime().seconds ?? 0
         o["rate"] = Double(g?.rate ?? 0)
-        o["okno"] = (NSApp.windows.first { $0.contentView is AVPlayerView && $0.isVisible } ?? p.okno.window)?.windowNumber ?? 0
+        o["silnik"] = Silnik.wspolny.jest
+        if let v = Odtwarzacz.wspolny.gracz {
+            o["czas"] = v.czas
+            o["rate"] = v.gra ? 1.0 : 0.0
+            o["napisy"] = v.napisy.first { $0.id == v.wybraneNapisy }?.nazwa ?? ""
+        }
+        o["okno"] = ((Odtwarzacz.wspolny.okno?.isVisible == true ? Odtwarzacz.wspolny.okno : nil) ?? p.okno.window)?.windowNumber ?? 0
         o["lista"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Pobrane.wspolne.lista))
         return o
     }

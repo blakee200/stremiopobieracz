@@ -97,7 +97,7 @@ final class Okno: NSWindowController, NSWindowDelegate, NSToolbarDelegate, WKNav
         k.mediaTypesRequiringUserActionForPlayback = []     // następny odcinek włącza się sam
         k.preferences.isElementFullscreenEnabled = true
         k.applicationNameForUserAgent = "Version/18.0 Safari/605.1.15 Komado/\(Stale.nazwaWersji)"
-        k.userContentController.addUserScript(WKUserScript(source: "window.KOMADO_MAC={wersja:\(Stale.numer)}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        k.userContentController.addUserScript(WKUserScript(source: "window.KOMADO_MAC={wersja:\(Stale.numer),oryginal:true}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         k.userContentController.add(self, name: "komado")
         strona = WKWebView(frame: .zero, configuration: k)
         strona.navigationDelegate = self

@@ -1,17 +1,45 @@
+# Buduje Komado na Maca i sprawdza je na prawdziwym macOS razem z Komado z komputera.
+# Gotowy plik jest w logu między ZIP_START i ZIP_KONIEC, a wydanie robi macos/wydaj.py.
 name: Mac
 on:
+  workflow_dispatch:
   pull_request:
+    paths: ['macos/Komado/**', 'macos/*.py', 'macos/*.sh', 'macos/Info.plist', 'offline.py', 'offline_strona.py', '.github/workflows/mac.yml']
 permissions:
   contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  suma:
-    runs-on: ubuntu-latest
+  aplikacja:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel, macos-26-intel]       # program jest na oba rodzaje procesorów
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
-      - run: |
-          for a in arm64 intel64; do
-            f=vlc-3.0.23-$a.dmg; u=https://download.videolan.org/pub/videolan/vlc/3.0.23/macosx/$f
-            curl -sIL $u | grep -iE "^HTTP|^location|length"
-            curl -sL $u.sha256; curl -sLO $u; sha256sum $f; ls -l $f
-          done
-          curl -sIL https://get.videolan.org/vlc/3.0.23/macosx/vlc-3.0.23-arm64.dmg | grep -iE "^HTTP|^location"
-          sudo apt-get install -qy p7zip-full >/dev/null; 7z l vlc-3.0.23-arm64.dmg | grep -iE "libvlc|dav1d|avcodec|macosx_plugin|caopengl|Info.plist" | head -20
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - name: Buduj
+        run: |
+          swift --version
+          macos/zbuduj.sh /tmp/wydanie
+          TESTY=1 macos/zbuduj.sh /tmp/test
+          TESTY=1 macos/zbuduj.sh /tmp/nowsza 1000
+          lipo -archs /tmp/wydanie/Komado.app/Contents/MacOS/Komado
+          ! strings - /tmp/wydanie/Komado.app/Contents/MacOS/Komado | grep -q KOMADO_TEST
+      - name: Plik wydania
+        run: |
+          ditto -c -k --keepParent /tmp/wydanie/Komado.app /tmp/Komado.zip; ls -l /tmp/Komado.zip
+          echo "ZIP_START"; base64 -i /tmp/Komado.zip | fold -w 20000; echo "ZIP_KONIEC"
+      - name: Wersja wydania się uruchamia
+        run: |
+          open /tmp/wydanie/Komado.app; sleep 6; pgrep -x Komado
+          screencapture -x /tmp/p.png && sips -Z 1400 -s format jpeg /tmp/p.png --out /tmp/p.jpg >/dev/null && echo "ZRZUT polacz $(base64 -i /tmp/p.jpg)"
+          pkill -x Komado
+      - name: Test
+        run: |
+          brew install -q ffmpeg
+          python3 -u macos/test_mac.py /tmp/test/Komado.app /tmp/nowsza/Komado.app

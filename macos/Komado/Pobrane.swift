@@ -12,6 +12,9 @@ struct Pozycja: Codable, Identifiable, Equatable {
     var stan = Stan.czeka
     var plik = ""                   // względem Stale.filmy
     var opis = ""
+    var tag: String?                // zmienia się razem z plikiem na komputerze
+    var koncowka: String?
+    var oryginal: Bool?, dzwiek: Int?, napisy: Int?
     // oglądanie
     var pos = 0.0, dur = 0.0, obejrzane = false, kiedy = 0.0, wyslane = true
 
@@ -161,6 +164,8 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDataDelegate {
     }
 
     private func zapytaj() {
+        // odtwarzacz pobieramy z wyprzedzeniem, żeby film dało się obejrzeć już bez internetu
+        Task { await Silnik.wspolny.przygotuj() }
         guard let adres = Adres.zapisany else { return }
         pytam = true
         ostatniePytanie = Date()
@@ -199,6 +204,12 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDataDelegate {
             switch x.state {
             case "gotowe":
                 lista[i].rozmiar = x.size
+                if lista[i].tag != nil, lista[i].tag != x.tag { odNowa(i) }
+                lista[i].tag = x.tag
+                lista[i].koncowka = x.ext
+                lista[i].oryginal = x.orig
+                lista[i].dzwiek = x.a
+                lista[i].napisy = x.s
                 lista[i].opis = zadanie == nil ? "" : "W kolejce"
             case "blad": zle(i, x.error.isEmpty ? "Komputer nie przygotował tego pliku." : x.error)
             case "robi": lista[i].opis = "Komputer przygotowuje plik: \(Int(x.pct ?? 0))%"
@@ -206,6 +217,12 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDataDelegate {
             }
         }
         if lista != stare { zapisz() }
+    }
+
+    /// Plik na komputerze jest już inny, więc początek na tym Macu nie pasuje do reszty.
+    private func odNowa(_ i: Int) {
+        lista[i].bajty = 0
+        try? FileManager.default.removeItem(at: czesc(lista[i].id))
     }
 
     private func zle(_ i: Int, _ tekst: String) {
@@ -237,7 +254,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDataDelegate {
         r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         if od > 0 {
             r.setValue("bytes=\(od)-", forHTTPHeaderField: "Range")
-            r.setValue("\"\(p.id)\"", forHTTPHeaderField: "If-Range")
+            r.setValue("\"\(p.tag.flatMap { $0.isEmpty ? nil : $0 } ?? p.id)\"", forHTTPHeaderField: "If-Range")
         }
         let z = Zadanie(id: p.id, uchwyt: h, bajty: od, calosc: p.rozmiar)
         let praca = sesja.dataTask(with: r)
@@ -261,7 +278,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDataDelegate {
         guard let z = moje(dataTask), let h = odp as? HTTPURLResponse else { return completionHandler(.cancel) }
         switch h.statusCode {
         case 206 where (h.value(forHTTPHeaderField: "Content-Range") ?? "").hasPrefix("bytes \(z.bajty)-"): break
-        case 200 where h.mimeType == "video/mp4":       // od początku
+        case 200 where h.mimeType?.hasPrefix("video/") == true:       // od początku
             do { try z.uchwyt.truncate(atOffset: 0); z.bajty = 0 } catch { z.blad = Blad("Nie mogę zapisać pliku.", kod: 1) }
         case 404: z.blad = Blad("Tego pliku nie ma już na komputerze. Przygotuj go jeszcze raz.", kod: 404)
         case 206, 416: z.blad = Blad("", kod: 416)
@@ -344,11 +361,16 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDataDelegate {
         let p = lista[i], fm = FileManager.default
         let folder = p.grupa.isEmpty ? Stale.filmy : Stale.filmy.appendingPathComponent(Self.nazwaPliku(p.grupa), isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let nazwa = Self.nazwaPliku(p.nazwa)
-        var cel = folder.appendingPathComponent(nazwa + ".mp4"), nr = 2
-        while fm.fileExists(atPath: cel.path) { cel = folder.appendingPathComponent("\(nazwa) (\(nr)).mp4"); nr += 1 }
+        let nazwa = Self.nazwaPliku(p.nazwa), k = Self.dobraKoncowka(p.koncowka)
+        var cel = folder.appendingPathComponent(nazwa + k), nr = 2
+        while fm.fileExists(atPath: cel.path) { cel = folder.appendingPathComponent("\(nazwa) (\(nr))\(k)"); nr += 1 }
         try fm.moveItem(at: czesc(p.id), to: cel)
         lista[i].plik = (p.grupa.isEmpty ? "" : folder.lastPathComponent + "/") + cel.lastPathComponent
+    }
+
+    static func dobraKoncowka(_ s: String?) -> String {
+        guard let s, s.range(of: "^\\.[a-z0-9]{2,5}$", options: .regularExpression) != nil else { return ".mp4" }
+        return s
     }
 
     static func nazwaPliku(_ s: String) -> String {

@@ -11,8 +11,15 @@ const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body
  const button=(files,text='Na iPada lub Maca',rest=[],cls='')=>el('button',{type:'button',className:cls,textContent:naMaca(text),title:'Przygotuj plik do oglądania bez internetu',disabled:!files.some(f=>f.there),onclick:guard(()=>open(files.filter(f=>f.there),rest.filter(f=>f.there)))});
  const left=s=>s>=3600?`ok. ${Math.floor(s/3600)} godz. ${Math.round(s%3600/60)} min`:s>=90?`ok. ${Math.round(s/60)} min`:'ok. minuty';
  // jeden plik: pelny wybor. Kilka: wspolna jakosc, a dzwiek i napisy dobiera aplikacja
- async function forMac(files){const x=await api('offline',{paths:files.map(f=>f.path),...(window.KOMADO_MAC.oryginal?{orig:true}:{q:0,burn:false})});MAC.postMessage({co:'pobierz',ids:x.ids||[]});
-  msg(files.length>1?`Pobieram na tego Maca: ${many(files.length,'plik','pliki','plików')}.`:'Pobieram na tego Maca.');if(on)load()}
+ // Mac: tylko jakosc. Oryginal idzie od razu, bo program ma wlasny odtwarzacz, a mniejszy plik komputer musi najpierw przeliczyc
+ function forMac(files){const D=$('fix'),n=files.length,q=el('select',{},...[[0,'oryginalna, najszybciej'],[1080,'1080p'],[720,'720p, mniejszy plik'],[480,'480p, najmniejszy plik']].map(([v,t])=>el('option',{value:v,textContent:t}))),info=el('p',{className:'dim s'});
+  q.onchange=()=>info.textContent=+q.value?'Komputer musi najpierw przeliczyć film, więc pobieranie ruszy później.':'Pobieranie rusza od razu.';q.onchange();
+  D.replaceChildren(el('form',{className:'stack ofd',onsubmit:guard(async e=>{e.preventDefault();const x=await api('offline',{paths:files.map(f=>f.path),q:+q.value,burn:false,...(!+q.value&&window.KOMADO_MAC.oryginal?{orig:true}:{})});MAC.postMessage({co:'pobierz',ids:x.ids||[]});D.close();
+    msg(`Pobieram na tego Maca${n>1?': '+many(n,'plik','pliki','plików'):''}. Postęp jest w zakładce „Na tym Macu”.`);if(on)load()})},
+   el('h2',{textContent:'Na tego Maca'+(n>1?': '+many(n,'plik','pliki','plików'):'')}),el('label',{className:'fld'},'Jakość',q),info,
+   el('div',{className:'row'},el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),el('button',{className:'main',textContent:'Pobierz'}))));D.showModal()}
+ // wybor, czy napisy maja byc na stale w obrazie, jest tylko na telefonie i tablecie. iPad przedstawia sie jako Mac, ale ma ekran dotykowy
+ const PHONE=navigator.maxTouchPoints>0&&/iPad|iPhone|Android|Macintosh/.test(navigator.userAgent);
  async function open(files,rest=[]){if(MAC)return forMac(files);const D=$('fix'),one=files.length===1,S=saved();let o=null;
   if(one){D.replaceChildren(el('p',{textContent:'Sprawdzam plik…'}));D.showModal();
    try{for(;;){o=await api('offline/opcje?path='+encodeURIComponent(files[0].path));if(!o.prepare)break;if(!D.open)return;D.replaceChildren(el('p',{textContent:'Przygotowuję odtwarzacz. Za pierwszym razem potrwa to chwilę…'}));await new Promise(r=>setTimeout(r,2000))}}
@@ -20,13 +27,13 @@ const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body
   const sel=(l,v)=>{const s=el('select',{},...l.map(([k,t])=>el('option',{value:k,textContent:t})));if(l.some(x=>String(x[0])===String(v)))s.value=v;return s},fld=(t,s)=>el('label',{className:'fld'},t,s);
   const named=(x,i)=>[x.name||'nieznany język',x.title,x.info,x.forced&&'tylko wymuszone',x.ok===false&&'obrazkowe'].filter(Boolean).join(', ');
   const subs=one?sel([...o.subs.map(x=>[x.i,named(x)]),['','bez napisów']],o.sub):null,audio=one&&o.audio.length>1?sel(o.audio.map(x=>[x.i,named(x)]),(o.audio.find(x=>x.i===o.pref)||o.audio.find(x=>x.main)||o.audio[0]).i):null;
-  const r=(v,t,d)=>{const i=el('input',{type:'radio',name:'ofb',value:v,checked:(S.burn===false?'0':'1')===v,onchange:()=>quality()});return el('label',{className:'ln'},i,el('span',{},t,el('small',{textContent:d})))};
+  const r=(v,t,d)=>{const i=el('input',{type:'radio',name:'ofb',value:v,checked:(PHONE&&S.burn===false?'0':'1')===v,onchange:()=>quality()});return el('label',{className:'ln'},i,el('span',{},t,el('small',{textContent:d})))};
   const burn=r('1','Na stałe w obrazie','Widać je w każdym odtwarzaczu, a w anime zostają ozdobne style. Przygotowanie trwa dłużej.'),soft=r('0','Do włączenia w odtwarzaczu','Szybciej i bez zmiany obrazu, ale odtwarzacz musi umieć je pokazać.'),how=el('div',{role:'radiogroup',ariaLabel:'Jak dodać napisy',className:'stack',style:'gap:8px'},burn,soft);
   const q=el('select'),info=el('p',{className:'dim s'}),pic=()=>one&&o.subs.find(x=>x.i===subs.value)?.ok===false,burned=()=>(!one||!!subs.value)&&(burn.querySelector('input').checked||pic());
   function quality(){const keep=q.value||String(S.q??1080),names={0:'oryginalna',1080:'1080p',720:'720p, mniejszy plik',480:'480p, najmniejszy plik'};
    const l=(one?Object.keys(o.sizes).map(Number):[0,1080,720,480]).filter(x=>x||!burned()).sort((a,b)=>!a?-1:!b?1:b-a);
    q.replaceChildren(...l.map(x=>el('option',{value:x,textContent:one?(x?x+'p':`oryginalna, ${o.height}p`)+` (ok. ${big(o.sizes[x])})`:names[x]})));q.value=l.map(String).includes(keep)?keep:l.find(x=>x&&x<=1080)??l[0];
-   how.hidden=one&&!subs.value;soft.querySelector('input').disabled=pic();if(pic())burn.querySelector('input').checked=true;
+   how.hidden=!PHONE||one&&!subs.value;soft.querySelector('input').disabled=pic();if(pic())burn.querySelector('input').checked=true;
    info.textContent=one&&!o.sub&&!subs.value?'Ten plik nie ma '+(st.sub_lang==='pl'?'polskich':'Twoich')+' napisów. Możesz ich najpierw poszukać przyciskiem „Sprawdź napisy”.':pic()?'Te napisy są zapisane jako obrazki, więc da się je dodać tylko na stałe.':''}
   if(subs)subs.onchange=quality;quality();
   D.replaceChildren(el('form',{className:'stack ofd',onsubmit:guard(async e=>{e.preventDefault();const b=burn.querySelector('input').checked;localStorage.offline=JSON.stringify({burn:b,q:+q.value});

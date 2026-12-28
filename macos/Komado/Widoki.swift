@@ -126,6 +126,7 @@ struct WidokBraku: View {
 // ---------- na tym Macu ----------
 struct WidokPobranych: View {
     @ObservedObject var p = Pobrane.wspolne
+    @ObservedObject var silnik = Silnik.wspolny
     @State private var doUsuniecia: [Pozycja] = []
 
     private var grupy: [(String, [Pozycja])] {
@@ -154,9 +155,18 @@ struct WidokPobranych: View {
                     Button("Pokaż folder") { NSWorkspace.shared.open(Stale.filmy) }.buttonStyle(Glowny(slaby: true))
                 }
                 .padding(.bottom, 12)
+                if !silnik.jest, p.lista.contains(where: { $0.oryginal == true }) {
+                    HStack(spacing: 10) {
+                        if silnik.trwa { ProgressView().controlSize(.small) }
+                        Text(silnik.trwa || silnik.blad.isEmpty ? "Pobieram odtwarzacz (ok. 55 MB). To jednorazowe." : silnik.blad).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        if !silnik.trwa { Button("Pobierz teraz") { Task { await silnik.przygotuj(odRazu: true) } }.buttonStyle(Glowny(slaby: true)) }
+                    }
+                    .padding(14).background(Color.karta, in: RoundedRectangle(cornerRadius: 14))
+                }
                 if p.lista.isEmpty {
                     Text("Nic tu jeszcze nie ma").font(.system(size: 18, weight: .medium)).padding(.top, 40)
-                    Text("W zakładce „Komado” otwórz film albo odcinek z Biblioteki i kliknij „Na tego Maca”. Gdy komputer przygotuje plik, pobierze się tutaj sam.")
+                    Text("W zakładce „Komado” otwórz film albo odcinek z Biblioteki i kliknij „Na tego Maca”. Pobierze się tutaj sam.")
                         .foregroundStyle(Color.slaby).frame(maxWidth: 520, alignment: .leading)
                 }
                 ForEach(grupy, id: \.1.first!.id) { nazwa, l in

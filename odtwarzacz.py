@@ -491,6 +491,11 @@ def zapisz_pozycje(sciezka, pos, dur, koniec=False):
         po_obejrzeniu(sciezka)
 
 
+def nowsza(sciezka, temu):
+    """Czy na komputerze jest nowsze miejsce niż to sprzed tylu sekund. Urządzenia bez połączenia przysyłają swoje później."""
+    return (DANE["pozycje"].get(sciezka) or {}).get("at", 0) > time.time() - max(0.0, float(temu or 0)) + 2
+
+
 def przenies(stara, nowa):
     """Plik ma nową ścieżkę, a miejsce oglądania, openingi i przesunięcie napisów zostają."""
     with LOCK:

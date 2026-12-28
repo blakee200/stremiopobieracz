@@ -8,7 +8,7 @@ JS = r"""
 // ---------- na iPada i Maca ----------
 const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body.classList.contains('zdalnie'),saved=()=>{try{return JSON.parse(localStorage.offline||'{}')}catch{return{}}};
  // rest: caly sezon, do ktorego nalezy odcinek
- const button=(files,text='Na iPada lub Maca',rest=[],cls='')=>el('button',{type:'button',className:cls,textContent:text,title:'Przygotuj plik do oglądania bez internetu',disabled:!files.some(f=>f.there),onclick:guard(()=>open(files.filter(f=>f.there),rest.filter(f=>f.there)))});
+ const button=(files,text='Na iPada lub Maca',rest=[],cls='')=>el('button',{type:'button',className:cls,textContent:naMaca(text),title:'Przygotuj plik do oglądania bez internetu',disabled:!files.some(f=>f.there),onclick:guard(()=>open(files.filter(f=>f.there),rest.filter(f=>f.there)))});
  const left=s=>s>=3600?`ok. ${Math.floor(s/3600)} godz. ${Math.round(s%3600/60)} min`:s>=90?`ok. ${Math.round(s/60)} min`:'ok. minuty';
  // jeden plik: pelny wybor. Kilka: wspolna jakosc, a dzwiek i napisy dobiera aplikacja
  async function open(files,rest=[]){const D=$('fix'),one=files.length===1,S=saved();let o=null;
@@ -28,16 +28,19 @@ const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body
    info.textContent=one&&!o.sub&&!subs.value?'Ten plik nie ma '+(st.sub_lang==='pl'?'polskich':'Twoich')+' napisów. Możesz ich najpierw poszukać przyciskiem „Sprawdź napisy”.':pic()?'Te napisy są zapisane jako obrazki, więc da się je dodać tylko na stałe.':''}
   if(subs)subs.onchange=quality;quality();
   D.replaceChildren(el('form',{className:'stack ofd',onsubmit:guard(async e=>{e.preventDefault();const b=burn.querySelector('input').checked;localStorage.offline=JSON.stringify({burn:b,q:+q.value});
-    const x=await api('offline',{paths:files.map(f=>f.path),q:+q.value,burn:b,...(one?{sub:subs.value,audio:audio?+audio.value:-1}:{})});D.close();if(location.hash==='#pobieranie')load();else location.hash='#pobieranie';msg(x.added?'Przygotowuję. Gdy plik będzie gotowy, pobierzesz go tutaj.':'Ten plik jest już na liście.')})},
-   el('h2',{textContent:one?'Na iPada lub Maca':`Na iPada lub Maca: ${many(files.length,'plik','pliki','plików')}`}),el('p',{className:'dim s',textContent:'Komado zrobi osobny plik MP4, który obejrzysz bez internetu. Oryginał zostaje bez zmian.'}),
+    const x=await api('offline',{paths:files.map(f=>f.path),q:+q.value,burn:b,...(one?{sub:subs.value,audio:audio?+audio.value:-1}:{})});MAC?.postMessage({co:'pobierz',ids:x.ids||[]});D.close();if(location.hash==='#pobieranie')load();else location.hash='#pobieranie';msg(MAC?'Przygotowuję. Gdy plik będzie gotowy, sam pobierze się na tego Maca.':x.added?'Przygotowuję. Gdy plik będzie gotowy, pobierzesz go tutaj.':'Ten plik jest już na liście.')})},
+   el('h2',{textContent:one?naMaca('Na iPada lub Maca'):`${naMaca('Na iPada lub Maca')}: ${many(files.length,'plik','pliki','plików')}`}),el('p',{className:'dim s',textContent:'Komado zrobi osobny plik MP4, który obejrzysz bez internetu. Oryginał zostaje bez zmian.'}),
    ...(audio?[fld('Dźwięk',audio)]:[]),...(subs?[fld('Napisy',subs)]:[el('p',{className:'s',textContent:'Do każdego pliku trafią napisy w Twoim języku, jeśli je ma.'})]),how,fld('Jakość',q),info,
    el('div',{className:'row'},...(one&&rest.length>1?[el('button',{type:'button',textContent:`Cały sezon (${rest.length})`,title:'Przygotuj wszystkie pobrane odcinki tego sezonu',onclick:guard(()=>open(rest))})]:[]),el('span',{className:'gap'}),el('button',{type:'button',textContent:'Anuluj',onclick:()=>D.close()}),el('button',{className:'main',textContent:'Przygotuj'}))));if(!D.open)D.showModal()}
  const BUSY=x=>x.state==='robi'||x.state==='czeka';
- const take=x=>{const n=x.name.replace(/[<>:"/\\|?*%#]/g,' ')+'.mp4',a=el('a',{href:'/offline/'+x.id+'/'+encodeURIComponent(n),download:n});document.body.append(a);a.click();a.remove()};
+ // aplikacja na Maca pobiera sama, takze po zamknieciu okna, i podaje tu stan swoich plikow: {id:{state,pct}}
+ let mine={};window.komadoMac=m=>{mine=m;if(on&&!held)show()};
+ const TU={czeka:'czeka na pobranie na tego Maca',siec:'czeka na połączenie',pauza:'pobieranie wstrzymane',gotowe:'jest na tym Macu',blad:'nie udało się pobrać na tego Maca'},onMac=x=>{const m=mine[x.id];return m&&(m.state==='pobiera'?`pobiera się na tego Maca: ${m.pct}%`:TU[m.state])};
+ const take=x=>{if(MAC)return void MAC.postMessage({co:'pobierz',ids:[x.id]});const n=x.name.replace(/[<>:"/\\|?*%#]/g,' ')+'.mp4',a=el('a',{href:'/offline/'+x.id+'/'+encodeURIComponent(n),download:n});document.body.append(a);a.click();a.remove()};
  // caly sezon: odcinki po kolei, bo przegladarka na iPadzie gubi kilka pobran zaczetych naraz. Nastepny rusza, gdy serwer wyslal poprzedni do konca
  // odcinek przygotowany dwa razy liczy sie raz (nowszy), a pobrane juz odcinki pomijamy, chyba ze pobrane sa wszystkie
- let run_=null;const todo=g=>{const l=[...new Map(items.filter(x=>x.group===g&&x.state!=='blad').map(x=>[x.path,x])).values()],fresh=l.filter(x=>!x.got);return fresh.length?fresh:l};
- function all(group){run_={group,left:todo(group).map(x=>x.id),cur:null,done:0,bad:[],text:'Zaczynam'};run_.of=run_.left.length;step();show();load().catch(()=>{})}
+ let run_=null;const todo=g=>{const l=[...new Map(items.filter(x=>x.group===g&&x.state!=='blad').map(x=>[x.path,x])).values()],fresh=l.filter(x=>MAC?!mine[x.id]||mine[x.id].state==='blad':!x.got);return fresh.length?fresh:l};
+ function all(group){if(MAC)return void MAC.postMessage({co:'pobierz',ids:todo(group).map(x=>x.id)});run_={group,left:todo(group).map(x=>x.id),cur:null,done:0,bad:[],text:'Zaczynam'};run_.of=run_.left.length;step();show();load().catch(()=>{})}
  function step(){const r=run_;if(!r)return;const by=id=>items.find(x=>x.id===id);
   if(r.cur){const x=by(r.cur.id);if(x?.sending)r.cur.at=Date.now();
    if(x&&x.got>r.cur.got){r.done++;r.cur=null}
@@ -50,17 +53,17 @@ const OFL=(()=>{let on=false,timer=0,mark='',items=[];const REMOTE=document.body
   run_=null;msg(r.bad.length?`Pobrane ${r.done} z ${r.of}. Nie udało się: ${r.bad.join(', ')}.`:`Pobrany cały sezon: ${many(r.done,'odcinek','odcinki','odcinków')}.`,r.bad.length)}
  function show(){const box=$('ofl');box.hidden=!items.length;if(!items.length)return box.replaceChildren();const y=document.activeElement?.id;
   const del=x=>el('button',{type:'button',className:'sm',id:'ofx'+x.id,textContent:x.state==='robi'||x.state==='czeka'?'Anuluj':'Usuń',title:'Usuwa tylko przygotowany plik. Oryginał zostaje.',onclick:guard(async()=>{await api('offline/usun',{id:x.id});await load()})});
-  const get=x=>el('button',{type:'button',className:'sm main',id:'ofg'+x.id,textContent:x.got?'Pobierz ponownie':'Pobierz',onclick:()=>take(x)});
+  const get=x=>el('button',{type:'button',className:'sm main',id:'ofg'+x.id,textContent:x.got&&!MAC?'Pobierz ponownie':'Pobierz',onclick:()=>take(x)}),tak=x=>x.state==='gotowe'&&!(MAC&&mine[x.id]&&mine[x.id].state!=='blad');
   const row=x=>{const run=x.state==='robi',p=el('progress',{max:100,value:x.pct||0});p.setAttribute('aria-label','Postęp: '+x.name);
-   return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:x.name}),el('span',{className:run?'n':'n dim s',textContent:run?dec((x.pct||0).toFixed(1))+'%':x.state==='czeka'?'w kolejce':x.size?sz(x.size):''}),...(x.state==='gotowe'?[get(x)]:[]),del(x)),...(run?[p]:[]),
-    el('span',{className:x.error?'s err':'dim s',textContent:x.error||[x.note,run&&(x.eta?'zostało '+left(x.eta):x.pct?'':'zaczynam'),x.sending?'pobiera się':x.got&&'pobrany'].filter(Boolean).join(' · ')}))};
+   return el('div',{className:'job'},el('div',{className:'top'},el('b',{className:'gap',textContent:x.name}),el('span',{className:run?'n':'n dim s',textContent:run?dec((x.pct||0).toFixed(1))+'%':x.state==='czeka'?'w kolejce':x.size?sz(x.size):''}),...(tak(x)?[get(x)]:[]),del(x)),...(run?[p]:[]),
+    el('span',{className:x.error?'s err':'dim s',textContent:x.error||[x.note,run&&(x.eta?'zostało '+left(x.eta):x.pct?'':'zaczynam'),MAC?onMac(x):x.sending?'pobiera się':x.got&&'pobrany'].filter(Boolean).join(' · ')}))};
   const G=new Map;for(const x of items){const k=x.group||x.id;G.set(k,[...G.get(k)||[],x])}
-  const head=(g,l)=>{const ok=l.filter(x=>x.state==='gotowe'),mine=run_?.group===g,t=todo(g),n=t.length,part=n<new Set(l.map(x=>x.path)).size&&!t[0]?.got;
+  const head=(g,l)=>{const ok=l.filter(x=>x.state==='gotowe'),t=todo(g),n=t.length,part=n<new Set(l.map(x=>x.path)).size&&!t[0]?.got,have=MAC&&!t.some(x=>!mine[x.id]||mine[x.id].state==='blad');
    return el('div',{className:'job ofs'},el('div',{className:'top'},el('b',{className:'gap',textContent:g}),el('span',{className:'n dim s',textContent:[`gotowe ${ok.length} z ${l.length}`,ok.length&&sz(ok.reduce((a,x)=>a+x.size,0))].filter(Boolean).join(', ')}),
-     mine?el('button',{type:'button',className:'sm',id:'ofstop',textContent:'Zatrzymaj',title:'Nie zaczynaj następnych odcinków',onclick:()=>{run_=null;show()}}):el('button',{type:'button',className:'main',id:'ofa'+l[0].id,textContent:`${part?'Pobierz resztę sezonu':'Pobierz cały sezon'} (${n})`,disabled:!n||!!run_,onclick:()=>all(g)})),
-    ...(mine?[el('span',{className:'s',role:'status',textContent:run_.text})]:[]))};
-  box.replaceChildren(el('h2',{textContent:'Na iPada i Maca'}),el('p',{className:'dim s',textContent:(REMOTE?'Pobrany plik znajdziesz na iPadzie w aplikacji Pliki, w folderze przeglądarki, a na Macu w folderze Pobrane.':'Otwórz ten ekran na iPadzie albo Macu przez dostęp zdalny i kliknij „Pobierz”.')+' Gotowe pliki znikają stąd dobę po pobraniu, a niepobrane po tygodniu.'}),
-   ...(REMOTE?[]:[el('a',{className:'s',href:'#ustawienia/zdalny',textContent:'Dostęp zdalny'})]),
+     have?'':run_?.group===g?el('button',{type:'button',className:'sm',id:'ofstop',textContent:'Zatrzymaj',title:'Nie zaczynaj następnych odcinków',onclick:()=>{run_=null;show()}}):el('button',{type:'button',className:'main',id:'ofa'+l[0].id,textContent:`${part?'Pobierz resztę sezonu':'Pobierz cały sezon'} (${n})`,disabled:!n||!!run_,onclick:()=>all(g)})),
+    ...(run_?.group===g?[el('span',{className:'s',role:'status',textContent:run_.text})]:[]))};
+  box.replaceChildren(el('h2',{textContent:MAC?'Na tego Maca':'Na iPada i Maca'}),el('p',{className:'dim s',textContent:MAC?'Pobrane filmy i odcinki są w zakładce „Na tym Macu” na górze okna. Obejrzysz je tam bez internetu.':(REMOTE?'Pobrany plik znajdziesz na iPadzie w aplikacji Pliki, w folderze przeglądarki, a na Macu w folderze Pobrane.':'Otwórz ten ekran na iPadzie albo Macu przez dostęp zdalny i kliknij „Pobierz”.')+' Gotowe pliki znikają stąd dobę po pobraniu, a niepobrane po tygodniu.'}),
+   ...(MAC?[el('button',{type:'button',className:'sm',style:'margin-top:10px',textContent:'Otwórz „Na tym Macu”',onclick:()=>MAC.postMessage({co:'pokaz'})})]:REMOTE?[]:[el('a',{className:'s',href:'#ustawienia/zdalny',textContent:'Dostęp zdalny'})]),
    ...[...G].flatMap(([g,l])=>l[0].group&&l.length>1?[head(g,l),el('div',{className:'ofi'},...l.map(row))]:l.map(row)));
   if(y?.startsWith('of'))$(y)?.focus()}
  async function load(){clearTimeout(timer);try{items=await api('offline');step();const k=JSON.stringify([items,run_]);if(k!==mark&&!held){mark=k;show()}}finally{if(on||run_)timer=setTimeout(()=>load().catch(()=>{}),run_||items.some(BUSY)?1500:8000)}}

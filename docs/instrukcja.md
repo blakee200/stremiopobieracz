@@ -547,6 +547,7 @@ Przycisk „Ustawienia” jest na górze ekranu.
 ### Pilot, pobieranie i ograniczenia
 
 - Pilot działa tak samo jak [na dekoderze](#pilot). Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu. Przytrzymaj tam OK na tytule, żeby usunąć go z tej listy (także na komputerze, pliki zostają) albo oznaczyć jako obejrzany.
+- Kilka odcinków naraz: na stronie serialu wybierz „Zaznacz odcinki”, zaznacz je przyciskiem OK, a potem strzałką w górę przejdź do „Pobierz” albo „Oznacz jako obejrzane”. Pobrane możesz tak samo usunąć z telewizora. Wstecz kończy zaznaczanie. Przytrzymanie OK na odcinku otwiera menu tylko tego odcinka.
 - Pobieranie trwa tylko wtedy, gdy Komado jest otwarte na telewizorze. Telewizory mają mało pamięci, więc zwykle zmieści się kilka odcinków. Ile jest wolnego i ile zajmują filmy z Komado, widać w „Pobrane” i przed pobraniem. Żeby usunąć kilka plików naraz, kliknij tam „Zaznacz” (albo przytrzymaj OK na filmie), zaznacz pliki przyciskiem OK i wybierz „Usuń zaznaczone”. Pliki na komputerze zostają. Można też podłączyć dysk USB.
 - Przy endingu pojawia się karta następnego odcinka z odliczaniem, taka sama jak [w odtwarzaczu na komputerze](#odtwarzacz). OK włącza go od razu, a „Zostań tutaj” zostawia napisy końcowe. Opis następnego odcinka wczytuje się wcześniej, ale sam film telewizor otwiera dopiero po zamknięciu poprzedniego, więc na chwilę widać ekran z tytułem.
 - Odinstalowanie aplikacji usuwa pliki z pamięci telewizora.

@@ -543,6 +543,7 @@ Przycisk „Ustawienia” jest na górze ekranu.
 - **Wygląd napisów:** wielkość, kolor, tło, czcionka i odległość od dołu, z podglądem. Wartość zmienisz strzałkami ← →. Wielkość dotyczy tylko telewizora, reszta jest wspólna z komputerem. To samo znajdziesz w filmie, w „Napisy” → „Wygląd napisów”.
 - **Jakość pobierania:** oryginał, 1080p, 720p, 480p albo pytanie za każdym razem. Gdy zabraknie miejsca, Komado i tak zapyta.
 - **Usuwaj obejrzane odcinki:** odcinek pobrany na telewizor sam z niego znika po obejrzeniu albo ręcznym oznaczeniu, gdy tylko komputer zapisze, że go obejrzano. Pliki na komputerze i pobrane filmy zostają. Domyślnie włączone.
+- **Animacje:** „automatycznie” wyłącza płynne przewijanie menu, gdy telewizor za nim nie nadąża. Możesz też wyłączyć je sam, jeśli menu reaguje z opóźnieniem. Na filmy nie ma to wpływu.
 
 ### Pilot, pobieranie i ograniczenia
 

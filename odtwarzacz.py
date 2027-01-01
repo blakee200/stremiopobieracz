@@ -356,16 +356,41 @@ def kwestia(linia, start=0.0):
     return {"s": round(s, 2), "e": round(e, 2), "t": tekst, "top": bool(re.search(r"\\an?[789](?!\d)|\\pos|\\move", surowy))}
 
 
-def kwestie(linie, start=0.0):
-    """Wiersze pliku ASS po kolei -> kwestie jak z kwestia(), ale piosenki pocięte na litery są znowu całymi wierszami,
-    a ten sam tekst w kilku warstwach (obrys, poświata) jest tylko raz."""
-    s, byly = piosenki.Sklejacz(), {}
+def w_piosence(k, seg):
+    """Czy ta kwestia leci podczas openingu albo endingu."""
+    return any(s and s[0] - .5 <= (k["s"] + k["e"]) / 2 <= s[1] + .5 for s in (seg.get("op"), seg.get("ed")))
 
-    def gotowe(l):
-        for x in l:
-            k = {"s": round(x["a"] - start, 2), "e": round(x["z"] - start, 2), "t": x["t"], "top": x["gora"]} if "t" in x else kwestia(x["linia"], start)
-            if not k:
-                continue
+
+def kwestie(linie, start=0.0, sciezka=None):
+    """Słowa piosenek mają "top", żeby nie mieszały się z dialogami. "p" = to może być piosenka, jeśli trwa wtedy opening albo ending;
+    gdy jego czas jest już znany (sciezka), "top" jest od razu, a strona i telewizor sprawdzają to jeszcze raz u siebie.
+    Wiersze pliku ASS po kolei -> kwestie jak z kwestia(), ale piosenki pocięte na litery są znowu całymi wierszami,
+    a ten sam tekst w kilku warstwach (obrys, poświata) jest tylko raz."""
+    s, byly, seg = piosenki.Sklejacz(), {}, sciezka and gotowe(sciezka) or {}
+    nuty = []
+
+    def rozdziel(x):
+        if "t" in x:
+            return [{"s": round(x["a"] - start, 2), "e": round(x["z"] - start, 2), "t": x["t"], "top": True}]
+        k = kwestia(x["linia"], start)
+        if not k:
+            return []
+        dialog, piosenka = piosenki.rozdziel(k["t"])
+        if piosenka:
+            nuty.append(1)
+            return [{**k, "t": piosenka, "top": True}] + ([{**k, "t": dialog}] if dialog else [])
+        if not k["top"]:
+            # SRT nie ma stylów; gdy piosenki są w nim oznaczone nutami, reszta to na pewno dialogi
+            zwykly = nuty if s.wys == 288 and x["styl"] == "Default" else piosenki.DIALOG.search(x["styl"])
+            if piosenki.styl_piosenki(x["styl"]):
+                k["top"] = True
+            elif not zwykly:
+                k["p"] = 1
+                k["top"] = w_piosence(k, seg)
+        return [k]
+
+    def oddaj(l):
+        for k in (k for x in l for k in rozdziel(x)):
             bylo = byly.get((k["t"], k["top"]), -1e9)
             if k["e"] <= bylo + .05:
                 continue
@@ -384,8 +409,8 @@ def kwestie(linie, start=0.0):
             k = {"a": czas(pola[1]), "z": czas(pola[2]), "styl": pola[3].strip(), "s": pola[9], "linia": linia}
         except (ValueError, IndexError):
             continue
-        yield from gotowe(s.dodaj(k))
-    yield from gotowe(s.koniec())
+        yield from oddaj(s.dodaj(k))
+    yield from oddaj(s.koniec())
 
 
 def napisy_od(sciezka, ktore, od):

@@ -118,7 +118,9 @@ const E_=Element.prototype,FS=E_.requestFullscreen||E_.webkitRequestFullscreen,f
 const fsOn=async e=>{await FS.call(e)},fsOff=async()=>{await(document.exitFullscreen||document.webkitExitFullscreen).call(document)};
 // bez prawdziwego zostaje systemowy odtwarzacz iPada; nie widzi on napisow strony, wiec dostaje je jako wlasna sciezke
 let nat=false,track=null,own=-1;
-const cue=q=>{if(!track)return;const c=new VTTCue(Math.max(0,q.s+delay),Math.max(0,q.e+delay),q.t.replace(/&/g,'&amp;').replace(/</g,'&lt;'));if(q.top)c.line=0;track.addCue(c)};
+// p = piosenka, jesli trwa opening albo ending
+const high=q=>q.top||!!q.p&&[segs.op,segs.ed].some(g=>g&&(q.s+q.e)/2>=g[0]-.5&&(q.s+q.e)/2<=g[1]+.5);
+const cue=q=>{if(!track)return;const c=new VTTCue(Math.max(0,q.s+delay),Math.max(0,q.e+delay),q.t.replace(/&/g,'&amp;').replace(/</g,'&lt;'));if(high(q))c.line=0;track.addCue(c)};
 const cuesOff=()=>{if(track)for(const c of[...track.cues||[]])track.removeCue(c)};
 v.addEventListener('webkitbeginfullscreen',()=>{nat=true;track=track||v.addTextTrack('subtitles','Napisy','pl');track.mode='showing';cuesOff();cues.forEach(cue)});
 v.addEventListener('webkitendfullscreen',()=>{nat=false;if(track){cuesOff();track.mode='disabled'}ui();wake()});
@@ -226,8 +228,8 @@ async function subs(t,more){subC?.abort();if(!more){cues=[];cuesOff();shown='';d
 const secs=x=>(x>0?'+':x<0?'−':'')+dec(Math.abs(x))+' s',shiftSet=x=>{delay=x;const o=$('odso');if(o){o.textContent=secs(x);$('odsz').disabled=!x}};
 let shiftT=0;function shift(d){if(!F)return;if(!subI)return flash('Napisy są wyłączone');const f=F,s=subI,x=d&&Math.min(60,Math.max(-60,Math.round((delay+d)*10)/10));shiftSet(x);f.delays[s]=x;if(!$('odso'))flash('Napisy '+secs(x)+(x?x>0?' (później)':' (wcześniej)':''));shown='';subsAt(now());if(nat){cuesOff();cues.forEach(cue)}draw();
  clearTimeout(shiftT);shiftT=setTimeout(()=>{api('odtwarzacz/przesuniecie',{path:f.path,s,delay:x}).catch(e=>flash(e.message));if(tv&&F===f&&subI===s)tvDo('delay',x)},tv?1200:300)}
-function draw(){const t=now()-delay,on=cur&&subI&&!tv?cues.filter(q=>t>=q.s&&t<q.e):[],demo=!on.length&&!$('odp').hidden,k=demo?'demo':JSON.stringify(on.map(q=>q.t));if(k===shown)return;shown=k;
- const row=l=>[...new Set(l.map(q=>q.t))].slice(-4).map(x=>el('span',{textContent:x}));$('ods1').replaceChildren(...row(on.filter(q=>!q.top)),...(demo?[el('span',{textContent:'Tak będą wyglądać napisy'})]:[]));$('ods2').replaceChildren(...row(on.filter(q=>q.top)));look()}
+function draw(){const t=now()-delay,on=cur&&subI&&!tv?cues.filter(q=>t>=q.s&&t<q.e):[],demo=!on.length&&!$('odp').hidden,k=demo?'demo':JSON.stringify(on.map(q=>high(q)+q.t));if(k===shown)return;shown=k;
+ const row=l=>[...new Set(l.map(q=>q.t))].slice(-4).map(x=>el('span',{textContent:x}));$('ods1').replaceChildren(...row(on.filter(q=>!high(q))),...(demo?[el('span',{textContent:'Tak będą wyglądać napisy'})]:[]));$('ods2').replaceChildren(...row(on.filter(high)));look()}
 const edge=(n,b)=>[[n,0],[-n,0],[0,n],[0,-n],[n,n],[-n,-n],[n,-n],[-n,n]].map(([x,y])=>`${x}em ${y}em ${b}em #000`).join();
 function dress(e){const d=e.style;d.fontSize=5*S.size/100+'cqh';d.color=S.color;d.fontFamily={serif:'Georgia,serif',mono:'Consolas,monospace'}[S.font]||'inherit';d.fontWeight=S.font==='bold'?800:500;d.textShadow=S.bg==='outline'?edge(.05,.03):S.bg==='shadow'?'.06em .08em .15em #000,0 0 .3em #000c':'none'}
 const back=()=>S.bg==='half'?'#0009':S.bg==='black'?'#000':'none';

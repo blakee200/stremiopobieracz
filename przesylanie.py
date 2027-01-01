@@ -768,7 +768,7 @@ def kwestie(sciezka, ktore):
         if k not in KWESTIE:
             proc, start = odtwarzacz.napisy_od(sciezka, ktore, 0)
             try:
-                l = list(odtwarzacz.kwestie(proc.stdout, start))
+                l = list(odtwarzacz.kwestie(proc.stdout, start, sciezka))
             finally:
                 proc.kill()
                 proc.stdout.close()
@@ -790,7 +790,8 @@ def przygotuj_napisy(sciezka, ktore):
         threading.Thread(target=praca, daemon=True).start()
 
 
-def plik_napisow(lista_, przesun, vtt):
+def plik_napisow(lista_, przesun, vtt, gora=False):
+    """gora: odbiornik rozumie w SRT znacznik {\\an8}; telewizor przez DLNA pokazałby go jako tekst."""
     def t(x):
         ms = round(max(0, x) * 1000)
         return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}{'.' if vtt else ','}{ms % 1000:03d}"
@@ -800,7 +801,7 @@ def plik_napisow(lista_, przesun, vtt):
         if b <= 0:
             continue
         nr += 1
-        tekst = escape(q["t"]) if vtt else q["t"]
+        tekst = escape(q["t"]) if vtt else "{\\an8}" * (gora and q["top"]) + q["t"]
         out.append(("" if vtt else f"{nr}\n") + f"{t(a)} --> {t(b)}{' line:5%' if vtt and q['top'] else ''}\n{tekst}\n")
     return "\n".join(out).encode("utf-8" if vtt else "utf-8-sig")       # po znaczniku na początku Samsung rozpoznaje polskie litery
 

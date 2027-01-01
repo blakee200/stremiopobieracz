@@ -4170,10 +4170,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_subs(self, a):
         """Kwestie po jednej w wierszu, od razu gdy ffmpeg na nie trafi."""
-        proc, start = odtwarzacz.napisy_od(player_file(a.get("path")), str(a.get("s")), max(0.0, float(a.get("t") or 0)))
+        film = player_file(a.get("path"))
+        proc, start = odtwarzacz.napisy_od(film, str(a.get("s")), max(0.0, float(a.get("t") or 0)))
         try:
             self.start_stream("application/x-ndjson; charset=utf-8")
-            for cue in odtwarzacz.kwestie(proc.stdout, start):
+            for cue in odtwarzacz.kwestie(proc.stdout, start, film):
                 self.wfile.write(json.dumps(cue, ensure_ascii=False).encode() + b"\n")
         except (ConnectionError, TimeoutError):
             pass

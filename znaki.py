@@ -6,8 +6,9 @@ import re
 from collections import Counter, defaultdict
 
 import formaty
+import piosenki
 
-WERSJA = 1              # podnieś po zmianie zasad: biblioteka zostanie przejrzana jeszcze raz
+WERSJA = 2              # podnieś po zmianie zasad: biblioteka zostanie przejrzana jeszcze raz
 WISI_S = 240            # nikt nie mówi jednej kwestii przez cztery minuty
 WISI_RAZEM_S = 150      # znak pojawiający się z przerwami: tyle razem...
 WISI_CZESC = 0.25       # ...i taka część odcinka
@@ -185,6 +186,20 @@ def domknij(zostaja, bylo):
 CZAS_SRT = re.compile(r"(?m)^[ \t]*((?:\d+:)?\d+:\d\d[,.]\d{1,3})[ \t]*-->[ \t]*((?:\d+:)?\d+:\d\d[,.]\d{1,3})([^\n]*)$")
 
 
+def bez_liter(k):
+    """Piosenki rozbite na litery: wiersze, które da się złożyć, są znowu całe, a reszta liter znika. -> (kwestie, ile zmieniono)"""
+    wynik, zostaly = [], 0
+    for x in piosenki.wszystkie([{"a": a, "z": z, "styl": "", "s": "\n".join(w), "x": (a, z, w, c)} for a, z, w, c in k]):
+        if "t" in x:
+            wynik.append((x["a"], x["z"], [x["t"]], (formaty.czas(x["a"]), formaty.czas(x["z"]), "")))
+            continue
+        a, z, w, c = x["x"]
+        prosty = piosenki.pionowy(x["s"])
+        zostaly += prosty == x["s"]
+        wynik.append((a, z, w if prosty == x["s"] else [prosty], c))
+    return wynik, len(k) - zostaly
+
+
 def srt(t):
     """-> (tekst SRT bez znaków wodnych, Counter usuniętych tekstów). Czasy i znaczniki dialogów zostają co do znaku."""
     cz = CZAS_SRT.split(t)
@@ -194,6 +209,7 @@ def srt(t):
         if n + 4 < len(cz):             # na końcu jest numer następnej kwestii
             tekst = re.sub(r"\n[ \t]*\d+[ \t]*$", "", "\n" + tekst.rstrip()).strip("\n")
         k.append((formaty.sekundy(cz[n]), formaty.sekundy(cz[n + 1]), [x for x in tekst.split("\n") if x.strip()], (cz[n], cz[n + 1], cz[n + 2])))
+    k, litery = bez_liter(k)
     wisi, skraj, wynik, usuniete = wiszace([x[:3] for x in k]), granice(k), [], []
     poprzednia_cieta = False
     for a, z, w, c in k:
@@ -210,8 +226,11 @@ def srt(t):
         else:
             wynik.append([z, zostaja, c])
         poprzednia_cieta = bool(u)
-    if not usuniete or za_duzo(usuniete, {t for _, _, w, _ in k for t in w}, wisi):
+    if za_duzo(usuniete, {t for _, _, w, _ in k for t in w}, wisi):
+        wynik, usuniete = [[z, w, c] for _, z, w, c in k], []
+    if not usuniete and not litery:
         return t, Counter()
+    usuniete += ["(litery z piosenki)"] * litery
     return "\n".join(f"{n}\n{a} --> {z}{r}\n" + "\n".join(w) + "\n" for n, (_, w, (a, z, r)) in enumerate(wynik, 1)), Counter(usuniete)
 
 

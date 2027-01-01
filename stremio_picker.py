@@ -4173,10 +4173,8 @@ class Handler(BaseHTTPRequestHandler):
         proc, start = odtwarzacz.napisy_od(player_file(a.get("path")), str(a.get("s")), max(0.0, float(a.get("t") or 0)))
         try:
             self.start_stream("application/x-ndjson; charset=utf-8")
-            for line in proc.stdout:
-                cue = odtwarzacz.kwestia(line.decode("utf-8", "replace").rstrip("\r\n"), start)
-                if cue:
-                    self.wfile.write(json.dumps(cue, ensure_ascii=False).encode() + b"\n")
+            for cue in odtwarzacz.kwestie(proc.stdout, start):
+                self.wfile.write(json.dumps(cue, ensure_ascii=False).encode() + b"\n")
         except (ConnectionError, TimeoutError):
             pass
         finally:

@@ -9,6 +9,7 @@ import statistics
 import zipfile
 from collections import Counter, defaultdict
 
+import piosenki
 import znaki
 
 ROZSZERZENIA = (".srt", ".ass", ".ssa", ".sub", ".txt", ".vtt")
@@ -73,36 +74,49 @@ def razem(w, v):
 
 def z_ass(t):
     """-> [(początek, koniec, tekst, szyld)]"""
-    pola, wpisy = ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"], []
-    zdarzenia = False
+    pola, wpisy, zdarzenie = ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"], [], []
+    zdarzenia, naglowek = False, []
     for x in t.split("\n"):
         x = x.strip()
         if x.startswith("["):
             zdarzenia = x.lower() == "[events]"
-        elif zdarzenia and x.startswith("Format:"):
+        elif not zdarzenia:
+            naglowek.append(x)
+        elif x.startswith("Format:"):
             pola = [p.strip().lower() for p in x[7:].split(",")]
-        elif zdarzenia and x.startswith("Dialogue:"):
+        elif x.startswith("Dialogue:"):
             w = dict(zip(pola, x[9:].split(",", len(pola) - 1)))
             try:
                 a, z = sekundy(w["start"]), sekundy(w["end"])
             except (KeyError, ValueError):
                 continue
             surowy = w.get("text", "")
-            if z <= a or re.search(r"\\p[1-9]", surowy):        # \p to rysunki, nie tekst
-                continue
+            if z > a and not re.search(r"\\p[1-9]", surowy):        # \p to rysunki, nie tekst
+                zdarzenie.append({"a": a, "z": z, "styl": w.get("style", "").strip(), "s": surowy})
+    for w in piosenki.wszystkie(zdarzenie, naglowek):
+        if "t" in w:            # piosenka złożona z liter albo sylab
+            wpisy.append({"a": w["a"], "z": w["z"], "t": w["t"], "styl": w["styl"], "k": False, "pos": False, "klej": True})
+        else:
+            a, z, surowy = w["a"], w["z"], w["s"]
             tekst = re.sub(r"\{[^}]*\}", "", kursywa(surowy)).replace("\\h", " ").replace("\\n", " ")
             czesci = [c.strip() for c in re.sub(r"</?i>", "", tekst).split("\\N")]
             if len([c for c in czesci if c]) > 2 and all(len(c) <= 1 for c in czesci):      # napis pionowy, po literze w wierszu
                 tekst = "".join(czesci)
             tekst = tekst.replace("\\N", "\n").strip()
             if re.sub(r"</?i>|\s", "", tekst):
-                wpisy.append({"a": a, "z": z, "t": tekst, "styl": w.get("style", "").strip(), "k": bool(re.search(r"\\[kK][fo]?\d", surowy)),
+                wpisy.append({"a": a, "z": z, "t": tekst, "styl": w["styl"], "k": bool(re.search(r"\\[kK][fo]?\d", surowy)),
                               "pos": bool(re.search(r"\\(?:pos|move|org)\(", surowy))})
     style = defaultdict(list)
     for w in wpisy:
         style[w["styl"]].append(w)
     zle = set()
     for s, l in style.items():
+        sklejone = [w["t"] for w in l if "klej" in w]
+        if any(POLSKIE.search(x) for x in sklejone):       # tłumaczenie piosenki, choćby styl nazywał się „karaoke”
+            continue
+        if len(sklejone) >= 3 and piosenki.lacinka(sklejone) and sum(any(v["styl"] != s and not v["pos"] and razem(w, v) for v in wpisy) for w in l) >= .6 * len(l):
+            zle.add(s)          # wymowa, a obok jest tłumaczenie
+            continue
         dl = [len(re.sub(r"</?i>|\s", "", w["t"])) for w in l]
         if re.search(r"(?i)roma(?:ji|n)?\b|romanji|kanji|japo[nń]|karaoke|\bjap\b", s.replace("_", " ").replace("~", " ")) or len(l) >= 8 and statistics.median(dl) <= 3:
             zle.add(s)          # japońskie słowa piosenki albo sylaby i litery z efektów
@@ -143,6 +157,7 @@ def odczytaj(b, fps=None):
             if n + 3 < len(czesci):         # na końcu jest numer następnej kwestii
                 tekst = re.sub(r"\n\s*\d+\s*$", "", "\n" + tekst.rstrip())
             k.append((sekundy(czesci[n]), sekundy(czesci[n + 1]), kursywa(tekst.replace("\\N", "\n")), False))
+        k = [(w["a"], w["z"], w.get("t") or piosenki.pionowy(w["s"]), False) for w in piosenki.wszystkie([{"a": a, "z": z, "styl": "", "s": t} for a, z, t, _ in k])]
     elif czy_microdvd(t):
         f = klatki(t) or fps or KLATKI[0]
         for x in linie:

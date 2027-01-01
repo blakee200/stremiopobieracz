@@ -153,9 +153,13 @@ def wysokosc(v):
 DODATKOWA = re.compile(r"(?i)comment|komentarz|audiodeskrypcja|descri")
 
 
+oryginalne = lambda sciezka: []             # aplikacja: języki, w których powstał film
+
+
 def ulubiony(sciezka, dzwiek):
-    """Numer ścieżki w pierwszym z wybranych języków, który jest w pliku, albo -1. Komentarz twórców tylko z braku innej."""
-    for j in jezyki_audio(biblioteka.rodzaj(sciezka)):
+    """Numer ścieżki w pierwszym z wybranych języków, który jest w pliku, albo -1. Bez wyboru: w oryginalnym. Komentarz twórców tylko z braku innej."""
+    wybrane = jezyki_audio(biblioteka.rodzaj(sciezka))
+    for j in [*wybrane, *(oryginalne(sciezka) if len(dzwiek) > 1 else [])]:
         pasuja = [a for a in dzwiek if a["lang"] == j]
         if pasuja:
             return min(pasuja, key=lambda a: (bool(DODATKOWA.search(a["title"])), not a["main"]))["i"]

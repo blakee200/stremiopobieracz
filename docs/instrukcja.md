@@ -19,6 +19,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 - [Dostęp zdalny z laptopa](#dostęp-zdalny-z-laptopa)
 - [Komado na Maca](#komado-na-maca)
 - [Miejsce na dysku](#miejsce-na-dysku)
+- [Tylko oryginalny dźwięk](#tylko-oryginalny-dźwięk)
 - [Przerwane pobieranie i niedziałające źródła](#przerwane-pobieranie-i-niedziałające-źródła)
 - [Aktualizacje](#aktualizacje)
 - [Wydajność](#wydajność)
@@ -375,11 +376,25 @@ W menu z boku widać wolne miejsce na dyskach, na które pobierasz, i to, ile zo
 
 Wbudowanie napisów wymaga przez chwilę dodatkowego miejsca na drugą kopię pliku i aplikacja to uwzględnia. Dokładny rozmiar sprawdza jeszcze raz na początku pobierania. Gdy plik się nie zmieści, nie zaczyna go pobierać. Zwolnij wtedy miejsce i kliknij „Ponów”.
 
+## Tylko oryginalny dźwięk
+
+Aplikacja pobiera filmy i seriale w języku, w którym powstały, a anime po japońsku. Źródła, które według nazwy mają tylko dubbing albo lektora, nie pojawiają się na liście i nie wybierają się same. Nad listą widać, ile ich ukryto. Wydania z kilkoma językami (np. „Dual Audio”, „MULTi”, „ITA ENG”) i takie, których nazwa nic nie mówi o dźwięku, zostają.
+
+Po pobraniu aplikacja sprawdza sam plik:
+
+- Gdy obok oryginału jest lektor albo dubbing, usuwa go. Obraz, oryginalny dźwięk i napisy zostają bez zmian. Działa to w plikach MKV i MP4. Usuniętej ścieżki nie da się przywrócić.
+- Gdy oryginału nie ma, bierze następne źródło. Jeśli nie ma już innego, plik zostaje, a przy pobraniu widać ostrzeżenie.
+- Ścieżek bez podanego języka nie rusza.
+
+Język oryginału pochodzi z TMDB (gdy masz wklejony klucz), TVmaze i Wikidata. Gdy żadne z nich go nie zna, aplikacja kieruje się krajem produkcji, ale wtedy tylko ukrywa źródła i niczego nie usuwa z plików.
+
+Filmów pobranych wcześniej aplikacja nie zmienia. Jeśli mają kilka ścieżek, odtwarzacz włącza oryginalną, chyba że w Ustawieniach, w „Odtwarzanie”, wybierzesz inny język.
+
 ## Przerwane pobieranie i niedziałające źródła
 
 Kolejka jest zapisywana na dysku. Po zamknięciu aplikacji albo restarcie komputera pobierania wznawiają się same przy następnym uruchomieniu, od miejsca przerwania (cofają się o 32 MB na wypadek uszkodzonej końcówki pliku). Linki w zapisanej kolejce są zaszyfrowane tak samo jak ustawienia.
 
-Gdy źródło zwraca błąd, stoi w miejscu przez 3 minuty albo przez 10 minut nie jest gotowe w Real-Debrid, aplikacja przechodzi na następne najlepsze, najwyżej 5 razy. Zapasowe źródło nigdy nie ma wyższej jakości, a jeśli wybrane miało polski dźwięk lub napisy, zapasowe też musi je mieć. Gdy pobrana jest ponad połowa pliku, aplikacja czeka trzy razy dłużej. Bez internetu nic nie zmienia, tylko czeka na połączenie.
+Gdy źródło zwraca błąd, stoi w miejscu przez 3 minuty albo przez 10 minut nie jest gotowe w Real-Debrid, aplikacja przechodzi na następne najlepsze, najwyżej 5 razy. Zapasowe źródło nigdy nie ma wyższej jakości, a jeśli wybrane miało polskie napisy, zapasowe też musi je mieć. Gdy pobrana jest ponad połowa pliku, aplikacja czeka trzy razy dłużej. Bez internetu nic nie zmienia, tylko czeka na połączenie.
 
 ## Aktualizacje
 

@@ -150,11 +150,11 @@ def wybierz(odcinki, u, wzor=None, poprzednia=""):
 
 
 def zapasowe(s, zrodla, godziny, u):
-    """Na wypadek awarii: nie większa jakość, a polski dźwięk i napisy zostają, jeśli były."""
+    """Na wypadek awarii: nie większa jakość, a polskie napisy zostają, jeśli były."""
     w = wydanie(s)
     lista = [x for x in zrodla if pasuje(x, u) and x["id"] != s["id"]
              and not (x["torrent"] and x["torrent"] == s["torrent"] and x["addon"] == s["addon"])
-             and (not s["polish"] or x["polish"]) and ("Polski" not in s["audio"] or "Polski" in x["audio"])
+             and (not s["polish"] or x["polish"])
              and JAKOSC.get(x["quality"], 0) <= JAKOSC.get(s["quality"], 1) and (x["ready"] or x["seeds_n"] != 0)]
     lista.sort(key=lambda x: ocena(x, godziny, u["styl"]) + (1 if w and wydanie(x) == w else 0), reverse=True)
     return [x["id"] for x in lista[:5]]

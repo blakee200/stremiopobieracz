@@ -2,7 +2,7 @@
 
 Zainstalowana paczka to tylko mała powłoka. Właściwy kod (samsung_strona.py) telewizor bierze przy każdym uruchomieniu
 z GitHuba (tizen/app.json) albo z tego komputera, zależnie od tego, gdzie jest nowszy, więc instaluje się ją tylko raz.
-Serwer, parowanie i biblioteka są wspólne z aplikacją na dekoder (dekoder.py).
+Serwer, parowanie i biblioteka są w dekoder.py.
 """
 import io
 import json

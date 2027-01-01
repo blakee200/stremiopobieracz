@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.12"
-NUMER = 13          # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.13"
+NUMER = 14          # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -298,19 +298,19 @@ const obrazPob=(p,k)=>p[k]?Pliki.uri(p[k]):p.film[k==='kadr'?'background':'poste
 function Laczenie(){let nr=0,dziala=false;const t=el('h1',{}),k=el('div',{cls:'kod',hidden:true}),o=el('p',{}),g=el('div',{cls:'rz','data-rz':'',st:'justify-content:center'});
  const guziki=(...l)=>{g.replaceChildren(...l.map(([a,f,c])=>guzik(a,'',f,c)),...(Pobrane.l.length?[guzik('Pobrane na telewizor','pobierz',()=>otworz(ListaPobranych()))]:[]));popraw()};
  const mow=(a,b,kod)=>{t.textContent=a;o.textContent=b||'';k.hidden=!kod;k.textContent=kod||''};
- async function szukaj(){const ja=++nr;mow('Szukam komputera z Komado…','Na komputerze otwórz Komado → Ustawienia → „Komado na dekoder” i kliknij „Włącz”.\nTelewizor i komputer muszą być w tej samej sieci domowej.');guziki(['Wpisz adres',wpisz]);
+ async function szukaj(){const ja=++nr;mow('Szukam komputera z Komado…','Na komputerze otwórz Komado → Ustawienia → „Komado na Samsunga” i kliknij „Włącz”.\nTelewizor i komputer muszą być w tej samej sieci domowej.');guziki(['Wpisz adres',wpisz]);
   const l=await szukajPc(()=>ja!==nr);if(ja!==nr)return;if(!l.length)return void setTimeout(()=>{if(ja===nr)szukaj()},3000);if(l.length===1)return popros(l[0]);mow('Który komputer?','Komado działa na kilku komputerach.');guziki(...l.map(x=>[x.nazwa,()=>popros(x)]))}
  async function popros(x){const ja=++nr;const zle=u=>{if(ja===nr){mow('Nie udało się połączyć',u);guziki(['Spróbuj ponownie',szukaj,'gl'],['Wpisz adres',wpisz])}};
   try{const m=mus(()=>WA.productinfo.getRealModel(),'')||'';const r=await pytaj('http://'+x.host+'/api/paruj',{name:('Samsung '+m).trim()});if(ja!==nr)return;
-   mow('Zezwól na połączenie na komputerze',`Komputer: ${x.nazwa}\nW Komado otwórz Ustawienia → „Komado na dekoder”, sprawdź, czy kod jest taki sam, i kliknij „Zezwól”.`,r.code);guziki(['Wpisz inny adres',wpisz]);
+   mow('Zezwól na połączenie na komputerze',`Komputer: ${x.nazwa}\nW Komado otwórz Ustawienia → „Komado na Samsunga”, sprawdź, czy kod jest taki sam, i kliknij „Zezwól”.`,r.code);guziki(['Wpisz inny adres',wpisz]);
    for(;;){await new Promise(z=>setTimeout(z,1500));if(ja!==nr)return;const w=await pytaj('http://'+x.host+'/api/paruj?secret='+encodeURIComponent(r.secret));if(ja!==nr)return;
     if(w.state==='tak'){PC={host:x.host,id:x.id,nazwa:x.nazwa,token:w.token};ls.zap('komputer',PC);log('połączono, '+opisTv());odNowa(Glowna());sprawdzWersje(true);return}
     if(w.state==='nie')return zle('Połączenie zostało odrzucone na komputerze.');if(w.state!=='czeka')return zle('Nikt nie zezwolił na połączenie przez 5 minut.')}}
   catch(e){zle(e instanceof Odmowa?e.message:'Komputer przestał odpowiadać.')}}
  function wpisz(){let a=(mojIp().match(/^\d+\.\d+\.\d+\./)||[''])[0];const p=el('div',{cls:'adr'}),rys=()=>{p.textContent=a||'np. 192.168.1.20'},dod=c=>{if(a.length<21)a+=c;rys()};rys();
-  const o=el('div',{},el('div',{cls:'okno'},el('h2',{},'Adres komputera'),el('p',{},'Znajdziesz go na komputerze w Ustawieniach, w „Komado na dekoder”.'),p,el('div',{cls:'klaw','data-rz':'','data-kol':'3'},...['1','2','3','4','5','6','7','8','9','.','0'].map(c=>guzik(c,'',()=>dod(c))),guzik('⌫','',()=>{a=a.slice(0,-1);rys()})),el('div',{cls:'rz','data-rz':'',st:'margin-top:22px'},guzik('Połącz','',gotowe,'gl'),guzik('Anuluj','',()=>o._zamknij()))));
+  const o=el('div',{},el('div',{cls:'okno'},el('h2',{},'Adres komputera'),el('p',{},'Znajdziesz go na komputerze w Ustawieniach, w „Komado na Samsunga”.'),p,el('div',{cls:'klaw','data-rz':'','data-kol':'3'},...['1','2','3','4','5','6','7','8','9','.','0'].map(c=>guzik(c,'',()=>dod(c))),guzik('⌫','',()=>{a=a.slice(0,-1);rys()})),el('div',{cls:'rz','data-rz':'',st:'margin-top:22px'},guzik('Połącz','',gotowe,'gl'),guzik('Anuluj','',()=>o._zamknij()))));
   o._cyfra=dod;o._zamknij=()=>{o.remove();popraw()};$('okna').append(o);popraw();
-  async function gotowe(){o._zamknij();const h=a.includes(':')?a:a+':'+PORTY[0],ja=++nr;mow(`Łączę się z ${a}…`);try{const x=await hej(h,6000);if(ja===nr)popros(x)}catch(e){if(ja===nr){mow('Pod tym adresem nie ma Komado','Jeśli adres jest dobry, telewizor może blokować zapora Windows. Na komputerze, w „Komado na dekoder”, kliknij „Odblokuj w zaporze”.');guziki(['Wpisz adres',wpisz],['Szukaj',szukaj])}}}}
+  async function gotowe(){o._zamknij();const h=a.includes(':')?a:a+':'+PORTY[0],ja=++nr;mow(`Łączę się z ${a}…`);try{const x=await hej(h,6000);if(ja===nr)popros(x)}catch(e){if(ja===nr){mow('Pod tym adresem nie ma Komado','Jeśli adres jest dobry, telewizor może blokować zapora Windows. Na komputerze, w „Komado na Samsunga”, kliknij „Odblokuj w zaporze”.');guziki(['Wpisz adres',wpisz],['Szukaj',szukaj])}}}}
  return{w:el('div',{cls:'ekran lacz'},t,k,o,g),pokaz(){if(!dziala){dziala=true;tlo('');szukaj()}},ukryj(){dziala=false;nr++}}}
 
 // ---------- biblioteka ----------

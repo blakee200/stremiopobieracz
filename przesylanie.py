@@ -32,7 +32,7 @@ from xml.sax.saxutils import escape
 import odtwarzacz
 
 PORT = int(os.environ.get("PICKER_TV_PORT", "8766"))    # stały, żeby reguła w zaporze nie przestała działać
-PORTY_ZAPORY = f"{PORT},8767"       # 8767: aplikacja na dekoder (dekoder.py); jedna reguła, więc jedna zgoda wystarcza na oba
+PORTY_ZAPORY = f"{PORT},8767"       # 8767: aplikacja na telewizor Samsung (dekoder.py); jedna reguła, więc jedna zgoda wystarcza na oba
 CZEKAJ = int(os.environ.get("PICKER_TV_WAIT", "25"))    # tyle sekund ma telewizor, żeby zacząć grać
 KONCOWKA = 20           # film zatrzymany tyle sekund przed końcem uznajemy za obejrzany
 LOCK = threading.RLock()
@@ -790,8 +790,7 @@ def przygotuj_napisy(sciezka, ktore):
         threading.Thread(target=praca, daemon=True).start()
 
 
-def plik_napisow(lista_, przesun, vtt, gora=False):
-    """gora: odbiornik rozumie w SRT znacznik {\\an8}; telewizor przez DLNA pokazałby go jako tekst."""
+def plik_napisow(lista_, przesun, vtt):
     def t(x):
         ms = round(max(0, x) * 1000)
         return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}{'.' if vtt else ','}{ms % 1000:03d}"
@@ -801,7 +800,7 @@ def plik_napisow(lista_, przesun, vtt, gora=False):
         if b <= 0:
             continue
         nr += 1
-        tekst = escape(q["t"]) if vtt else "{\\an8}" * (gora and q["top"]) + q["t"]
+        tekst = escape(q["t"]) if vtt else q["t"]
         out.append(("" if vtt else f"{nr}\n") + f"{t(a)} --> {t(b)}{' line:5%' if vtt and q['top'] else ''}\n{tekst}\n")
     return "\n".join(out).encode("utf-8" if vtt else "utf-8-sig")       # po znaczniku na początku Samsung rozpoznaje polskie litery
 

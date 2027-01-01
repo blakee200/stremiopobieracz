@@ -2,7 +2,7 @@
 
 [← Strona główna i uruchamianie](../README.md)
 
-Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlista, Szukaj, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, odtwarzanie, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, Komado na dekoder, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
+Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlista, Szukaj, Rekomendacje, Pobieranie i Ustawienia. W Ustawieniach są dodatki, napisy, odtwarzanie, telewizor, watchlista, Jellyfin, polskie opisy, dostęp zdalny, Komado na Samsunga, wydajność oraz aktualizacje. Źródła filmu otwierają się w panelu po prawej. Watchlista, Seriale, Biblioteka i Historia odświeżają się same przy każdym wejściu na ekran, najwyżej raz na pół minuty.
 
 **Spis treści**
 
@@ -24,7 +24,6 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 - [Wydajność](#wydajność)
 - [Automatyczne napisy](#automatyczne-napisy)
 - [Przesyłanie na telewizor](#przesyłanie-na-telewizor)
-- [Komado na dekoder z Android TV](#komado-na-dekoder-z-android-tv)
 - [Komado na telewizor Samsung](#komado-na-telewizor-samsung)
 - [Oglądanie na telewizorze bez komputera](#oglądanie-na-telewizorze-bez-komputera)
 - [Dźwięk i napisy na liście](#dźwięk-i-napisy-na-liście)
@@ -218,8 +217,8 @@ Odcinka nie da się sprawdzić, gdy nie masz tego samego numeru z wcześniejszeg
 - **Odcinki:** przycisk w odtwarzaczu otwiera spis sezonu ze zdjęciami, tytułami i opisami. Pobrany odcinek włączysz kliknięciem.
 - **Podsumowanie:** przycisk przy odcinkach (od drugiego), w Bibliotece i w spisie odcinków w odtwarzaczu (w trybie telewizorowym jeden, dla wybranego odcinka). Dopiero po kliknięciu powstaje kilka zdań o poprzednim odcinku albo o całym sezonie do tego miejsca. Pisze je Gemini z napisów, na tym samym kluczu co [tłumaczenie anime](#tłumaczenie-anime-z-angielskiego), ale na osobnym limicie. Dostaje tylko wcześniejsze odcinki, a gdy któryś nie jest oznaczony jako obejrzany, aplikacja najpierw zapyta. Tekst napisów obejrzanych odcinków zostaje na komputerze, więc streszczenie powstanie też po skasowaniu pliku. Gdy napisów nie ma, zostaje opis z katalogu. Gotowe streszczenia są zapamiętywane. Do Google trafia tytuł, opis i tekst napisów tych odcinków.
 - **Skróty:** spacja zatrzymuje, ← → przewijają, ↑ ↓ zmieniają głośność, F włącza pełny ekran, T przesyła na telewizor, M wycisza, N włącza następny odcinek, E otwiera spis odcinków, S pomija opening lub ending, Z robi zrzut ekranu, G i H przesuwają napisy, Esc wraca.
-- **Język dźwięku:** w Ustawieniach, w „Odtwarzanie”, wybierasz pierwszy i drugi język osobno dla filmów, seriali i anime. Lista pokazuje tylko języki, które są w Twojej bibliotece. Film włącza się od razu w pierwszym z nich, a gdy go nie ma, w drugim. Tak samo działa to w aplikacjach na telewizor i dekoder oraz przy pobieraniu na iPada lub Maca. Inny język wybrany w trakcie oglądania dotyczy tylko tego tytułu.
-- **Wygląd napisów** zapisuje się na komputerze z Komado, więc jest taki sam na każdym urządzeniu, na którym otwierasz odtwarzacz. Zmienisz go w odtwarzaczu albo w Ustawieniach, w „Odtwarzanie”, z podglądem. Korzysta z niego też aplikacja na Samsunga, tylko wielkość ma własną. Aplikacja na dekoder ma własny wygląd napisów.
+- **Język dźwięku:** w Ustawieniach, w „Odtwarzanie”, wybierasz pierwszy i drugi język osobno dla filmów, seriali i anime. Lista pokazuje tylko języki, które są w Twojej bibliotece. Film włącza się od razu w pierwszym z nich, a gdy go nie ma, w drugim. Tak samo działa to w aplikacji na telewizor oraz przy pobieraniu na iPada lub Maca. Inny język wybrany w trakcie oglądania dotyczy tylko tego tytułu.
+- **Wygląd napisów** zapisuje się na komputerze z Komado, więc jest taki sam na każdym urządzeniu, na którym otwierasz odtwarzacz. Zmienisz go w odtwarzaczu albo w Ustawieniach, w „Odtwarzanie”, z podglądem. Korzysta z niego też aplikacja na Samsunga, tylko wielkość ma własną.
 - **Ustawienia** w odtwarzaczu (koło zębate): ścieżka dźwiękowa, o ile przewijają strzałki (0-5 sekund, co 0,1), wielkość, kolor, tło, czcionka i wysokość napisów, prędkość oraz wyłączniki trzech automatów powyżej.
 
 Napisy są pokazywane jako zwykły tekst, bez ozdobnych stylów z plików ASS. Napisów zapisanych jako obrazki (PGS, VobSub) odtwarzacz nie pokazuje.
@@ -475,49 +474,15 @@ Komputer i telewizor muszą być w tej samej sieci domowej. Za pierwszym razem W
 
 Aplikacja pyta o telewizory całą sieć, a oprócz tego sama łączy się z adresami w sieci domowej, bo zapora albo router potrafią zgubić odpowiedź. Gdy telewizora mimo to nie ma na liście, wpisz jego adres IP w „Nie widać telewizora?”. Samsung może za pierwszym razem zapytać na ekranie, czy zezwolić temu komputerowi.
 
-## Komado na dekoder z Android TV
-
-Osobna aplikacja na dekoder, przystawkę albo telewizor z Android TV (od Androida 6). Pokazuje bibliotekę z komputera, odtwarza ją i pobiera pliki na dekoder. Sterujesz pilotem. Szukanie i pobieranie nowych filmów zostaje na komputerze.
-
-### Instalacja
-
-1. Na komputerze otwórz Ustawienia → „Komado na dekoder” i kliknij „Włącz”. Gdy pojawi się „Odblokuj w zaporze”, też to kliknij.
-2. Na dekoderze zainstaluj ze sklepu Google Play „Downloader by AFTVnews”, wpisz w nim adres pokazany na komputerze i wybierz „Pobierz aplikację”. Zamiast tego możesz skopiować [Komado.apk](https://github.com/blakee200/stremiopobieracz/raw/main/android/Komado.apk) na pendrive i otworzyć go menedżerem plików.
-3. Gdy dekoder zapyta, pozwól temu programowi instalować aplikacje.
-4. Otwórz Komado na dekoderze. Samo znajdzie komputer i pokaże kod. Na komputerze sprawdź, czy kod jest taki sam, i kliknij „Zezwól”.
-
-Instalujesz tylko raz. Następne wersje Komado na dekoderze pobiera samo z internetu, także przy wyłączonym komputerze, i pokazuje okienko z przyciskiem „Zainstaluj”, a potem Android poprosi o potwierdzenie. Za pierwszym razem trzeba też pozwolić Komado instalować aplikacje. Połączenie i pobrane filmy zostają.
-
-### Pilot
-
-| Przycisk | W bibliotece | W filmie |
-|---|---|---|
-| Strzałki | wybór | ← → przewijanie (przytrzymaj, żeby przyspieszyć), ↑ ↓ przyciski na ekranie |
-| OK | otwórz | pauza |
-| OK przytrzymany | na odcinku: pobierz albo usuń z dekodera | |
-| Wstecz | wróć | schowaj pasek, wróć |
-
-Openingi i endingi pomijają się same, a po odcinku włącza się następny. Po cofnięciu zamiast tego pojawia się przycisk. Miejsce, w którym przerwiesz, jest wspólne z komputerem.
-
-### Pobieranie na dekoder
-
-„Pobierz na dekoder” przy filmie i „Pobierz sezon” przy serialu kopiują pliki, żeby dało się je obejrzeć przy wyłączonym komputerze. Do wyboru jest oryginał albo mniejsza wersja, którą najpierw przygotuje komputer. Dekodery mają mało pamięci, więc przy większych filmach włóż kartę microSD albo podłącz dysk USB, jeśli dekoder ma takie gniazdo. Bez tego wybieraj mniejsze wersje i usuwaj obejrzane. W „Pobrane” widać, ile pamięci jest wolne, ile zajmują filmy z Komado, a ile inne aplikacje. Kartę lub dysk sformatuj jako exFAT, bo FAT32 nie mieści plików ponad 4 GB. Przerwane pobieranie rusza dalej od tego samego miejsca. Odinstalowanie aplikacji usuwa pobrane pliki.
-
-### Dźwięk, obraz i bezpieczeństwo
-
-Dekoder dostaje oryginalny plik. Gdy nie zna formatu dźwięku (np. DTS) albo obrazu, komputer przelicza go w trakcie. Przy słabym Wi-Fi mniejszą jakość wybierzesz w filmie, w „Jakość”.
-
-Aplikacja na komputerze słucha wtedy w sieci domowej na porcie 8767. Filmy dostaje tylko dekoder, na który pozwolisz, i nie może on niczego usuwać ani zmieniać na komputerze (telewizor Samsung zapisuje tam tylko język dźwięku i wygląd napisów). Połączenie w sieci domowej nie jest szyfrowane. Dekoder odłączysz w tych samych ustawieniach.
-
 ## Komado na telewizor Samsung
 
-Osobna aplikacja na telewizory Samsung z Tizenem. Robi to samo co aplikacja na dekoder: pokazuje bibliotekę z komputera, odtwarza ją i pobiera pliki na telewizor. Sprawdzona na symulatorze, na prawdziwym telewizorze jeszcze nie.
+Osobna aplikacja na telewizory Samsung z Tizenem. Pokazuje bibliotekę z komputera, odtwarza ją i pobiera pliki na telewizor. Sterujesz pilotem. Szukanie i pobieranie nowych filmów zostaje na komputerze.
 
 ### Instalacja (raz)
 
 Telewizor i komputer muszą być w tej samej sieci domowej, a telewizor włączony.
 
-1. Na komputerze otwórz Ustawienia → „Komado na dekoder” i kliknij „Włącz”. Gdy pojawi się „Odblokuj w zaporze”, też to kliknij. Zostaw tę stronę otwartą, jest na niej adres komputera.
+1. Na komputerze otwórz Ustawienia → „Komado na Samsunga” i kliknij „Włącz”. Gdy pojawi się „Odblokuj w zaporze”, też to kliknij. Zostaw tę stronę otwartą, jest na niej adres komputera.
 2. Na telewizorze otwórz Aplikacje, zjedź na sam dół do „Ustawienia aplikacji” (App Settings) i wpisz pilotem 12345. Jeśli pilot nie ma cyfr, użyj przycisku 123. W okienku włącz „Developer mode”, w „Host PC IP” wpisz adres komputera i zatwierdź.
 3. Uruchom telewizor ponownie: przytrzymaj przycisk zasilania na pilocie, aż pokaże się logo, albo wyjmij wtyczkę na 30 sekund.
 4. Na komputer pobierz [Komado.wgt](https://github.com/blakee200/stremiopobieracz/raw/main/tizen/Komado.wgt) i [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung/releases/latest) (na Windows plik `win-x64.zip`). To niezależny, darmowy program, który wgrywa aplikacje na telewizory Samsunga.
@@ -545,15 +510,27 @@ Przycisk „Ustawienia” jest na górze ekranu.
 - **Usuwaj obejrzane odcinki:** odcinek pobrany na telewizor sam z niego znika po obejrzeniu albo ręcznym oznaczeniu, gdy tylko komputer zapisze, że go obejrzano. Pliki na komputerze i pobrane filmy zostają. Domyślnie włączone.
 - **Animacje:** „automatycznie” wyłącza płynne przewijanie menu, gdy telewizor za nim nie nadąża. Możesz też wyłączyć je sam, jeśli menu reaguje z opóźnieniem. Na filmy nie ma to wpływu.
 
-### Pilot, pobieranie i ograniczenia
+### Pilot
 
-- Pilot działa tak samo jak [na dekoderze](#pilot). Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu. Przytrzymaj tam OK na tytule, żeby usunąć go z tej listy (także na komputerze, pliki zostają) albo oznaczyć jako obejrzany.
+| Przycisk | W bibliotece | W filmie |
+|---|---|---|
+| Strzałki | wybór | ← → przewijanie (przytrzymaj, żeby przyspieszyć), ↑ ↓ przyciski na ekranie |
+| OK | otwórz | pauza |
+| OK przytrzymany | menu tytułu albo odcinka | |
+| Wstecz | wróć | schowaj pasek, wróć |
+
+Openingi i endingi pomijają się same, a po odcinku włącza się następny. Miejsce, w którym przerwiesz, jest wspólne z komputerem.
+
+### Pobieranie, ograniczenia i bezpieczeństwo
+
+- Serial w „Oglądaj dalej” otwiera swoją stronę, film włącza się od razu. Przytrzymaj tam OK na tytule, żeby usunąć go z tej listy (także na komputerze, pliki zostają) albo oznaczyć jako obejrzany.
 - Kilka odcinków naraz: na stronie serialu wybierz „Zaznacz odcinki”, zaznacz je przyciskiem OK, a potem strzałką w górę przejdź do „Pobierz” albo „Oznacz jako obejrzane”. Pobrane możesz tak samo usunąć z telewizora. Wstecz kończy zaznaczanie. Przytrzymanie OK na odcinku otwiera menu tylko tego odcinka.
 - Pobieranie trwa tylko wtedy, gdy Komado jest otwarte na telewizorze. Telewizory mają mało pamięci, więc zwykle zmieści się kilka odcinków. Ile jest wolnego i ile zajmują filmy z Komado, widać w „Pobrane” i przed pobraniem. Żeby usunąć kilka plików naraz, kliknij tam „Zaznacz” (albo przytrzymaj OK na filmie), zaznacz pliki przyciskiem OK i wybierz „Usuń zaznaczone”. Pliki na komputerze zostają. Można też podłączyć dysk USB.
 - Przy endingu pojawia się karta następnego odcinka z odliczaniem, taka sama jak [w odtwarzaczu na komputerze](#odtwarzacz). OK włącza go od razu, a „Zostań tutaj” zostawia napisy końcowe. Opis następnego odcinka wczytuje się wcześniej, ale sam film telewizor otwiera dopiero po zamknięciu poprzedniego, więc na chwilę widać ekran z tytułem.
 - Odinstalowanie aplikacji usuwa pliki z pamięci telewizora.
 - Dźwięku DTS i TrueHD telewizor nie zna, więc komputer przelicza go w trakcie na Dolby Digital. Obraz zostaje wtedy oryginalny.
 - Napisów zapisanych jako obrazki (np. PGS z Blu-ray) nie da się włączyć.
+- Komado na komputerze słucha w sieci domowej na porcie 8767. Filmy dostaje tylko telewizor, na który pozwolisz, i nie może on usuwać plików z komputera. Połączenie w sieci domowej nie jest szyfrowane. Telewizor odłączysz w Ustawieniach, w „Komado na Samsunga”.
 - Gdy coś nie działa, na telewizorze wybierz „Komputer” → „Wyślij dziennik na komputer”.
 
 ## Oglądanie na telewizorze bez komputera

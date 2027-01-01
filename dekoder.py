@@ -1,8 +1,8 @@
-"""Aplikacja Komado na dekoder z Android TV: biblioteka, filmy i pobieranie na dekoder po sieci domowej.
+"""Serwer dla aplikacji Komado na telewizorze Samsung (samsung.py): biblioteka, filmy i pobieranie po sieci domowej.
 
 Działa na osobnym serwerze, wyłączonym, dopóki użytkownik go nie włączy. Wpuszcza tylko urządzenia, które sam sparował,
 i tylko do oglądania: nie da się stąd niczego szukać, pobierać z internetu, usuwać ani zmieniać w ustawieniach.
-Źródła aplikacji: android/.
+Nazwa „dekoder” w kodzie i w ustawieniach została po dawnej aplikacji na Android TV, żeby połączone telewizory działały dalej.
 """
 import hashlib
 import ipaddress
@@ -11,14 +11,12 @@ import os
 import re
 import secrets
 import socket
-import tempfile
 import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import aktualizacja
 import biblioteka
 import odtwarzacz
 import offline
@@ -27,27 +25,26 @@ import plakaty
 import przesylanie
 import samsung
 
-PORT = int(os.environ.get("PICKER_DEKODER_PORT", "8777" if okno.TEST else "8767"))     # stały, bo dekoder szuka komputera po porcie
+PORT = int(os.environ.get("PICKER_DEKODER_PORT", "8777" if okno.TEST else "8767"))     # stały, bo telewizor szuka komputera po porcie
 PROSBA_S = 300              # tyle sekund jest ważna prośba o połączenie
 NAJWIECEJ_PROSB = 5
 LOCK = threading.RLock()
-STAN = {"serwer": None, "chce": False, "pilnuje": False, "blad": "", "id": "", "gra": 0, "apk": None, "wersja": (0, {})}
+STAN = {"serwer": None, "chce": False, "pilnuje": False, "blad": "", "id": "", "gra": 0}
 SPAROWANE = []              # {"id", "name", "hash", "at"}; samego klucza nie zapisujemy
-PROSBY = {}                 # sekret dekodera -> {"id", "name", "code", "at", "state", "token"}
-SCIEZKI = {}                # numer pliku -> ścieżka; dekoder nie zna ścieżek na dysku
+PROSBY = {}                 # sekret telewizora -> {"id", "name", "code", "at", "state", "token"}
+SCIEZKI = {}                # numer pliku -> ścieżka; telewizor nie zna ścieżek na dysku
 # podstawia aplikacja:
 zapisz = lambda dane: None                  # dane = {"on", "id", "devices"}
 powiadom = lambda nazwa, kod: None          # ktoś prosi o połączenie
 odswiez = lambda: None                      # przegląd biblioteki, jeśli dawno go nie było
 odcinki_z_sieci = lambda vid: []            # zdjęcia i opisy odcinków
-ustawienia = lambda: {}                     # {"lang": język napisów, "token": klucz GitHuba}
+ustawienia = lambda: {}                     # {"lang": język napisów}
 odtwarzanie = lambda zmiana=None: {}         # język dźwięku i wygląd napisów, wspólne z odtwarzaczem na komputerze
 zainstaluj = lambda: None                   # ffmpeg, gdy go nie ma
 oznacz = lambda sciezki, tak, kiedy: None    # ręczne „obejrzane” albo jego cofnięcie
 uzywane = lambda: None                      # ktoś korzysta z aplikacji
 
 TYPY = {**przesylanie.MIME, ".mpg": "video/mpeg", ".mpeg": "video/mpeg", ".wmv": "video/x-ms-wmv"}
-KOPIOWANE = {"subrip", "ass", "ssa", "hdmv_pgs_subtitle", "dvd_subtitle", "webvtt"}     # napisy, które mieszczą się w MKV bez zmian
 
 
 class BladDekodera(Exception):
@@ -77,7 +74,7 @@ def _sprobuj():
             s = Serwer(("0.0.0.0", PORT), Obsluga)
         except OSError as e:
             if not STAN["blad"]:
-                print(f"Dekoder: port {PORT}:", e)
+                print(f"Telewizor: port {PORT}:", e)
             STAN["blad"] = f"Port {PORT} jest jeszcze zajęty. Komado próbuje dalej samo, zwykle trwa to do pół minuty. Jeśli to nie minie, uruchom ponownie komputer."
             return False
         STAN.update(serwer=s, blad="")
@@ -144,7 +141,7 @@ def rozkaz(b):
         with LOCK:
             p = next((p for p in PROSBY.values() if p["id"] == nr and p["state"] == "czeka"), None)
             if not p:
-                raise BladDekodera("Ta prośba już wygasła. Połącz się na dekoderze jeszcze raz.")
+                raise BladDekodera("Ta prośba już wygasła. Połącz się na telewizorze jeszcze raz.")
             if co == "nie":
                 p["state"] = "nie"
             else:
@@ -181,9 +178,9 @@ def _stare_prosby():
 
 
 def popros(nazwa):
-    """Dekoder chce się połączyć. Ten sam kod widać na telewizorze i na komputerze, więc wiadomo, komu się pozwala."""
+    """Telewizor chce się połączyć. Ten sam kod widać na telewizorze i na komputerze, więc wiadomo, komu się pozwala."""
     _stare_prosby()
-    nazwa = re.sub(r"[^\w .,()+-]", "", str(nazwa))[:40].strip() or "Dekoder"
+    nazwa = re.sub(r"[^\w .,()+-]", "", str(nazwa))[:40].strip() or "Telewizor"
     with LOCK:
         if sum(p["state"] == "czeka" for p in PROSBY.values()) >= NAJWIECEJ_PROSB:
             raise BladDekodera("Za dużo prób połączenia. Spróbuj za kilka minut.")
@@ -239,7 +236,7 @@ def _bez_sciezki(x):
 
 
 def miejsce(s):
-    """Gdzie przerwano i kiedy (w milisekundach, jak na dekoderze)."""
+    """Gdzie przerwano i kiedy (w milisekundach, jak na telewizorze)."""
     with odtwarzacz.LOCK:
         return {**odtwarzacz.pozycja(s), "at": round((odtwarzacz.DANE["pozycje"].get(s) or {}).get("at", 0) * 1000)}
 
@@ -274,7 +271,7 @@ def z_wybranym(x):
 
 
 def film(nr):
-    """Wszystko, czego dekoder potrzebuje, żeby zagrać albo pobrać ten plik."""
+    """Wszystko, czego telewizor potrzebuje, żeby zagrać albo pobrać ten plik."""
     s = sciezka(nr)
     gotowy_odtwarzacz()
     o, n, dalej = odtwarzacz.sonda(s), odtwarzacz.nazwa(s), odtwarzacz.nastepny(s)
@@ -288,7 +285,7 @@ def film(nr):
 
 
 def zapisz_miejsce(b):
-    """Miejsce w filmie. Dekoder bez połączenia odkłada je na później, więc starsze niż to na komputerze pomijamy."""
+    """Miejsce w filmie. Telewizor bez połączenia odkłada je na później, więc starsze niż to na komputerze pomijamy."""
     s = sciezka(b.get("id"))
     if not odtwarzacz.nowsza(s, b.get("ago")):
         odtwarzacz.zapisz_pozycje(s, float(b["pos"]), float(b["dur"]), bool(b.get("end")))
@@ -307,42 +304,6 @@ def oznacz_obejrzane(b):
         raise blad
     oznacz(pliki, bool(b["on"]), time.time() - max(0.0, float(b.get("ago") or 0)))
     return {}
-
-
-def napisy(nr, ktore, od=0.0):
-    """Napisy tekstowe jako SRT, z czasem liczonym od podanej sekundy. Te z wnętrza filmu bierze dekoder, który pobrał go, zanim je dodano."""
-    return przesylanie.plik_napisow(przesylanie.kwestie(sciezka(nr), str(ktore)), -od, False, True)
-
-
-# ---------- strumień, gdy dekoder nie zna formatu ----------
-def strumien(s, od, dzwiek, h264, jakosc):
-    """ffmpeg wysyłający MKV od podanej sekundy, z czasem od zera i ze wszystkimi napisami z pliku. -> (proces, plik z błędami)"""
-    o, ff = odtwarzacz.sonda(s), odtwarzacz.programy()[0]
-    v, a = odtwarzacz.obraz(o), przesylanie.sciezka_dzwieku(o, dzwiek)
-    if not v:
-        raise BladDekodera("W tym pliku nie ma obrazu.")
-    szer, kbps, kbps_dzwieku = odtwarzacz.JAKOSCI.get(jakosc) or (1920, 0, 0)
-    h264 = h264 or bool(kbps)
-    zapas = .14 if od > 0 and not h264 else 0       # patrz przesylanie.strumien
-    cmd = [ff, "-v", "error", "-nostdin"]
-    if od > 0:
-        cmd += [*(["-noaccurate_seek"] if zapas else []), "-ss", f"{od + zapas:.3f}"]
-    cmd += ["-i", s, "-map", f"0:{v['index']}"]
-    if a:
-        kan = min(int(a.get("channels") or 2), 2 if kbps else 6)
-        cmd += ["-map", f"0:{a['index']}", "-c:a", "aac", "-ac", kan, "-ar", "48000", "-b:a", f"{kbps_dzwieku or (384 if kan > 2 else 192)}k",
-                "-af", f"aresample=async=1000:first_pts={round(-zapas * 48000)}"]
-    cmd += ["-vf", odtwarzacz.filtr_obrazu(ff, v, szer), "-c:v", *odtwarzacz.koder(ff, kbps), "-g", "48"] if h264 else ["-c:v", "copy"]
-    for n, t in enumerate(sciezki_napisow(o)):
-        cmd += ["-map", f"0:{t['index']}", f"-c:s:{n}", "copy" if t["codec_name"] in KOPIOWANE else "srt"]
-    # bez krótszego przeplotu ffmpeg czekałby z wysyłaniem na najbliższy napis
-    cmd += ["-dn", "-map_chapters", "-1", "-max_muxing_queue_size", "4096", "-max_interleave_delta", "500000", "-flush_packets", "1", "-f", "matroska", "pipe:1"]
-    bledy = tempfile.TemporaryFile()
-    return odtwarzacz.proces(cmd, stderr=bledy), bledy
-
-
-def sciezki_napisow(o):
-    return [t for t in o["streams"] if t.get("codec_type") == "subtitle" and t.get("codec_name") in KOPIOWANE | odtwarzacz.TEKSTOWE]
 
 
 # ---------- mniejszy albo zgodny plik do pobrania ----------
@@ -369,56 +330,12 @@ def przygotowany(nr):
 
 
 def usun_przygotowany(nr):
-    """Tylko pliki zrobione dla dekodera, żeby nie zniknął ten, który ktoś przygotował na iPada."""
+    """Tylko pliki zrobione dla telewizora, żeby nie zniknął ten, który ktoś przygotował na iPada."""
     with offline.LOCK:
         moj = any(x["id"] == nr and x.get("tv") for x in offline.LISTA)
     if moj:
         offline.usun(nr)
     return {}
-
-
-# ---------- plik instalacyjny ----------
-def wersja():
-    """Najnowsza wydana wersja: {"code", "name", "sha256"}. Puste, gdy nie wiadomo, bo nie było internetu."""
-    do_kiedy, w = STAN["wersja"]
-    if time.time() < do_kiedy:
-        return w
-    try:
-        d = json.loads(aktualizacja.pytaj("contents/android/wersja.json", ustawienia().get("token"), "application/vnd.github.raw+json", 15))
-        w, na = {"code": int(d["code"]), "name": str(d["name"]), "sha256": str(d["sha256"])}, 600
-    except (aktualizacja.BladAktualizacji, ValueError, KeyError, TypeError):
-        na = 60
-    STAN["wersja"] = (time.time() + na, w)
-    return w
-
-
-def _aktualny(p):
-    if not p.exists():
-        return False
-    w = wersja()
-    return hashlib.sha256(p.read_bytes()).hexdigest() == w["sha256"] if w else time.time() - p.stat().st_mtime < 600
-
-
-def apk():
-    """Najnowsza aplikacja z GitHuba, a bez internetu ostatnio pobrana."""
-    p = STAN["apk"]
-    try:
-        if not _aktualny(p):
-            b = aktualizacja.pytaj("contents/android/Komado.apk", ustawienia().get("token"), "application/vnd.github.raw+json", 60)
-            if b[:4] != b"PK\x03\x04":
-                raise aktualizacja.BladAktualizacji("To, co przyszło z GitHuba, nie jest aplikacją.")
-            tmp = p.with_suffix(".tmp")
-            tmp.write_bytes(b)
-            os.replace(tmp, p)
-    except aktualizacja.BladAktualizacji as e:
-        if not p.exists():
-            raise BladDekodera(f"Nie udało się pobrać aplikacji. {e}")
-    return p
-
-
-STRONA = """<!DOCTYPE html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Komado na dekoder</title>
-<body style="margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:24px;background:#0b0a11;color:#f4f2fa;font:20px system-ui,sans-serif;text-align:center">
-<h1 style="margin:0">Komado na Android TV</h1><a href="/komado.apk" autofocus style="padding:18px 36px;border-radius:14px;background:#7650ee;color:#fff;text-decoration:none;font-weight:700">Pobierz aplikację</a></body></html>"""
 
 
 # ---------- serwer ----------
@@ -473,10 +390,6 @@ class Obsluga(BaseHTTPRequestHandler):
         try:
             if not ipaddress.ip_address(self.client_address[0]).is_private:      # tylko sieć domowa, nawet gdy router coś przepuści
                 return self.wyslij(403, {"error": "To działa tylko w sieci domowej."})
-            if co == ("GET", "/"):
-                return self.wyslij(200, STRONA, "text/html; charset=utf-8")
-            if co == ("GET", "/komado.apk"):
-                return self.plik(apk(), "application/vnd.android.package-archive", Content_Disposition='attachment; filename="Komado.apk"')
             if co == ("GET", "/api/hej"):
                 return self.wyslij(200, {"app": "komado", "id": STAN["id"], "name": socket.gethostname()})
             if co == ("POST", "/api/paruj"):
@@ -490,15 +403,13 @@ class Obsluga(BaseHTTPRequestHandler):
             if co == ("GET", "/tv/app"):
                 return self.wyslij(200, samsung.aplikacja())
             if not znany(self.headers.get("Authorization") or "Bearer " + a.get("k", "")):      # odtwarzacz Samsunga nie umie wysłać nagłówka
-                return self.wyslij(401, {"error": "Ten dekoder nie jest już połączony z komputerem."})
+                return self.wyslij(401, {"error": "Ten telewizor nie jest już połączony z komputerem."})
             uzywane()
             if co == ("GET", "/plik"):
                 s = sciezka(a.get("id"))
                 return self.plik(s, TYPY.get(Path(s).suffix.lower(), "application/octet-stream"))
-            if co == ("GET", "/strumien"):
-                return self.na_biezaco(a)
             if co == ("GET", "/tv/strumien"):
-                return self.na_biezaco(a, True)
+                return self.na_biezaco(a)
             if co == ("GET", "/tv/napisy"):
                 return self.napisy_po_kolei(a)
             if co == ("GET", "/przygotowany"):
@@ -506,8 +417,6 @@ class Obsluga(BaseHTTPRequestHandler):
                 if not x:
                     raise BladDekodera("Tego pliku już nie ma na komputerze. Pobierz go jeszcze raz.")
                 return self.plik(x["file"], "video/mp4")
-            if co == ("GET", "/napisy"):
-                return self.wyslij(200, napisy(a.get("id"), a.get("s"), float(a.get("od") or 0)), "application/x-subrip")
             if co == ("GET", "/obraz"):
                 return self.obraz(a.get("u") or "")
             f = DROGI.get(co)
@@ -521,12 +430,12 @@ class Obsluga(BaseHTTPRequestHandler):
         except (KeyError, ValueError, TypeError):
             self.wyslij(400, {"error": "Niezrozumiałe zapytanie"})
         except Exception as e:
-            print("Dekoder:", type(e).__name__, e)
+            print("Telewizor:", type(e).__name__, e)
             self.close_connection = True
             self.wyslij(500, {"error": "Komputer nie poradził sobie z tym zapytaniem."})
 
     def obraz(self, url):
-        """Plakat z dysku. Gdy go jeszcze nie ma, dekoder bierze go prosto ze źródła."""
+        """Plakat z dysku. Gdy go jeszcze nie ma, telewizor bierze go prosto ze źródła."""
         if not plakaty.dozwolony(url):
             return self.wyslij(404, b"", "text/plain")
         d = plakaty.daj(url)
@@ -581,10 +490,10 @@ class Obsluga(BaseHTTPRequestHandler):
         finally:
             kwestie.close()
 
-    def na_biezaco(self, a, na_samsunga=False):
+    def na_biezaco(self, a):
         gotowy_odtwarzacz()
         co = sciezka(a.get("id")), max(0.0, float(a.get("t") or 0)), int(a.get("a") or -1), a.get("v") == "h264", int(a.get("q") or 0)
-        p, log, typ = samsung.strumien(*co) if na_samsunga else (*strumien(*co), "video/x-matroska")
+        p, log, typ = samsung.strumien(*co)
         try:
             d = p.stdout.read(1 << 12)
             if not d:
@@ -605,7 +514,7 @@ class Obsluga(BaseHTTPRequestHandler):
                 p.kill()
             elif p.returncode:
                 log.seek(0)
-                print("Dekoder:", log.read()[-300:].decode("utf-8", "replace").strip())
+                print("Telewizor:", log.read()[-300:].decode("utf-8", "replace").strip())
             p.stdout.close()
             p.wait()
             log.close()
@@ -633,7 +542,6 @@ DROGI = {
     ("GET", "/api/pozycja"): lambda a: pozycja(a["key"]),
     ("GET", "/api/miniatury"): lambda a: miniatury(a["key"]),
     ("GET", "/api/film"): lambda a: film(a["id"]),
-    ("GET", "/api/wersja"): lambda a: {k: w for k, w in wersja().items() if k != "sha256"},
     ("GET", "/tv/film"): lambda a: {**film(a["id"]), "zna": samsung.co_zna(sciezka(a["id"]))},
     ("GET", "/tv/ustawienia"): lambda a: odtwarzanie(),
     ("POST", "/tv/ustawienia"): lambda b: odtwarzanie({k: b[k] for k in ("audio", "look") if k in b}),

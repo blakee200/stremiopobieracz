@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 
 import formaty
+import piosenki
 import kolejnosc
 
 API = os.environ.get("TLUMACZ_API", "https://generativelanguage.googleapis.com/v1beta")
@@ -95,6 +96,8 @@ def zloz(wpisy, numery, polskie):
     k = []
     for (a, z, stary, szyld), nr in zip(wpisy, numery):
         t = polskie[nr].replace("<br>", "\n")
+        if piosenki.rozdziel(stary)[1] and not piosenki.rozdziel(t)[1]:
+            t = piosenki.z_nuta(t)
         k.append((a, z, f"<i>{t}</i>" if stary.lstrip().startswith("<i>") else t, szyld))
     return formaty.zapisz(formaty.bez_nakladania(k))
 

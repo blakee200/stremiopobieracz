@@ -95,7 +95,7 @@ def z_ass(t):
                 zdarzenie.append({"a": a, "z": z, "styl": w.get("style", "").strip(), "s": surowy})
     for w in piosenki.wszystkie(zdarzenie, naglowek):
         if "t" in w:            # piosenka złożona z liter albo sylab
-            wpisy.append({"a": w["a"], "z": w["z"], "t": w["t"], "styl": w["styl"], "k": False, "pos": False, "klej": True})
+            wpisy.append({"a": w["a"], "z": w["z"], "t": w["t"], "styl": w["styl"], "k": False, "pos": False, "klej": True, "piosenka": True})
         else:
             a, z, surowy = w["a"], w["z"], w["s"]
             tekst = re.sub(r"\{[^}]*\}", "", kursywa(surowy)).replace("\\h", " ").replace("\\n", " ")
@@ -140,6 +140,9 @@ def z_ass(t):
             continue            # to samo jest obok jako zwykłe tłumaczenie
         if w["pos"] and len(re.sub(r"\W", "", w["t"])) <= 2:
             continue            # pojedyncze litery z efektów
+        if "piosenka" in w or piosenki.styl_piosenki(w["styl"]) and w["styl"] != glowny:      # w SRT nie ma stylów, więc piosenkę poznaje się po nutach
+            wynik.append((w["a"], w["z"], piosenki.z_nuta(re.sub(r"</?i>", "", w["t"])), False))
+            continue
         wynik.append((w["a"], w["z"], w["t"], w["pos"] and w["styl"] != glowny))
     return wynik
 
@@ -157,7 +160,7 @@ def odczytaj(b, fps=None):
             if n + 3 < len(czesci):         # na końcu jest numer następnej kwestii
                 tekst = re.sub(r"\n\s*\d+\s*$", "", "\n" + tekst.rstrip())
             k.append((sekundy(czesci[n]), sekundy(czesci[n + 1]), kursywa(tekst.replace("\\N", "\n")), False))
-        k = [(w["a"], w["z"], w.get("t") or piosenki.pionowy(w["s"]), False) for w in piosenki.wszystkie([{"a": a, "z": z, "styl": "", "s": t} for a, z, t, _ in k])]
+        k = [(w["a"], w["z"], piosenki.z_nuta(w["t"]) if "t" in w else piosenki.pionowy(w["s"]), False) for w in piosenki.wszystkie([{"a": a, "z": z, "styl": "", "s": t} for a, z, t, _ in k])]
     elif czy_microdvd(t):
         f = klatki(t) or fps or KLATKI[0]
         for x in linie:
@@ -272,7 +275,10 @@ def bez_nakladania(k):
         czynne = [x for x in czynne if x[1] > a]
         if not czynne:
             continue
-        szyldy, dialog = [x for x in czynne if x[3]], [x for x in czynne if not x[3]]
+        rozne = [(x, piosenki.rozdziel(re.sub(r"</?i>", "", x[2]))) for x in czynne]
+        spiew = [p for x, (_, p) in rozne if p][-2:]
+        czynne_ = [x if not p else [*x[:2], d, x[3]] for x, (d, p) in rozne if d or not p]
+        szyldy, dialog = [x for x in czynne_ if x[3]], [x for x in czynne_ if not x[3]]
         ulozone = [(uloz(x[2]), x) for x in dialog]
         # za dużo tekstu naraz: znika to, co było już widać najdłużej
         while len(ulozone) > 1 and sum(len(w) for w, _ in ulozone) > 4 and widac[id(ulozone[0][1])] >= 1:
@@ -287,6 +293,7 @@ def bez_nakladania(k):
             w = zlam(w) if len(w) > WIERSZ else [w]
             if len(wiersze) + len(w) <= 4 or not dialog:
                 wiersze = w + wiersze
+        wiersze = [f"♪ {w} ♪" for p in spiew for w in uloz(p)] + wiersze
         tekst = "\n".join(wiersze)
         if wynik and wynik[-1][2] == tekst and a - wynik[-1][1] < .001:
             wynik[-1][1] = z

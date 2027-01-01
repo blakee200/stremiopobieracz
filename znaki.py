@@ -191,7 +191,7 @@ def bez_liter(k):
     wynik, zostaly = [], 0
     for x in piosenki.wszystkie([{"a": a, "z": z, "styl": "", "s": "\n".join(w), "x": (a, z, w, c)} for a, z, w, c in k]):
         if "t" in x:
-            wynik.append((x["a"], x["z"], [x["t"]], (formaty.czas(x["a"]), formaty.czas(x["z"]), "")))
+            wynik.append((x["a"], x["z"], [piosenki.z_nuta(x["t"])], (formaty.czas(x["a"]), formaty.czas(x["z"]), "")))
             continue
         a, z, w, c = x["x"]
         prosty = piosenki.pionowy(x["s"])

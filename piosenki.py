@@ -50,6 +50,49 @@ def pionowy(t):
     return t
 
 
+NUTA = "♪♫♬"
+STYL = re.compile(r"(?i)(?<![a-z])(?:op|ed|opening|ending|songs?|insert|lyrics?|kara|karaoke|romaji|piosenk[aię]|tekst piosenki|(?:op|ed)(?:pl|eng?|jp|tl|rom\w*|kara))\d*(?![a-z])")
+DIALOG = re.compile(r"(?i)default|main|dial|ital|flash|narr|think|thought|mysl|myśl|top|alt|sign|szyld|tyt|title|norm")
+
+
+def styl_piosenki(s):
+    s = re.sub(r"(?<=[a-z])(?=[A-Z])|[_~\-.]", " ", s)
+    return bool(STYL.search(s)) and not re.search(r"(?i)sign|szyld|title|tyt|credit", s)
+
+
+def z_nuta(t):
+    """Tak piosenka jest oznaczona w SRT, gdzie nie ma stylów: z nutą na początku i na końcu."""
+    t = t.strip()
+    return t if t[:1] in NUTA else f"♪ {t} ♪"
+
+
+def bez_nut(t):
+    return "\n".join(x for x in (w.strip(f"{NUTA} \t") for w in t.split("\n")) if x)
+
+
+def rozdziel(t):
+    """Kwestia z nutami -> (dialog, piosenka). Bez nut: (t, "")"""
+    if not t or not any(z in t for z in NUTA):
+        return t, ""
+    wiersze, dialog, piosenka, n = t.split("\n"), [], [], 0
+    while n < len(wiersze):
+        w = wiersze[n].strip()
+        if w[:1] not in NUTA or not w:
+            dialog.append(wiersze[n])
+            n += 1
+            continue
+        k = n
+        while w[-1] not in NUTA or len(w) < 2:      # piosenka w kilku wierszach ma drugą nutę dopiero na końcu
+            k += 1
+            if k >= len(wiersze) or wiersze[k].strip()[:1] in NUTA:
+                k = n
+                break
+            w = wiersze[k].strip() or " "
+        piosenka += wiersze[n:k + 1]
+        n = k + 1
+    return "\n".join(dialog).strip(), bez_nut("\n".join(piosenka))
+
+
 def lacinka(wiersze):
     """Czy to japońskie słowa zapisane naszymi literami."""
     s = [x for w in wiersze for x in re.findall(r"[^\W\d_]+", w.lower())]
@@ -64,7 +107,7 @@ def wspolne(a, b):
 
 class Sklejacz:
     """dodaj() przyjmuje kwestie od najwcześniejszej i oddaje gotowe, koniec() oddaje resztę.
-    Kwestia: {"a", "z", "styl", "s": surowy tekst ze znacznikami}. Wynik: ta sama kwestia albo {"a", "z", "styl", "t", "gora"} ze sklejonym wierszem."""
+    Kwestia: {"a", "z", "styl", "s": surowy tekst ze znacznikami}. Wynik: ta sama kwestia albo {"a", "z", "styl", "t"} ze sklejonym wierszem."""
 
     def __init__(self):
         self.wys, self.style, self.pola = 288.0, {}, []
@@ -293,10 +336,9 @@ class Sklejacz:
     def _wiersz(self, g, tekst):
         if not tekst or ile(tekst) < (2 if len(self.skale[g["styl"]]) >= 8 else 3):
             return None
-        srednia = statistics.median(s["y"] for s in g["l"])
         tekst = re.sub(r"\s+([,.!?;:…])", r"\1", re.sub(r"\s+", " ", tekst)).strip()
         tekst = re.sub(r"([,;!?])(?=[^\W\d_])", r"\1 ", tekst)
-        return {"a": self.od.pop(min(s["e"][0]["nr"] for s in g["l"]), g["a"]), "z": g.get("do", g["z"]), "styl": g["styl"], "t": tekst, "gora": srednia < self.wys / 2}
+        return {"a": self.od.pop(min(s["e"][0]["nr"] for s in g["l"]), g["a"]), "z": g.get("do", g["z"]), "styl": g["styl"], "t": tekst}
 
     # ---------- litery bez miejsca na obrazie ----------
     def _luzne(self):
@@ -331,7 +373,7 @@ class Sklejacz:
                     t = t[:len(t) // 2] if t[:len(t) // 2] == t[len(t) // 2:] else t[::2]
                 tekst = re.sub(r"\s+", " ", "".join(t)).strip()
                 if ile(tekst) >= 3 and (" " in tekst or ile(tekst) <= 6) and not CJK.search(tekst):
-                    w = {"a": min(e["a"] for e in wiersz), "z": max(e["z"] for e in wiersz), "styl": pierwsza["styl"], "t": tekst, "gora": False}
+                    w = {"a": min(e["a"] for e in wiersz), "z": max(e["z"] for e in wiersz), "styl": pierwsza["styl"], "t": tekst}
                     if not any(norma(tekst) in t and z > w["a"] and a < w["z"] for a, z, t in self.zwykle):
                         out.append(w)
         return sorted(out, key=lambda k: k["a"])

@@ -142,9 +142,9 @@ def przesun_ass(linie, ile):
     return "\n".join(out) + "\n"
 
 
-def na_srt(linie, ile):
+def na_srt(linie, ile, sciezka=None):
     """Zwykły tekst bez nachodzących na siebie kwestii, bo w MP4 w jednej chwili może być tylko jedna."""
-    kw = sorted((max(0.0, k["s"] + ile), k["e"] + ile, nr, k["t"]) for nr, k in enumerate(odtwarzacz.kwestie(linie)) if k["e"] + ile > 0)
+    kw = sorted((max(0.0, k["s"] + ile), k["e"] + ile, (not k["top"], nr), k["t"]) for nr, k in enumerate(odtwarzacz.kwestie(linie, 0.0, sciezka)) if k["e"] + ile > 0)
     granice, trwa, i, out = sorted({t for a, b, *_ in kw for t in (a, b)}), [], 0, []
     for a, b in zip(granice, granice[1:]):
         trwa = [k for k in trwa if k[1] > a]
@@ -245,7 +245,7 @@ def przygotuj(z):
                     (tmp / "napisy.ass").write_text(przesun_ass(linie, ile), "utf-8")
                     czcionki(ff, o, z["path"], tmp / "czcionki")
                 else:
-                    (tmp / "napisy.srt").write_text(na_srt(linie, ile), "utf-8")
+                    (tmp / "napisy.srt").write_text(na_srt(linie, ile, z["path"]), "utf-8")
             sprawdz_stop()
             koduj(polecenie(ff, o, x, z, cel, wtopic, sub, out), tmp, odtwarzacz.dlugosc(o))
         gotowy = odtwarzacz.sonda(str(out))

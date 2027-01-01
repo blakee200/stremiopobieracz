@@ -3,8 +3,8 @@
 JS i CSS telewizor pobiera z GitHuba (tizen/app.json) albo z komputera, więc ich zmiana nie wymaga ponownej instalacji. Zmiana w CONFIG, INDEX albo START już tak:
 podnieś wtedy POWLOKA, a aplikacja poprosi o wgranie nowego pliku. Pilot, AVPlay i pliki: developer.samsung.com/smarttv.
 """
-WERSJA = "1.11"
-NUMER = 12          # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
+WERSJA = "1.12"
+NUMER = 13          # podnoś przy każdej zmianie JS albo CSS, a potem uruchom tizen/buduj.py: telewizor bierze wersję o najwyższym numerze
 POWLOKA = 1
 ADRES = "https://raw.githubusercontent.com/blakee200/stremiopobieracz/main/tizen/"
 
@@ -495,7 +495,9 @@ function wczytajNapisy(t){przerwijNapisy();kw=[];na.replaceChildren();if(!sub)re
  x.onprogress=x.onload=e=>{if(kwX!==x)return;const r=x.responseText,k=r.lastIndexOf('\n')+1;if(k>do_){if(x.status===200)dopisz(r.slice(do_,k));do_=k;kw.sort((a,b)=>a.s-b.s)}if(e.type==='load'){kwX=null;if(kwStan!=='calosc'){kwStan='blad';log('napisy '+x.status+' '+r.slice(-200))}}};x.onerror=()=>{if(kwX===x){kwX=null;kwStan='blad'}};x.send()}
 /** Po przewinięciu: czy to, co już wczytane, obejmuje nowe miejsce. */
 function sprawdzNapisy(t){if(!sub||lok)return;const ost=kw.length?kw[kw.length-1].s:kwOd;if(t<kwOd||kwStan==='blad'||kwStan==='trwa'&&t>ost+60)wczytajNapisy(t)}
-let naS='';function rysujNapisy(t){let l=[];if(sub&&kw.length){t-=opoz;let a=0,b=kw.length;while(a<b){const m=(a+b)>>1;kw[m].s<=t?a=m+1:b=m}for(let i=Math.max(0,a-80);i<a;i++)if(kw[i].e>t)l.push(kw[i])}const s=l.map(x=>(x.top?'^':'')+x.t).join('\n~');if(s===naS)return;naS=s;const g=l.filter(x=>x.top),d=l.filter(x=>!x.top);const nl=l=>el('span',{cls:'nl'},l.map(x=>x.t).join('\n'));na.replaceChildren(...(g.length?[el('div',{cls:'gg'},nl(g))]:[]),...(d.length?[nl(d)]:[]));Styl.na(na,1)}
+/** p = piosenka, jeśli trwa opening albo ending */
+const uGory=x=>x.top||!!x.p&&[seg.op,seg.ed].some(g=>g&&(x.s+x.e)/2>=g[0]-.5&&(x.s+x.e)/2<=g[1]+.5);
+let naS='';function rysujNapisy(t){let l=[];if(sub&&kw.length){t-=opoz;let a=0,b=kw.length;while(a<b){const m=(a+b)>>1;kw[m].s<=t?a=m+1:b=m}for(let i=Math.max(0,a-80);i<a;i++)if(kw[i].e>t)l.push(kw[i])}const s=l.map(x=>(uGory(x)?'^':'')+x.t).join('\n~');if(s===naS)return;naS=s;const g=l.filter(uGory),d=l.filter(x=>!uGory(x));const nl=l=>el('span',{cls:'nl'},l.map(x=>x.t).join('\n'));na.replaceChildren(...(g.length?[el('div',{cls:'gg'},nl(g))]:[]),...(d.length?[nl(d)]:[]));Styl.na(na,1)}
 
 // ---------- AVPlay ----------
 /** Oryginał gra w całości i da się w nim przewijać. Strumień komputer liczy od [baza], więc przewinięcie zaczyna go od nowa. */

@@ -71,8 +71,8 @@ def kwestie(srt):
         if a - koniec > 0.011:
             czynne = []
         koniec, teraz, wiersze, n = z, [], tekst.split("\n"), 0
-        while n < len(wiersze) and wiersze[n].startswith("["):      # szyldy są nad dialogiem
-            k = next((k for k in range(n, len(wiersze)) if wiersze[k].endswith("]")), None)
+        while n < len(wiersze) and wiersze[n][:1] in ("[", "♪"):      # szyldy i piosenki są nad dialogiem
+            k = n if wiersze[n][0] == "♪" else next((k for k in range(n, len(wiersze)) if wiersze[k].endswith("]")), None)
             if k is None:
                 break
             szyld = "\n".join(wiersze[n:k + 1])

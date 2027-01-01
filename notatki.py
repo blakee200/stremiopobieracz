@@ -87,9 +87,8 @@ def z_filmu(sciezka):
             p.communicate()
             continue
         wiersze = []
-        for linia in surowe.decode("utf-8", "replace").splitlines():
-            k = odtwarzacz.kwestia(linia)
-            t = " ".join(k["t"].split()) if k else ""
+        for k in odtwarzacz.kwestie(surowe.decode("utf-8", "replace").splitlines()):
+            t = " ".join(k["t"].split())
             if re.search(r"\w", t) and t not in wiersze[-4:]:      # napis na obrazie bywa pocięty na klatki
                 wiersze.append(t)
         if len(wiersze) >= max(10, o["dur"] / 60):      # kilka szyldów to jeszcze nie dialogi

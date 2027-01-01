@@ -2181,12 +2181,12 @@ def _obsluz(p, k, bazy, nadpisz, wlasne, opis_pliku, wbudowane):
             if wbudowane:
                 moje, plik, zostaw = z_filmu(p, jezyk, t)
                 if moje in ("dobre", "przesuniete"):
-                    out.write_text(na_srt(plik.read_bytes()), encoding="utf-8")
+                    out.write_text(formaty.czytelne(plik.read_bytes()) if plik.suffix.lower() == ".ass" else na_srt(plik.read_bytes()), encoding="utf-8")
                     k.update(z_filmu=moje, zostaw=zostaw)
                     mow("  OK: napisy, które były już w filmie, " + ("pasują" if moje == "dobre" else "są przesunięte na właściwe miejsce"))
                     return "ok"
                 if moje == "niepewne":      # wygrywają z niepewnymi z baz, bo są z tego samego wydania
-                    (t / "z_filmu.srt").write_text(na_srt(plik.read_bytes()), encoding="utf-8")
+                    (t / "z_filmu.srt").write_text(formaty.czytelne(plik.read_bytes()) if plik.suffix.lower() == ".ass" else na_srt(plik.read_bytes()), encoding="utf-8")
                     najlepszy = t / "z_filmu.srt", (True, float("inf"))
             with mierz("bazy"):
                 i = uzupelnij(opis_pliku or rozpoznaj(p))

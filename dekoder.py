@@ -283,7 +283,7 @@ def film(nr):
     return {"id": nr, "key": n["key"], "kind": n["kind"], "name": n["name"], "title": n["title"], "season": n["season"], "episode": n["episode"],
             "poster": n["poster"], "background": n["background"], "size": os.path.getsize(s), "ext": Path(s).suffix.lower(), "dur": x["dur"], "height": x["height"], "rate": x["rate"],
             "video": kodeki[v["index"]], "bit10": "10" in str(v.get("pix_fmt")), "qualities": [q for q in odtwarzacz.JAKOSCI if q <= max(x["height"], 360)],
-            "audio": [{**a, "codec": kodeki[a["i"]]} for a in z_wybranym(x)["audio"]], "pref": x["pref"], "subs": x["subs"], "lang": ustawienia().get("lang") or "pl",
+            "audio": [{**a, "codec": kodeki[a["i"]]} for a in z_wybranym(x)["audio"]], "pref": x["pref"], "subs": [{**s, "v": 1} if s["ok"] else s for s in x["subs"]], "lang": ustawienia().get("lang") or "pl",
             "delays": odtwarzacz.przesuniecia(s), "watch": miejsce(s), "next": numer(dalej) if dalej else ""}
 
 

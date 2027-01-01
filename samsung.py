@@ -83,10 +83,8 @@ def napisy(s, ktore, od=0.0):
     """Kwestie po jednej, od razu gdy ffmpeg na nie trafi. Czas liczony od początku filmu."""
     proc, start = odtwarzacz.napisy_od(s, ktore, od)
     try:
-        for linia in proc.stdout:
-            k = odtwarzacz.kwestia(linia.decode("utf-8", "replace").rstrip("\r\n"), start)
-            if k:
-                yield json.dumps(k, ensure_ascii=False).encode() + b"\n"
+        for k in odtwarzacz.kwestie(proc.stdout, start):
+            yield json.dumps(k, ensure_ascii=False).encode() + b"\n"
         yield b'{"koniec":1}\n'
     finally:
         proc.kill()

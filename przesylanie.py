@@ -768,12 +768,12 @@ def kwestie(sciezka, ktore):
         if k not in KWESTIE:
             proc, start = odtwarzacz.napisy_od(sciezka, ktore, 0)
             try:
-                l = [odtwarzacz.kwestia(x.decode("utf-8", "replace").rstrip("\r\n"), start) for x in proc.stdout]
+                l = list(odtwarzacz.kwestie(proc.stdout, start))
             finally:
                 proc.kill()
                 proc.stdout.close()
                 proc.wait()
-            KWESTIE[k] = sorted((x for x in l if x), key=lambda x: x["s"])
+            KWESTIE[k] = sorted(l, key=lambda x: x["s"])
             while len(KWESTIE) > 6:
                 KWESTIE.popitem(last=False)
         return KWESTIE[k]

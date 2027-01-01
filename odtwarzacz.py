@@ -19,6 +19,7 @@ from pathlib import Path
 
 import biblioteka
 import napisy
+import piosenki
 import znaki
 
 LOCK = threading.RLock()
@@ -341,7 +342,7 @@ def kwestia(linia, start=0.0):
     surowy = pola[9]
     tekst = re.sub(r"\{[^}]*\\p[1-9][^}]*\}.*?(?=\{[^}]*\\p0[^}]*\}|$)", "", surowy)
     tekst = re.sub(r"\{[^}]*\}", "", tekst).replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ")
-    tekst = re.sub(r"</?(?:i|b|u|s|font)\b[^>]*>", "", tekst)
+    tekst = piosenki.pionowy(re.sub(r"</?(?:i|b|u|s|font)\b[^>]*>", "", tekst))
     tekst = "\n".join(x.strip() for x in tekst.split("\n") if x.strip())
     try:
         s, e = czas(pola[1]) - start, czas(pola[2]) - start
@@ -353,6 +354,38 @@ def kwestia(linia, start=0.0):
     if not tekst:
         return None
     return {"s": round(s, 2), "e": round(e, 2), "t": tekst, "top": bool(re.search(r"\\an?[789](?!\d)|\\pos|\\move", surowy))}
+
+
+def kwestie(linie, start=0.0):
+    """Wiersze pliku ASS po kolei -> kwestie jak z kwestia(), ale piosenki pocięte na litery są znowu całymi wierszami,
+    a ten sam tekst w kilku warstwach (obrys, poświata) jest tylko raz."""
+    s, byly = piosenki.Sklejacz(), {}
+
+    def gotowe(l):
+        for x in l:
+            k = {"s": round(x["a"] - start, 2), "e": round(x["z"] - start, 2), "t": x["t"], "top": x["gora"]} if "t" in x else kwestia(x["linia"], start)
+            if not k:
+                continue
+            bylo = byly.get((k["t"], k["top"]), -1e9)
+            if k["e"] <= bylo + .05:
+                continue
+            if k["s"] < bylo:
+                k["s"] = bylo
+            byly[k["t"], k["top"]] = k["e"]
+            yield k
+
+    for linia in linie:
+        linia = (linia.decode("utf-8", "replace") if isinstance(linia, bytes) else linia).rstrip("\r\n")
+        if not linia.startswith("Dialogue:"):
+            s.naglowek(linia)
+            continue
+        pola = linia[9:].strip().split(",", 9)
+        try:
+            k = {"a": czas(pola[1]), "z": czas(pola[2]), "styl": pola[3].strip(), "s": pola[9], "linia": linia}
+        except (ValueError, IndexError):
+            continue
+        yield from gotowe(s.dodaj(k))
+    yield from gotowe(s.koniec())
 
 
 def napisy_od(sciezka, ktore, od):

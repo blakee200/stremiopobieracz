@@ -144,7 +144,7 @@ def przesun_ass(linie, ile):
 
 def na_srt(linie, ile):
     """Zwykły tekst bez nachodzących na siebie kwestii, bo w MP4 w jednej chwili może być tylko jedna."""
-    kw = sorted((max(0.0, k["s"] + ile), k["e"] + ile, nr, k["t"]) for nr, k in enumerate(filter(None, map(odtwarzacz.kwestia, linie))) if k["e"] + ile > 0)
+    kw = sorted((max(0.0, k["s"] + ile), k["e"] + ile, nr, k["t"]) for nr, k in enumerate(odtwarzacz.kwestie(linie)) if k["e"] + ile > 0)
     granice, trwa, i, out = sorted({t for a, b, *_ in kw for t in (a, b)}), [], 0, []
     for a, b in zip(granice, granice[1:]):
         trwa = [k for k in trwa if k[1] > a]

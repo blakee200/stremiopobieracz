@@ -281,7 +281,7 @@ def load_config():
     cfg.setdefault("watchlista", {})    # link do dodatku z watchlista Letterboxd
     cfg.setdefault("auto_install", False)   # domyslnie tylko pokazujemy nowa wersje, a instaluje ja uzytkownik
     cfg.setdefault("zdalny", {})        # adres i konto Tailscale, gdy dostep zdalny jest wlaczony
-    cfg.setdefault("dekoder", {})       # aplikacja na Android TV: czy wlaczona i ktore dekodery sa polaczone (same skroty kluczy)
+    cfg.setdefault("dekoder", {})       # aplikacja na Samsunga: czy wlaczona i ktore telewizory sa polaczone (same skroty kluczy)
     cfg.setdefault("jezyki_audio", {})  # {"film" | "serial" | "anime": [pierwszy jezyk dzwieku, drugi]}
     cfg.setdefault("styl_napisow", None)    # wyglad napisow w odtwarzaczu; None = jeszcze nikt go nie zmienil
     cfg.setdefault("autostart", True)   # tylko Windows
@@ -594,7 +594,7 @@ def offline_add(body):
     return {"added": added, "ids": ids}
 
 
-# ---------- aplikacja na dekoder (dekoder.py) ----------
+# ---------- aplikacja na telewizor Samsung (dekoder.py) ----------
 def save_decoder(data):
     with LOCK:
         cfg = load_config()
@@ -604,12 +604,11 @@ def save_decoder(data):
 
 def decoder_asks(name, code):
     if powiadomienia.DOSTEPNE and load_config()["notify"]:
-        send_note("Dekoder chce się połączyć z Komado", f"{name}, kod {code}. Kliknij, żeby zezwolić.", "ustawienia/dekoder")
+        send_note("Telewizor chce się połączyć z Komado", f"{name}, kod {code}. Kliknij, żeby zezwolić.", "ustawienia/dekoder")
 
 
 def decoder_settings():
-    cfg = load_config()
-    return {"lang": cfg["sub_lang"], "token": cfg["github"].get("token")}
+    return {"lang": load_config()["sub_lang"]}
 
 
 def tv_playback(change=None):
@@ -620,7 +619,6 @@ def tv_playback(change=None):
 
 
 dekoder.odtwarzanie = tv_playback
-dekoder.STAN["apk"] = CONFIG.with_name("Komado.apk")
 dekoder.zapisz, dekoder.powiadom, dekoder.ustawienia = save_decoder, decoder_asks, decoder_settings
 dekoder.odswiez = lambda: biblioteka.odswiez(library_dirs)
 dekoder.odcinki_z_sieci = lambda sid: episodes(sid)
@@ -4626,7 +4624,7 @@ main{grid-row:1}.view{padding:14px 14px 0;overflow:auto}.view .fill{flex:none;ov
 <div class="fill"><div id="ofl" hidden></div><div id="parts" hidden style="margin-bottom:22px"></div><div class="cols"><div><h2>Trwa</h2><div id="jobs"></div></div><div><div class="row"><h2>Zakończone</h2><span class="gap"></span><button type="button" class="sm" id="endall" title="Czyści tylko listę. Pobrane pliki zostają na dysku." hidden>Usuń wszystko</button></div><div id="jobsf"></div></div></div></div></section>
 
 <section class="view" id="st" hidden aria-label="Ustawienia"><h1>Ustawienia</h1><div class="two"><div class="secs" id="secs">
-<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="odtwarzanie">Odtwarzanie<small>język dźwięku, wygląd napisów</small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="zrzuty">Zrzuty ekranu<small id="zrst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="dekoder">Komado na dekoder<small id="dkst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
+<button class="sec" type="button" data-s="dodatki">Dodatki<small id="ac"></small></button><button class="sec" type="button" data-s="napisy">Napisy<small id="nst"></small></button><button class="sec" type="button" data-s="odtwarzanie">Odtwarzanie<small>język dźwięku, wygląd napisów</small></button><button class="sec" type="button" data-s="telewizor">Telewizor<small id="tst"></small></button><button class="sec" type="button" data-s="zrzuty">Zrzuty ekranu<small id="zrst"></small></button><button class="sec" type="button" data-s="watchlista">Watchlista<small id="wst"></small></button><button class="sec" type="button" data-s="jellyfin">Jellyfin<small id="jst"></small></button><button class="sec" type="button" data-s="obejrzane">Obejrzane<small id="syst"></small></button><button class="sec" type="button" data-s="opisy">Polskie opisy<small id="ost"></small></button><button class="sec" type="button" data-s="zdalny">Dostęp zdalny<small id="zst"></small></button><button class="sec" type="button" data-s="dekoder">Komado na Samsunga<small id="dkst"></small></button><button class="sec" type="button" data-s="wydajnosc">Wydajność<small>napisy, strona, pobieranie</small></button><button class="sec" type="button" data-s="aplikacja">Aplikacja i aktualizacje<small id="ust"></small></button></div>
 <div class="pan"><div class="stack" id="p_dodatki"><h2>Dodatki</h2><div class="stack" id="addons"></div>
 <form class="row" id="af"><input class="grow" id="au" type="password" autocomplete="off" aria-label="Adres dodatku" placeholder="https://…/manifest.json"><button class="main">Dodaj</button></form>
 <p class="dim s">W Stremio: Dodatki → przy dodatku „Udostępnij” → skopiuj link i wklej tutaj. Link może zawierać Twój prywatny klucz, więc jest ukryty i zapisywany w postaci zaszyfrowanej. Nie wysyłaj go nikomu.</p></div>
@@ -5401,9 +5399,10 @@ def main():
     except Exception as e:
         print("Podsumowanie roku:", explain(e))
     try:
+        CONFIG.with_name("Komado.apk").unlink(missing_ok=True)      # zostal po dawnej aplikacji na dekoder
         dekoder.otworz(load_config()["dekoder"])
-    except Exception as e:      # bez tego dziala wszystko poza aplikacja na dekoderze
-        print("Dekoder:", explain(e))
+    except Exception as e:      # bez tego dziala wszystko poza aplikacja na telewizorze
+        print("Telewizor:", explain(e))
     threading.Thread(target=watch_updates, daemon=True).start()
     threading.Thread(target=watch_watched, daemon=True).start()
     threading.Thread(target=watch_recaps, daemon=True).start()

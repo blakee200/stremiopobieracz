@@ -75,8 +75,15 @@ def _zapisz():
 
 def _json(nazwa, url):
     r = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "StremioPicker"})
-    with wydajnosc.siec(nazwa), urllib.request.urlopen(r, timeout=8) as o:
-        return json.loads(o.read(5_000_000).decode("utf-8"))
+    for zostalo in (2, 1, 0):
+        try:
+            with wydajnosc.siec(nazwa), urllib.request.urlopen(r, timeout=8) as o:
+                return json.loads(o.read(5_000_000).decode("utf-8"))
+        except urllib.error.HTTPError as e:     # Wikidata bywa przeciążona i prosi o powtórzenie za chwilę
+            ile = str(e.headers.get("Retry-After") or "")
+            if e.code != 429 or not zostalo or not ile.isdigit() or int(ile) > 3:
+                raise
+            time.sleep(int(ile) + .5)
 
 
 def z_tmdb(kind, vid, klucz):
@@ -110,6 +117,14 @@ def z_wikidata(kind, vid, klucz):
     return list(dict.fromkeys(kody)) if all(kody) else []       # jednego z języków nie znamy, więc lepiej nie zgadywać
 
 
+def kolejnosc(kody, kraj):
+    """Wikidata podaje wszystkie języki, którymi mówi się w filmie („Pianista”: niemiecki, angielski…). Główny jest pierwszy, a pozostałe też
+    liczą się jako oryginał, bo lepiej zostawić jeden dubbing za dużo, niż usunąć właściwą ścieżkę."""
+    jezyki = [KRAJE.get(x) for x in kraj]
+    glowny = jezyki[0] if len(set(jezyki)) == 1 else "en" if "en" in jezyki else None
+    return sorted(kody, key=lambda k: k != glowny)
+
+
 def oryginalny(kind, vid, anime=False, kraje=lambda: "", klucz=""):
     """-> (kody języków, w których powstał tytuł, czy to pewne). Puste = nie wiadomo, wtedy nic nie jest ukrywane ani usuwane.
     kraje(): kraje produkcji z katalogu, np. „Japan, United States”"""
@@ -136,6 +151,7 @@ def oryginalny(kind, vid, anime=False, kraje=lambda: "", klucz=""):
                 awaria = True
                 print("Język oryginału:", skad.__name__, type(e).__name__)
             if kody:
+                kody = kolejnosc(kody, kraj)
                 break
         if not kody:    # sam kraj to wskazówka, bo np. „Listy z Iwo Jimy” są z USA, a po japońsku
             znane, pewne = {KRAJE.get(x) for x in kraj}, False
@@ -213,7 +229,7 @@ def zostaw_oryginal(p, kody):
         raise napisy.BladApi("za mało miejsca na dysku na kopię filmu")
     ff, fp = napisy.ffmpeg()
     precz, zostaje = {x[0] for x in zbedne}, [x[0] for x in sciezki(p) if x not in zbedne]
-    pierwsza = next(x[0] for x in oryginal if not DODATKOWA.search(x[2]))
+    pierwsza = min((x for x in oryginal if not DODATKOWA.search(x[2])), key=lambda x: kody.index(x[1]))[0]
     kolej = [pierwsza] + [n for n in zostaje if n != pierwsza]
     cmd = [ff, "-v", "error", "-nostdin", "-y", "-fflags", "+genpts", "-i", p, "-map", "0:v"]
     for nr in kolej:

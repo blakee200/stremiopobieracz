@@ -386,7 +386,7 @@ Po pobraniu aplikacja sprawdza sam plik:
 - Gdy oryginału nie ma, bierze następne źródło. Jeśli nie ma już innego, plik zostaje, a przy pobraniu widać ostrzeżenie.
 - Ścieżek bez podanego języka nie rusza.
 
-Język oryginału pochodzi z TMDB (gdy masz wklejony klucz), TVmaze i Wikidata. Gdy żadne z nich go nie zna, aplikacja kieruje się krajem produkcji, ale wtedy tylko ukrywa źródła i niczego nie usuwa z plików.
+Język oryginału pochodzi z TMDB (gdy masz wklejony klucz), TVmaze i Wikidata. W filmach, w których mówi się kilkoma językami (np. „Pianista”), Wikidata podaje wszystkie, więc każdy z nich liczy się jako oryginał. Klucz TMDB daje tu dokładniejszy wynik, bo podaje jeden język. Gdy żadne z nich go nie zna, aplikacja kieruje się krajem produkcji, ale wtedy tylko ukrywa źródła i niczego nie usuwa z plików.
 
 Filmów pobranych wcześniej aplikacja nie zmienia. Jeśli mają kilka ścieżek, odtwarzacz włącza oryginalną, chyba że w Ustawieniach, w „Odtwarzanie”, wybierzesz inny język.
 

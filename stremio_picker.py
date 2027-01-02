@@ -588,6 +588,8 @@ def offline_add(body):
     q = int(body.get("q") or 0)
     if not paths or q and q not in odtwarzacz.JAKOSCI:
         raise AppError("Nie wiem, co przygotować.")
+    if body.get("seg") and odtwarzacz.programy():
+        odtwarzacz.segmenty_z_gory(paths)
     if body.get("orig"):        # program na Maca odtwarza kazdy format, wiec nie ma o co pytac ani czego przeliczac
         added, ids = offline.dodaj(paths, load_config()["sub_lang"], burn=False, q=0, orig=True)
         return {"added": added, "ids": ids}

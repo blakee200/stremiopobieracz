@@ -553,8 +553,13 @@ def koncowka(x):
     return ".mp4" if not x.get("orig") else ".mkv" if x.get("kopia") else Path(x["path"]).suffix.lower()
 
 
+def segmenty(sciezka):
+    w = odtwarzacz.gotowe(sciezka)
+    return {"seg": {"busy": False, "op": w.get("op"), "ed": w.get("ed")}} if w else {}
+
+
 def lista(miejsca=False):
-    """miejsca: dla aplikacji na Maca, która sama odtwarza pobrane pliki"""
+    """miejsca: dla aplikacji na Maca i iPada, które same odtwarzają pobrane pliki"""
     odswiez_oryginaly()
     with LOCK:
         for x in LISTA:
@@ -562,7 +567,7 @@ def lista(miejsca=False):
                 x["group"] = sezon(x["path"])
         return [{**{k: x[k] for k in ("id", "path", "name", "group", "state", "size", "note", "error")}, "got": x["got"], "sending": bool(WYSYLKI.get(x["id"])), "ext": koncowka(x),
                  **({"orig": True, "tag": x.get("tag", ""), "a": x.get("a", -1), "s": x.get("s", -1), "gpu": x.get("gpu", False)} if x.get("orig") else {}),
-                 **({"watch": miejsce(x["path"])} if miejsca else {}),
+                 **({"watch": miejsce(x["path"]), **segmenty(x["path"])} if miejsca else {}),
                  **({"pct": TERAZ["pct"], "eta": TERAZ["eta"]} if TERAZ["id"] == x["id"] else {})} for x in LISTA]
 
 

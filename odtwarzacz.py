@@ -839,6 +839,29 @@ def gotowe(sciezka):
     return w
 
 
+def segmenty_z_gory(sciezki):
+    """Dla iPada: szuka openingów od razu przy pobieraniu, bo potem może nie mieć połączenia."""
+    def praca():
+        for s in sciezki:
+            while True:
+                with LOCK:
+                    if ANALIZA["trwa"] is None:
+                        ANALIZA["trwa"] = s
+                        break
+                time.sleep(1)
+            try:
+                if s not in BEZ_WYNIKU and not gotowe(s):
+                    analizuj(s)
+            except Exception as e:
+                print("Openingi:", type(e).__name__, e)
+                with LOCK:
+                    BEZ_WYNIKU.add(s)
+            finally:
+                with LOCK:
+                    ANALIZA["trwa"] = None
+    threading.Thread(target=praca, daemon=True).start()
+
+
 def segmenty(sciezka):
     """-> {"busy", "op", "ed"}. Pierwsze pytanie zaczyna analizę w tle, a potem od razu sprawdza też następny odcinek."""
     w = gotowe(sciezka)

@@ -209,7 +209,7 @@ def testy():
         ipad("skala", t=s)
         czekaj(lambda: stan()["odtwarza"], 10, .1)
         ipad("skocz", t=28.5)
-        time.sleep(1.2)
+        czekaj(lambda: stan()["czas"] > 34.3, 10, .1)
         zrzut(f"ass-{s}")
     ipad("zamknij")
     wlasny = wpis("Własny")

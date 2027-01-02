@@ -4467,6 +4467,8 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/odtwarzacz/pozycja"):
             path = player_file(body.get("path"))
             if "ago" not in body or not odtwarzacz.nowsza(path, body["ago"]):      # aplikacja na Maca przysyla miejsca z ogladania bez internetu
+                if body.get("done") and not body.get("end") and not odtwarzacz.pozycja(path)["done"]:      # obejrzane bez internetu, a potem zaczete od nowa
+                    odtwarzacz.zapisz_pozycje(path, float(body["dur"]), float(body["dur"]), True)
                 odtwarzacz.zapisz_pozycje(path, float(body["pos"]), float(body["dur"]), bool(body.get("end")))
             return {}
         if key == ("POST", "/api/odtwarzacz/przesuniecie"):

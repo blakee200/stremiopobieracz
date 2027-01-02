@@ -291,7 +291,12 @@ final class Gracz: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         ustawienia.set(s, forKey: "skalaNapisow")
         let (n, a, t) = (wybraneNapisy, wybranyDzwiek, czas)
         graj(p, od: t)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.pozycja?.id == p.id { self.wybierzNapisy(n); self.wybierzDzwiek(a) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            guard self.pozycja?.id == p.id else { return }
+            // ponowny wybór tej samej ścieżki gasi kwestię, która jest na ekranie
+            if self.vlc?.currentVideoSubTitleIndex != n { self.wybierzNapisy(n) }
+            if self.vlc?.currentAudioTrackIndex != a { self.wybierzDzwiek(a) }
+        }
     }
 
     private func info() {

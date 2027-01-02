@@ -302,7 +302,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
         for p in lista where !p.wyslane && !p.path.isEmpty {
             let k = p.pos == 0 && p.obejrzane
             do {
-                _ = try await Siec.zapytaj("odtwarzacz/pozycja", dane: ["path": p.path, "pos": k ? p.dur : p.pos, "dur": p.dur, "end": k, "ago": max(0, Date().timeIntervalSince1970 - p.kiedy)])
+                _ = try await Siec.zapytaj("odtwarzacz/pozycja", dane: ["path": p.path, "pos": k ? p.dur : p.pos, "dur": p.dur, "end": k, "done": p.obejrzane, "ago": max(0, Date().timeIntervalSince1970 - p.kiedy)])
             } catch let e as Blad where e.kod == 400 {
                 // filmu nie ma już w bibliotece, więc nie ma czego zapisywać
             } catch { return }

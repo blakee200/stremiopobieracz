@@ -1,0 +1,60 @@
+# Buduje Komado na iPada, sprawdza je na symulatorze razem z Komado z komputera, a z main wydaje Komado.ipa.
+# Wydanie: podnieś CFBundleVersion i CFBundleShortVersionString w ios/Info.plist i scal. Plik trafia do wydania „ipad”.
+name: iPad
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ipad.yml']
+  pull_request:
+    paths: ['ios/**', 'offline.py', 'macos/test_mac.py', '.github/workflows/ipad.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ipad-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  aplikacja:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - uses: actions/cache@v4
+        with: {path: /tmp/vlckit, key: "vlckit-${{ hashFiles('ios/zbuduj.sh') }}"}
+      - name: Buduj
+        run: |
+          ios/zbuduj.sh /tmp/wydanie iphoneos
+          TESTY=1 ios/zbuduj.sh /tmp/test iphonesimulator
+          ls -l /tmp/wydanie/Komado.ipa; unzip -l /tmp/wydanie/Komado.ipa | tail -40
+          plutil -p /tmp/wydanie/Komado.app/Info.plist; otool -L /tmp/wydanie/Komado.app/Komado | grep -i vlc; file /tmp/wydanie/Komado.app/Frameworks/MobileVLCKit.framework/MobileVLCKit
+          if strings - /tmp/wydanie/Komado.app/Komado | grep -q KOMADO_TEST; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with: {name: Komado-ipa, path: /tmp/wydanie/Komado.ipa}
+      - name: Test
+        run: |
+          xcrun simctl list devices available | grep "iPad Air 11" ; ID=$(xcrun simctl list devices available | grep "iPad Air 11" | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $ID & brew install -q ffmpeg; wait; xcrun simctl bootstatus $ID
+          python3 -u ios/test_ipad.py /tmp/test/Komado.app
+  wydaj:
+    if: github.ref == 'refs/heads/main'
+    needs: aplikacja
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    env: {GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: Komado-ipa}
+      - run: |
+          python3 - <<'K'
+          import json, plistlib
+          p = plistlib.load(open("ios/Info.plist", "rb"))
+          json.dump({"code": int(p["CFBundleVersion"]), "name": p["CFBundleShortVersionString"]}, open("wersja.json", "w"))
+          K
+          gh release download ipad -p wersja.json -O stara.json 2>/dev/null || echo '{"code": 0}' > stara.json
+          if [ "$(jq .code wersja.json)" -le "$(jq .code stara.json)" ]; then echo "Ta wersja jest już wydana."; exit 0; fi
+          gh release view ipad >/dev/null 2>&1 || gh release create ipad --latest=false --title "Komado na iPada" --notes "Plik do wgrania na iPada przez Sideloadly. Opis: docs/instrukcja.md, „Komado na iPada”."
+          gh release upload ipad Komado.ipa --clobber
+          gh release upload ipad wersja.json --clobber

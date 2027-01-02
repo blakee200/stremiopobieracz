@@ -588,6 +588,8 @@ def offline_add(body):
     q = int(body.get("q") or 0)
     if not paths or q and q not in odtwarzacz.JAKOSCI:
         raise AppError("Nie wiem, co przygotować.")
+    if body.get("seg") and odtwarzacz.programy():
+        odtwarzacz.segmenty_z_gory(paths)
     if body.get("orig"):        # program na Maca odtwarza kazdy format, wiec nie ma o co pytac ani czego przeliczac
         added, ids = offline.dodaj(paths, load_config()["sub_lang"], burn=False, q=0, orig=True)
         return {"added": added, "ids": ids}
@@ -4465,6 +4467,8 @@ class Handler(BaseHTTPRequestHandler):
         if key == ("POST", "/api/odtwarzacz/pozycja"):
             path = player_file(body.get("path"))
             if "ago" not in body or not odtwarzacz.nowsza(path, body["ago"]):      # aplikacja na Maca przysyla miejsca z ogladania bez internetu
+                if body.get("done") and not body.get("end") and not odtwarzacz.pozycja(path)["done"]:      # obejrzane bez internetu, a potem zaczete od nowa
+                    odtwarzacz.zapisz_pozycje(path, float(body["dur"]), float(body["dur"]), True)
                 odtwarzacz.zapisz_pozycje(path, float(body["pos"]), float(body["dur"]), bool(body.get("end")))
             return {}
         if key == ("POST", "/api/odtwarzacz/przesuniecie"):

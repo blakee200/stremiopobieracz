@@ -228,7 +228,9 @@ struct WidokKomputera: View {
 }
 
 struct WidokLaczenia: View {
-    @State private var adres = "", blad = "", lacze = false
+    @State private var adres = ""
+    @State private var blad = ""
+    @State private var lacze = false
 
     private func polacz(_ t: String) {
         adres = t.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -271,7 +273,9 @@ struct WidokLaczenia: View {
 struct WidokBiblioteki: View {
     enum Rodzaj: String, CaseIterable { case wszystko = "Wszystko", seriale = "Seriale", filmy = "Filmy", anime = "Anime" }
     @State private var tytuly: [Tytul] = []
-    @State private var blad = "", laduje = true, szukane = ""
+    @State private var blad = ""
+    @State private var laduje = true
+    @State private var szukane = ""
     @State private var rodzaj = Rodzaj.wszystko
 
     private var widoczne: [Tytul] {
@@ -327,7 +331,8 @@ struct WidokTytulu: View {
     let t: Tytul
     @ObservedObject var p = Pobrane.wspolne
     @State private var s: Szczegoly?
-    @State private var blad = "", pracuje = false
+    @State private var blad = ""
+    @State private var pracuje = false
     @AppStorage("jakosc") private var jakosc = 0
 
     private var sezony: [(Int, [Szczegoly.Plik])] {

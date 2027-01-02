@@ -91,7 +91,8 @@ struct WidokGracza: View {
                 wpis("Bez napisów", g.wybraneNapisy < 0) { g.wybierzNapisy(-1) }
                 ForEach(g.napisy) { n in wpis(n.nazwa, n.id == g.wybraneNapisy) { g.wybierzNapisy(n.id) } }
             }
-            Menu("Wielkość napisów") { ForEach(Gracz.skale, id: \.0) { s, t in wpis(t, s == g.skalaNapisow) { g.ustawSkale(s) } } }
+            if g.stalaWielkosc { Button("Wielkość tych napisów jest ustalona w pliku") {}.disabled(true) }
+            else { Menu("Wielkość napisów") { ForEach(Gracz.skale, id: \.0) { s, t in wpis(t, s == g.skalaNapisow) { g.ustawSkale(s) } } } }
             if g.dzwieki.count > 1 { Menu("Dźwięk") { ForEach(g.dzwieki) { n in wpis(n.nazwa, n.id == g.wybranyDzwiek) { g.wybierzDzwiek(n.id) } } } }
             Section {
                 wpis("Pomijaj openingi", g.wlaczone("opening")) { g.przestaw("opening") }

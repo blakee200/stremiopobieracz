@@ -285,6 +285,12 @@ final class Gracz: NSObject, ObservableObject, VLCMediaPlayerDelegate {
 
     static let skale = [(100, "Zwykłe"), (140, "Większe"), (180, "Największe")]
     var skalaNapisow: Int { ustawienia.object(forKey: "skalaNapisow") as? Int ?? 100 }
+    /// Napisy ASS mają wielkość zapisaną w pliku i ten VLC jej nie zmienia, więc nie udajemy, że to działa.
+    var stalaWielkosc: Bool {
+        (vlc?.media?.tracksInformation as? [[String: Any]] ?? []).contains {
+            ($0[VLCMediaTracksInformationId] as? NSNumber)?.int32Value == wybraneNapisy && ($0[VLCMediaTracksInformationCodec] as? NSNumber)?.uint32Value == 0x2061_7373       // „ssa ”
+        }
+    }
     /// VLC czyta wielkość tylko przy starcie, więc otwieramy film jeszcze raz w tym samym miejscu.
     func ustawSkale(_ s: Int) {
         guard s != skalaNapisow, let p = pozycja else { return }

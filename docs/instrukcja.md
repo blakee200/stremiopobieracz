@@ -375,12 +375,12 @@ Możesz też pobrać [Komado.zip](https://github.com/blakee200/stremiopobieracz/
 
 Aplikacja na iPada z iPadOS 16 albo nowszym. Pobiera filmy i odcinki z Twojej biblioteki na komputerze i odtwarza je z napisami, także bez internetu. Nie ma jej w App Store, więc wgrywa się ją z komputera.
 
-1. Pobierz [Komado.ipa](https://github.com/blakee200/stremiopobieracz/releases/download/ipad/Komado.ipa) i [Sideloadly](https://sideloadly.io).
+1. Pobierz [Komado.ipa](https://github.com/blakee200/stremiopobieracz/releases/download/ipad/Komado.ipa) i [Sideloadly](https://sideloadly.io). Na Windows potrzebuje on iTunes i iCloud ze strony Apple, a nie z Microsoft Store.
 2. Podłącz iPada kablem, przeciągnij `Komado.ipa` do Sideloadly, wpisz swoje konto Apple i kliknij „Start”.
 3. Na iPadzie włącz „Tryb programisty” (Ustawienia → Prywatność i ochrona), a potem zaufaj swojemu kontu w Ustawienia → Ogólne → VPN i zarządzanie urządzeniem.
 4. Włącz na komputerze [dostęp zdalny](#dostęp-zdalny-z-laptopa), a na iPadzie Tailscale na tym samym koncie. W Komado wklej adres z „Dostęp zdalny” i kliknij „Połącz”.
 
-- **Odnawianie:** przy darmowym koncie Apple aplikacja działa 7 dni. Potem trzeba ją wgrać jeszcze raz tak samo, na tę, która już jest. Filmy i miejsca oglądania zostają, o ile nie usuniesz aplikacji. Komado przypomni o tym dzień wcześniej. Bez odnowienia się nie otworzy, także bez internetu.
+- **Odnawianie:** przy darmowym koncie Apple aplikacja działa 7 dni. Potem trzeba ją wgrać jeszcze raz tak samo, na tę, która już jest. Sideloadly umie robić to sam w tle („Automatic App Refresh”), gdy komputer jest włączony, a iPad jest w tej samej sieci Wi-Fi. Filmy i miejsca oglądania zostają, o ile nie usuniesz aplikacji. Komado przypomni o tym dzień wcześniej. Bez odnowienia się nie otworzy, także bez internetu.
 - **Pobieranie:** w zakładce „Z komputera” wybierz film, odcinki albo cały sezon. „Oryginalna” jakość rusza od razu, a mniejszą komputer musi najpierw przeliczyć i wtedy zostaw Komado otwarte, aż zacznie się pobierać. Potem możesz zablokować ekran. Nie zamykaj aplikacji, wyrzucając ją z listy ostatnich, bo iPadOS przerywa wtedy pobieranie do następnego otwarcia.
 - **Openingi i endingi** aplikacja pomija sama, a po odcinku włącza następny pobrany. Czasy dostaje od komputera przy pobieraniu, więc działa to też bez internetu. Zanim wyjdziesz z domu, otwórz Komado na chwilę, żeby je dobrała. Gdy komputer nie zna czasu openingu, jest przycisk „1:25 do przodu”. Pomijanie i następny odcinek wyłączysz w menu z dymkiem na górze.
 - **Sterowanie:** dotknięcie pokazuje przyciski, a podwójne z boku przewija o 10 sekund. Działają też przyciski na słuchawkach i klawiatura (spacja, strzałki, N, S).

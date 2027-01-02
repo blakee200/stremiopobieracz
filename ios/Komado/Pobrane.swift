@@ -42,6 +42,15 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private var proby: [String: Int] = [:], nieWczesniej: [String: Date] = [:]
     private var probka = (kiedy: Date(), bajty: Int64(0)), pokazane = Date.distantPast
     private var zegar: Timer?
+    /// Gdyby systemowe pobieranie w tle odmówiło (np. przez podpis), plik płynie zwyczajnie, dopóki aplikacja jest otwarta.
+    private lazy var zwykla: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.httpMaximumConnectionsPerHost = 1
+        c.timeoutIntervalForRequest = 60
+        c.timeoutIntervalForResource = 7 * 86400
+        return URLSession(configuration: c, delegate: self, delegateQueue: .main)
+    }()
+    private(set) var pobraneWTle = 0
     private lazy var sesja: URLSession = {
         let c = URLSessionConfiguration.background(withIdentifier: "pl.komado.ipad.pobieranie")
         c.isDiscretionary = false
@@ -321,7 +330,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
                 zle(i, "Za mało miejsca na iPadzie: ten plik ma \(rozmiar(p.rozmiar)), a zostało \(rozmiar(max(0, wolne - zajete))).")
                 continue
             }
-            let t: URLSessionDownloadTask
+            let t: URLSessionDownloadTask, tlo = proby[p.id] ?? 0 < 3, sesja = tlo ? self.sesja : zwykla
             if let d = try? Data(contentsOf: wznowienie(p.id)) {
                 t = sesja.downloadTask(withResumeData: d)
                 try? FileManager.default.removeItem(at: wznowienie(p.id))       // zużyte; przy następnym zerwaniu system da nowe
@@ -356,6 +365,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
             do { try przenies(i, u) } catch { return zle(i, "Plik się pobrał, ale nie mogę go zapisać: \(error.localizedDescription)") }
             lista[i].stan = .gotowe
             lista[i].opis = ""
+            if s === sesja { pobraneWTle += 1 }
             powiadom(lista[i])
         case 404: zle(i, "Tego pliku nie ma już na komputerze. Usuń go stąd i pobierz jeszcze raz.")
         case 403: ponow(i, "Komputer nie wpuszcza tego iPada. Sprawdź „Dostęp zdalny” i konto Tailscale.")
@@ -371,7 +381,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
         guard let e = e as NSError?, let i = indeks(id), lista[i].stan != .gotowe else { return }
         // po wstrzymaniu i od razu wznowieniu działa już nowe zadanie
         if zadania[id] == nil, let d = e.userInfo[NSURLSessionDownloadTaskResumeData] as? Data { try? d.write(to: wznowienie(id)) }
-        if lista[i].stan == .zlecone, zadania[id] == nil { ponow(i, "Połączenie się zerwało. Dokończę, gdy wróci.") }
+        if lista[i].stan == .zlecone, zadania[id] == nil { ponow(i, "Połączenie się zerwało (kod \(e.code)). Dokończę, gdy wróci.") }
     }
 
     private func ponow(_ i: Int, _ tekst: String) {

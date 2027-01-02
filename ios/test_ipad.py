@@ -132,6 +132,7 @@ def testy():
     ok("wstrzymany czeka", next(x for x in stan()["lista"] if x["id"] == drugi)["stan"] == "pauza")
     ipad("wznow", id=drugi)
     time.sleep(3)
+    print([x["opis"] for x in stan()["lista"]])
     print("zakresy przed zamknięciem:", SIEC["zakresy"], [(x["stan"], x["bajty"]) for x in stan()["lista"]])
     sim("terminate", "booted", ID)
     time.sleep(8)
@@ -141,7 +142,8 @@ def testy():
     ok("wszystko pobrane mimo zerwania i zamknięcia", czekaj(gotowe, 150), stan()["lista"])
     print("zakresy:", SIEC["zakresy"])
     filmy = Path(stan()["filmy"])
-    suma = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    suma = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest() if Path(p).is_file() else p
+    print("w tle od ostatniego otwarcia:", stan()["wTle"])
     ok("pliki takie same jak na komputerze", all(suma(filmy / x["plik"]) == suma(x["path"]) for x in stan()["lista"]))
     ok("foldery sezonów", sorted(x["plik"] for x in stan()["lista"]) == ["Test Show, sezon 1/Test Show S01E01.mkv", "Test Show, sezon 1/Test Show S01E02.mkv", "Test Show, sezon 2/Test Show S02E01.mkv"])
     ok("czasy openingów zapisane", czekaj(lambda: all(x["segmenty"] and x["opening"] == [10, 25] and x["ending"] == [45, 60] for x in stan()["lista"]), 40), stan()["lista"])

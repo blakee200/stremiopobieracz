@@ -15,8 +15,14 @@ fi
 if [ "$sdk" = iphoneos ]; then cel=arm64-apple-ios16.0; platforma=iPhoneOS; kawalek="$(ls -d "$vlc"/MobileVLCKit.xcframework/ios-* | grep -v simulator)"
 else cel=arm64-apple-ios16.0-simulator; platforma=iPhoneSimulator; kawalek="$(ls -d "$vlc"/MobileVLCKit.xcframework/ios-*simulator)"; fi
 rm -rf "$app"; mkdir -p "$app/Frameworks"
+# symulator bierze uprawnienia z samego programu, a bez nazwy aplikacji nie ma tam pobierania w tle
+upr="$tmp/upr.plist"; dodatki=()
+if [ "$sdk" = iphonesimulator ]; then
+  plutil -create xml1 "$upr"; plutil -insert application-identifier -string KOMADOTEST.pl.komado.ipad "$upr"
+  dodatki=(-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$upr")
+fi
 xcrun --sdk "$sdk" swiftc -swift-version 5 -O -whole-module-optimization -parse-as-library -module-name Komado -target "$cel" ${TESTY:+-D TESTY} \
-  -F "$kawalek" -framework MobileVLCKit -Xlinker -rpath -Xlinker @executable_path/Frameworks Komado/*.swift -o "$app/Komado"
+  ${dodatki[@]+"${dodatki[@]}"} -F "$kawalek" -framework MobileVLCKit -Xlinker -rpath -Xlinker @executable_path/Frameworks Komado/*.swift -o "$app/Komado"
 if [ "$sdk" = iphoneos ]; then strip -x "$app/Komado"; fi
 ditto "$kawalek/MobileVLCKit.framework" "$app/Frameworks/MobileVLCKit.framework"
 rm -rf "$app/Frameworks/MobileVLCKit.framework/"{Headers,PrivateHeaders,Modules}

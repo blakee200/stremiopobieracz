@@ -62,7 +62,7 @@ enum Testy {
         case nil: break
         }
         return ["gra": g.pozycja?.id ?? "", "nazwa": g.pozycja?.nazwa ?? "", "czas": g.czas, "dlugosc": g.dlugosc, "odtwarza": g.gra, "karta": karta, "napisy": g.napisy.first { $0.id == g.wybraneNapisy }?.nazwa ?? "",
-                "ileNapisow": g.napisy.count, "blad": s.komunikat ?? g.blad ?? "", "siec": p.blad ?? "", "nowa": Aktualizacja.wspolna.nowa?.name ?? "", "filmy": Stale.filmy.path,
+                "ileNapisow": g.napisy.count, "blad": s.komunikat ?? g.blad ?? "", "siec": p.blad ?? "", "nowa": Aktualizacja.wspolna.nowa?.name ?? "", "filmy": Stale.filmy.path, "wTle": p.pobraneWTle,
                 "lista": try JSONSerialization.jsonObject(with: JSONEncoder().encode(p.lista))] as [String: Any]
     }
 }

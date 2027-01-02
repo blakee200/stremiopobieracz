@@ -4,7 +4,7 @@ name: iPad
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'claude/project-thread-eo3dg2']
+    branches: [main]
     paths: ['ios/**', '.github/workflows/ipad.yml']
   pull_request:
     paths: ['ios/**', 'offline.py', 'macos/test_mac.py', '.github/workflows/ipad.yml']

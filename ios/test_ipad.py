@@ -191,6 +191,7 @@ def testy():
 
     # własny plik
     ipad("otworz", plik=str(T / "Własny + film.mkv"))
+    czekaj(lambda: stan()["odtwarza"], 10, .1)
     ok("plik z iPada gra z polskimi napisami", czekaj(lambda: stan()["czas"] > 1 and "ol" in stan()["napisy"], 20), stan())
     ipad("skocz", t=4.5)
     czekaj(lambda: 4.5 < stan()["czas"] < 6, 10, .1)
@@ -202,6 +203,14 @@ def testy():
         ipad("skocz", t=7.5)
         time.sleep(2.2)
         zrzut(f"napisy-{s}")
+    ipad("graj", id=wpis("S01E01")["id"])        # a tu te same dwie wielkości przy napisach ASS
+    czekaj(lambda: stan()["odtwarza"] and stan()["czas"] > 0.5, 20, .1)
+    for s in (100, 180):
+        ipad("skala", t=s)
+        czekaj(lambda: stan()["odtwarza"], 10, .1)
+        ipad("skocz", t=28.5)
+        time.sleep(1.2)
+        zrzut(f"ass-{s}")
     ipad("zamknij")
     wlasny = wpis("Własny")
     ok("własny plik na liście", wlasny["wlasny"] and wlasny["wyslane"], wlasny)

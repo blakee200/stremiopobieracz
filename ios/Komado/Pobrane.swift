@@ -51,6 +51,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
         return URLSession(configuration: c, delegate: self, delegateQueue: .main)
     }()
     private(set) var pobraneWTle = 0
+    private var odmowy = 0          // ile razy z rzędu zawiodła sama usługa systemu, a nie łącze
     private lazy var sesja: URLSession = {
         let c = URLSessionConfiguration.background(withIdentifier: "pl.komado.ipad.pobieranie")
         c.isDiscretionary = false
@@ -330,7 +331,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
                 zle(i, "Za mało miejsca na iPadzie: ten plik ma \(rozmiar(p.rozmiar)), a zostało \(rozmiar(max(0, wolne - zajete))).")
                 continue
             }
-            let t: URLSessionDownloadTask, tlo = proby[p.id] ?? 0 < 3, sesja = tlo ? self.sesja : zwykla
+            let t: URLSessionDownloadTask, tlo = odmowy < 3, sesja = tlo ? self.sesja : zwykla
             if let d = try? Data(contentsOf: wznowienie(p.id)) {
                 t = sesja.downloadTask(withResumeData: d)
                 try? FileManager.default.removeItem(at: wznowienie(p.id))       // zużyte; przy następnym zerwaniu system da nowe
@@ -354,6 +355,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
         guard let id = t.taskDescription, let i = indeks(id), zadania[id] === t else { return }
         if aktywny != id { aktywny = id; szybkosc = 0; probka = (Date(), b) }
         proby[id] = nil
+        if s === sesja { odmowy = 0 }
         if Date().timeIntervalSince(pokazane) > 0.5 { pokazane = Date(); lista[i].bajty = b }
     }
 
@@ -379,6 +381,7 @@ final class Pobrane: NSObject, ObservableObject, URLSessionDownloadDelegate {
         if aktywny == id { aktywny = ""; szybkosc = 0 }
         defer { zapisz() }
         guard let e = e as NSError?, let i = indeks(id), lista[i].stan != .gotowe else { return }
+        if s === sesja, [-1, -995, -996, -997].contains(e.code) { odmowy += 1 }
         // po wstrzymaniu i od razu wznowieniu działa już nowe zadanie
         if zadania[id] == nil, let d = e.userInfo[NSURLSessionDownloadTaskResumeData] as? Data { try? d.write(to: wznowienie(id)) }
         if lista[i].stan == .zlecone, zadania[id] == nil { ponow(i, "Połączenie się zerwało (kod \(e.code)). Dokończę, gdy wróci.") }

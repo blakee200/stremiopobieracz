@@ -18,6 +18,7 @@ Menu z boku dzieli aplikację na siedem ekranów: Biblioteka, Seriale, Watchlist
 - [Na iPada i Maca, bez internetu](#na-ipada-i-maca-bez-internetu)
 - [Dostęp zdalny z laptopa](#dostęp-zdalny-z-laptopa)
 - [Komado na Maca](#komado-na-maca)
+- [Komado na iPada](#komado-na-ipada)
 - [Miejsce na dysku](#miejsce-na-dysku)
 - [Tylko oryginalny dźwięk](#tylko-oryginalny-dźwięk)
 - [Przerwane pobieranie i niedziałające źródła](#przerwane-pobieranie-i-niedziałające-źródła)
@@ -313,7 +314,7 @@ Film albo odcinek możesz zabrać na iPada lub MacBooka i obejrzeć bez internet
 
 1. W Bibliotece otwórz tytuł i kliknij „Na iPada lub Maca” przy filmie albo ikonę pobierania (strzałkę w dół) przy odcinku. „Cały sezon” nad odcinkami przygotuje wszystkie pobrane odcinki sezonu.
 2. Wybierz napisy i jakość, a potem kliknij „Przygotuj”. Na telefonie i iPadzie wybierasz też, czy napisy mają być na stałe w obrazie. Postęp widać na ekranie „Pobieranie”.
-3. Na iPadzie albo Macu otwórz Komado przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane. Na Macu wygodniejszy jest [osobny program](#komado-na-maca).
+3. Na iPadzie albo Macu otwórz Komado przez [dostęp zdalny](#dostęp-zdalny-z-laptopa), wejdź w „Pobieranie” i kliknij „Pobierz”. Na iPadzie plik trafia do aplikacji Pliki, a na Macu do folderu Pobrane. Wygodniejsze są osobne aplikacje: [na Maca](#komado-na-maca) i [na iPada](#komado-na-ipada).
 
 - **Cały sezon:** „Pobierz cały sezon” w „Pobieranie” pobiera odcinki po kolei, także te, które dopiero się przygotowują. Zostaw ten ekran otwarty, dopóki nie skończy. Przeglądarka może zapytać o zgodę na pobranie kilku plików albo o każdy z osobna.
 - **Napisy na stałe w obrazie** (domyślnie) widać w każdym odtwarzaczu, a w anime zostają ozdobne style. Obraz jest wtedy przeliczany do H.264, najwyżej 1080p, więc trwa to dłużej.
@@ -369,6 +370,25 @@ Możesz też pobrać [Komado.zip](https://github.com/blakee200/stremiopobieracz/
 - **Miejsce oglądania** z filmu obejrzanego bez internetu trafia do Komado na komputerze, gdy wróci połączenie.
 - **Zamknięcie okna** nie przerywa pobierania. Komado kończy ⌘Q.
 - **Nowe wersje** tego programu instalują się po kliknięciu „Zainstaluj”. Ekrany aktualizują się razem z Komado na komputerze.
+
+## Komado na iPada
+
+Aplikacja na iPada z iPadOS 16 albo nowszym. Pobiera filmy i odcinki z Twojej biblioteki na komputerze i odtwarza je z napisami, także bez internetu. Nie ma jej w App Store, więc wgrywa się ją z komputera.
+
+1. Pobierz [Komado.ipa](https://github.com/blakee200/stremiopobieracz/releases/download/ipad/Komado.ipa) i [Sideloadly](https://sideloadly.io).
+2. Podłącz iPada kablem, przeciągnij `Komado.ipa` do Sideloadly, wpisz swoje konto Apple i kliknij „Start”.
+3. Na iPadzie włącz „Tryb programisty” (Ustawienia → Prywatność i ochrona), a potem zaufaj swojemu kontu w Ustawienia → Ogólne → VPN i zarządzanie urządzeniem.
+4. Włącz na komputerze [dostęp zdalny](#dostęp-zdalny-z-laptopa), a na iPadzie Tailscale na tym samym koncie. W Komado wklej adres z „Dostęp zdalny” i kliknij „Połącz”.
+
+- **Odnawianie:** przy darmowym koncie Apple aplikacja działa 7 dni. Potem trzeba ją wgrać jeszcze raz tak samo, na tę, która już jest. Filmy i miejsca oglądania zostają, o ile nie usuniesz aplikacji. Komado przypomni o tym dzień wcześniej. Bez odnowienia się nie otworzy, także bez internetu.
+- **Pobieranie:** w zakładce „Z komputera” wybierz film, odcinki albo cały sezon. „Oryginalna” jakość rusza od razu, a mniejszą komputer musi najpierw przeliczyć i wtedy zostaw Komado otwarte, aż zacznie się pobierać. Potem możesz zablokować ekran. Nie zamykaj aplikacji, wyrzucając ją z listy ostatnich, bo iPadOS przerywa wtedy pobieranie do następnego otwarcia.
+- **Openingi i endingi** aplikacja pomija sama, a po odcinku włącza następny pobrany. Czasy dostaje od komputera przy pobieraniu, więc działa to też bez internetu. Zanim wyjdziesz z domu, otwórz Komado na chwilę, żeby je dobrała. Gdy komputer nie zna czasu openingu, jest przycisk „1:25 do przodu”. Pomijanie i następny odcinek wyłączysz w menu z dymkiem na górze.
+- **Sterowanie:** dotknięcie pokazuje przyciski, a podwójne z boku przewija o 10 sekund. Działają też przyciski na słuchawkach i klawiatura (spacja, strzałki, N, S).
+- **Własne pliki:** menu „⋯” → „Dodaj z aplikacji Pliki”. Możesz też wrzucić je do folderu Komado w aplikacji Pliki. Napisy z osobnego pliku muszą nazywać się tak samo jak film.
+- **Miejsce oglądania** trafia do Komado na komputerze, gdy wróci połączenie.
+- **Nowa wersja:** aplikacja sama pokaże, że jest, i da link do pliku. Zainstalować się sama nie może, bo iPadOS na to nie pozwala.
+
+Filmy odtwarza [VLCKit](https://code.videolan.org/videolan/VLCKit) na licencji LGPL 2.1.
 
 ## Miejsce na dysku
 

@@ -336,7 +336,10 @@ struct WidokTytulu: View {
     @AppStorage("jakosc") private var jakosc = 0
 
     private var sezony: [(Int, [Szczegoly.Plik])] {
-        Dictionary(grouping: s?.files ?? []) { $0.season ?? 0 }.sorted { ($0.key == 0 ? .max : $0.key) < ($1.key == 0 ? .max : $1.key) }.map { ($0.key, $0.value) }
+        var g: [Int: [Szczegoly.Plik]] = [:]
+        for f in s?.files ?? [] { g[f.season ?? 0, default: []].append(f) }
+        let numery: [Int] = g.keys.sorted { a, b in a != 0 && (b == 0 || a < b) }       // odcinki specjalne na końcu
+        return numery.map { ($0, g[$0] ?? []) }
     }
 
     /// Po jednym pliku na odcinek, bez tych, które już tu są albo płyną
